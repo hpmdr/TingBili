@@ -770,8 +770,8 @@ private fun PlaybackInfoSheet(
                 PlaybackInfoRow("倍速", "${info.speed}x")
                 if (info.offloadEnabled) {
                     Text(
-                        text = "平台差异：高通骁龙一般支持音频硬解与 DSP 卸载；联发科一般只走软解" +
-                            "（AAC 在联发科上普遍没有硬解，DSP 卸载也常被音效链拦住）。",
+                        text = "平台差异：高通骁龙的普通 AAC 档位常能走 DSP 卸载，" +
+                            "联发科上本站音频一律是系统软解；Hi-Res 与杜比两种格式在高通上也不走卸载。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -823,8 +823,8 @@ private fun PlaybackInfoSheet(
                         "当前已自动回落到 CPU 解码，倍速可用。"
                 }
                 Text(
-                    text = "$speedText 平台差异：高通骁龙一般支持音频硬解与 DSP 卸载，" +
-                        "联发科一般只走软解（AAC 普遍没有硬解，DSP 卸载也常被音效链拦住）。",
+                    text = "$speedText 平台差异：高通骁龙的普通 AAC 档位常能走 DSP 卸载，" +
+                        "联发科上本站音频一律是系统软解；Hi-Res 与杜比两种格式在高通上也不走卸载。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )

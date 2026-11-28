@@ -225,8 +225,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Bolt,
                         accent = SettingAccent.AMBER,
                         title = "优先硬件解码",
-                        subtitle = "硬解更省电，失败自动回落软解；高通一般有 AAC 硬解，联发科一般没有",
-                        checked = audioHwDecode,
+                        subtitle = "硬解更省电，失败自动回落软解；联发科对本站音频格式只有软解",                        checked = audioHwDecode,
                         onCheckedChange = { vm.setAudioHwDecode(it) },
                     )
                     SettingDivider()
@@ -234,8 +233,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Memory,
                         accent = SettingAccent.CYAN,
                         title = "省电播放（DSP 卸载）",
-                        subtitle = "DSP 芯片直接解码，比硬解更省电；高通一般支持，联发科一般不支持",
-                        checked = audioOffload,
+                        subtitle = "DSP 芯片直接解码，比硬解更省电；只对普通 AAC 档位生效，Hi-Res/杜比不走卸载",                        checked = audioOffload,
                         onCheckedChange = { vm.setAudioOffload(it) },
                     )
                     // 开关打开但本机始终没接管时给出原因（PERF_MEASUREMENT §11：

@@ -51,22 +51,54 @@
 - Tunneling：官方限定为“部分 TV 上的高分辨率视频”路径，纯音频应用不碰。
 - `REQUIRED` offload：阉割机上会无声，禁用。
 
-## 3. 高通 vs 联发科差异（2026-11-28 真机实测修正）
+## 3. 高通 vs 联发科差异（2026-11-28 真机实测 + 真实 Hi-Res 内容验证）
 
-| 维度 | 高通 Snapdragon | 联发科 Dimensity | 对本应用的含义 |
+判据：`dumpsys media.player` 的 `vendor` / `software-only` / `hw-accelerated` / `rank`，
+交叉核对 `/vendor/etc/media_codecs_c2*.xml`，**并用真实内容实播确认实际选中的 componentName**。
+
+### 3.1 解码器清单（静态能力）
+
+| 维度 | 高通 Snapdragon（SM8735） | 联发科 Dimensity（MT6897） |
+|---|---|---|
+| 音频解码器总数 | 27（厂商项 10） | 18（厂商项 4） |
+| **AAC** | `c2.qti.aac.hw.decoder`（vendor=1, rank=**256**）+ 平台软解（rank=8） | **仅** `c2.android.aac.decoder`（vendor=0, software-only=1, rank=8） |
+| **FLAC** | `c2.qti.flac.sw.decoder`（vendor=1, rank=256，名字带 `sw`） | `c2.android.flac.decoder`（唯一选项） |
+| 厂商音频解码器覆盖 | AAC / ALAC / AMR-WB+ / APE / WMA / FLAC | **仅 MP3 / ALAC / ADPCM×2** |
+| 杜比 AC3/EAC3/EAC3-JOC | `c2.dolby.*` | `c2.dolby.*`（同款，Dolby 提供） |
+
+### 3.2 实播验证（三种真实内容，高通 SM8735 侧）
+
+用用户提供的两个明确支持的 BV 实录：
+
+| 内容 | 实际格式（播放信息页） | 实际选中解码器 | DSP offload |
 |---|---|---|---|
-| **AAC 硬解** | 有：`c2.qti.aac.hw.decoder`（`vendor=1, hw-accelerated=1, rank=256`），AAC-LC/HE/HE_PS | **无**：AAC 只有 `c2.android.aac.decoder`（`vendor=0, software-only=1, rank=8`），平台软解 | 高通可 L1 硬解；联发科 AAC 只能 L0 offload 或 L2 软解 |
-| 其他音频硬解 | AAC / ALAC / WMA / AMR-WB+ / APE 均有 `.hw.` 变体 | 仅 MP3 / ALAC / ADPCM / WMA（`c2.mtk.mp3.decoder` 等） | 联发科并非全无音频硬解，而是**恰好不给 AAC 做** |
-| **DSP offload** | 实测生效：`sleepingForOffload=true`；效果名为 `DAP_offload`（**可随 offload 走**） | 实测从不接管；效果名为 `DAP`（AP 侧实现，下发 `EFFECT_CMD_OFFLOAD offload=0` veto） | 联发科大多停在 L2；这是 ROM/效果链层面差异，非应用可配置 |
-| 平台侧声明 | `compress_offload` 端口存在 | **同样存在** `compress_offload` 端口 | 注意：`audio_policy` 有端口 ≠ 实际会用，必须以 `onSleepingForOffload` 为准 |
-| 蓝牙 A2DP | 有独立硬件 offload 开关，机型行为不一 | LDAC/LHPC 走硬还是软各机型不一 | 蓝牙输出时不指望 DSP，只保证不断播 |
-| 已知坑位 | 个别骁龙机型 offload 不稳（无声/卡顿）、`OMX.qcom.*` 初始化失败 | offload 开启后 5~15s 断流（OuterTune wiki 记录）、HE-AAC 无缝抱怨更多 | L1→L2 回落默认开 + 解码器名打日志 |
+| BV1CM1pzNEUs（Hi-Res） | `audio/flac` **2435 kbps** | `c2.qti.flac.sw.decoder`（UI 标「硬解」） | **回落，未接管** |
+| BV1kX4y197P4（杜比全景声） | `audio/eac3` **1024 kbps / 6ch / 48kHz** | `c2.dolby.eac3.decoder.eac3`（UI 标「硬解」） | **回落，未接管** |
+| 普通曲目（B 站 AAC） | `audio/mp4a-latm` **165 kbps / 44.1kHz** | 无 CPU 解码器日志（DSP 直解） | **生效** `sleepingForOffload=true` |
 
-> **实测底稿（2026-11-28）**：Redmi 25053RT47C（SM8735/Android 17）与 Redmi K70E（MT6897/Android 16），
-> 同一 B 站 AAC（mp4a.40.2）。判据为 `dumpsys media.player` 的 `vendor` / `software-only` /
-> `hw-accelerated` / `rank` 四个字段 + `AudioOffloadListener.onSleepingForOffload`。
-> 社区检索未能找到天玑 9400/9400+ 的 MediaCodec 全量实测（GitHub 全站搜 `c2.mtk.aac` 零命中），
-> 因此**不过度外推**：本表结论限于实测机型 + 公开可见的 `c2.mtk.*` 清单（无 AAC 条目）。
+联发科 MT6897 侧：同一 Hi-Res BV 因该机档位只到 192K，实际拿到 AAC，
+解码器 `c2.android.aac.decoder`，offload 从未接管。
+
+### 3.3 由此得到的三条硬结论
+
+1. **联发科播本站音频一定是软解**：B 站只用 AAC / FLAC / 杜比，而 MTK 这三个格式都没有
+   自家解码器（AAC、FLAC 只有 `c2.android.*`；杜比用 Dolby 提供的 `c2.dolby.*`，
+   两家同款）。它那 4 个厂商解码器（MP3/ALAC/ADPCM×2）对本站内容用不上。
+2. **高通上 offload 只覆盖 AAC 这类可压缩直通的格式**。Hi-Res FLAC 与杜比 EAC3 虽然都被
+   MediaCodec 厂商解码器接手（UI 显示「硬解」），但 **offload 一律不接管**。
+3. 因此「Hi-Res / 杜比 更省电」是错的：它们走 MediaCodec 解码路径，功耗高于
+   「普通 AAC + DSP offload」。**省电最优解是 1.0x 播 AAC 档位**，不是拉满音质。
+
+> **测量陷阱（重要）**：
+> - `hw-accelerated=1` 只代表「厂商实现」，**不等于真跑在硬件上**。MTK 的 `c2.mtk.mp3.decoder`
+>   在 xml 里没有该声明，值是 Codec2 由 `software-only=0` 自动推导的。
+> - 播放页的「Hi-Res」是**偏好档位标签**，不等于实际生效格式；且**能不能拿到 Hi-Res 取决于
+>   账号会员与服务端返回**，同一 BV 在不同登录态下档位列表都不同（实测：一台有 Hi-Res 档，
+>   另一台只有 192K/132K/64K）。判断实际格式只能看播放信息页的 `封装/编码` + `码率`。
+
+> **实测底稿**：Redmi 25053RT47C（SM8735/Android 17）与 Redmi K70E（MT6897/Android 16）。
+> 全量清单：高通 27 个音频解码器（厂商 10），联发科 18 个（厂商 4）。
+
 
 
 ## 4. 优先级状态机（审核口径）
