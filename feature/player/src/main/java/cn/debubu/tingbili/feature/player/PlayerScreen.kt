@@ -768,6 +768,14 @@ private fun PlaybackInfoSheet(
                     else "已开启，播放时条件满足会自动接管"
                 )
                 PlaybackInfoRow("倍速", "${info.speed}x")
+                if (info.offloadEnabled) {
+                    Text(
+                        text = "DSP 能否变速取决于本机：高通骁龙多数支持，联发科多数不支持（AAC 尤其常见），" +
+                            "实际以实测为准。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
             } else {
             // 播放中：管线参数尚未就绪时显示"读取中…"（如切集/缓冲瞬间），不写"未知"吓人。
             MoreGroupTitle("音频")
@@ -804,11 +812,23 @@ private fun PlaybackInfoSheet(
             PlaybackInfoRow("倍速", "${info.speed}x")
             if (info.offloadEnabled) {
                 Spacer(Modifier.height(4.dp))
-                if (info.offloadActive) {
-                    Text(text = "DSP 省电生效中不支持倍速，已保持 1.0x；退出接管后可变速。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                } else {
-                    Text(text = "当前已自动回落到 CPU 解码，倍速可用。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                val socHint = "高通骁龙多数机型支持硬解与 DSP 卸载，联发科多数不支持（AAC 尤其常见），" +
+                    "实际以本机实测为准。"
+                val text = when {
+                    info.offloadActive && info.offloadSpeedChangeSupported == true ->
+                        "本机 DSP 支持变速，省电与倍速可同时生效。$socHint"
+                    info.offloadActive && info.offloadSpeedChangeSupported == false ->
+                        "本机 DSP 不支持变速，倍速已保持 1.0x；关掉「DSP 卸载」即可变速。$socHint"
+                    info.offloadActive ->
+                        "DSP 生效中，尚未测过本机是否支持变速；点一次倍速即可测出。$socHint"
+                    else ->
+                        "当前已自动回落到 CPU 解码，倍速可用。$socHint"
                 }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
             }
         }

@@ -460,7 +460,8 @@ class PlayerViewModel @Inject constructor(
         combine(
             cn.debubu.tingbili.core.media.AudioPipelineMonitor.offloadSleeping,
             cn.debubu.tingbili.core.media.AudioPipelineMonitor.offloadEverActive,
-        ) { sleeping, active -> sleeping to active },
+            cn.debubu.tingbili.core.media.AudioPipelineMonitor.offloadSpeedSupported,
+        ) { sleeping, active, speedSupported -> Triple(sleeping, active, speedSupported) },
         cn.debubu.tingbili.core.media.AudioPipelineMonitor.audioFormat,
         prefs.audioOffload,
     ) { s, decoder, offload, format, offloadOn ->
@@ -471,6 +472,7 @@ class PlayerViewModel @Inject constructor(
         cn.debubu.tingbili.core.media.PipelineInfo.of(
             decoder, offload.first, offload.second, offloadOn, format, s.speed,
             fallbackBitrateKbps = nominalKbps,
+            offloadSpeedChangeSupported = offload.third,
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), cn.debubu.tingbili.core.media.PipelineInfo())
@@ -650,7 +652,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             // 先真发一次再回读验证：DSP 接受了就正常变速；不接受才提示（避免误伤支持 offload 变速的机型）
             if (!player.setSpeed(next)) {
-                _message.value = "本机 DSP 播放不支持调速，可在设置里关闭 DSP 省电"
+                _message.value = "本机 DSP 播放不支持调速（联发科平台较常见），可在设置里关闭 DSP 省电"
             }
         }
     }

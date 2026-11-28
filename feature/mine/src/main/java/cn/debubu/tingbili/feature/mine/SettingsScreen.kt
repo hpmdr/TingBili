@@ -234,7 +234,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Memory,
                         accent = SettingAccent.CYAN,
                         title = "省电播放（DSP 卸载）",
-                        subtitle = "DSP 芯片直接解码，比硬解更省电；开启后倍速不可调，保持 1.0x",
+                        subtitle = "DSP 芯片直接解码，比硬解更省电；能否同时调速取决于本机（高通多数支持，联发科多数不支持）",
                         checked = audioOffload,
                         onCheckedChange = { vm.setAudioOffload(it) },
                     )
@@ -243,8 +243,10 @@ fun SettingsScreen(
                     val showOffloadHint = audioOffload && !offloadActive && decoderName != null
                     if (showOffloadHint) {
                         Text(
-                            text = "本机暂未启用 DSP 卸载：系统音效链不支持压缩直通，当前为软件解码（${decoderName}）。" +
-                                "可在系统「声音与振动 → 音效」里关闭音效后重试；开关保持开启，条件满足时自动接管。",
+                            text = "本机暂未启用 DSP 卸载，当前为软件解码（${decoderName}）。" +
+                                "常见原因：联发科平台多数机型不支持音频卸载（高通骁龙多数支持），" +
+                                "或系统音效链不支持压缩直通（可在系统「声音与振动 → 音效」里关闭音效后重试）。" +
+                                "开关保持开启，条件满足时会自动接管。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),

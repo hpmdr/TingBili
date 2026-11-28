@@ -122,7 +122,7 @@ class AudioPipelinePolicyTest {
         assertTrue(r is AudioPipelinePolicy.SpeedResult.Applied)
         assertEquals(1.5f, transport.speed, 0.001f)
         assertEquals(1.5f, prefs.speed.first(), 0.001f)
-        assertEquals(1, AudioPipelineMonitor.offloadSpeedSupported.value)
+        assertEquals(true, AudioPipelineMonitor.offloadSpeedSupported.value)
         policy.release()
     }
 
@@ -140,7 +140,7 @@ class AudioPipelinePolicyTest {
         assertTrue(r is AudioPipelinePolicy.SpeedResult.UnsupportedByOffload)
         assertEquals(1f, transport.speed, 0.001f)
         assertEquals(1f, prefs.speed.first(), 0.001f)
-        assertEquals(0, AudioPipelineMonitor.offloadSpeedSupported.value)
+        assertEquals(false, AudioPipelineMonitor.offloadSpeedSupported.value)
         assertEquals(1, listener.resets)
         policy.release()
     }

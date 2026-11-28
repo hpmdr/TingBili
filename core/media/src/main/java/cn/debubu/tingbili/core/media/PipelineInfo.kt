@@ -25,6 +25,11 @@ data class PipelineInfo(
     val sampleRateHz: Int = 0,
     val channelCount: Int = 0,
     val speed: Float = 1f,
+    /**
+     * 本机 DSP 在 offload 下能否变速：null=尚未测到（还没点过倍速或没接管过 DSP）。
+     * 实测得出（[AudioPipelinePolicy]），决定播放信息页怎么描述两者关系。
+     */
+    val offloadSpeedChangeSupported: Boolean? = null,
 ) {
     companion object {
         fun kindOfDecoder(name: String?): String {
@@ -42,6 +47,7 @@ data class PipelineInfo(
             speed: Float,
             /** 容器没写码率时的兜底（接口档位标称，kbps）；见 [AudioBitrateRegistry] */
             fallbackBitrateKbps: Int? = null,
+            offloadSpeedChangeSupported: Boolean? = null,
         ): PipelineInfo {
             val realBitrate = format?.bitrate
                 ?.takeIf { it != C.LENGTH_UNSET && it > 0 }
@@ -59,6 +65,7 @@ data class PipelineInfo(
                 sampleRateHz = format?.sampleRate ?: 0,
                 channelCount = format?.channelCount ?: 0,
                 speed = speed,
+                offloadSpeedChangeSupported = offloadSpeedChangeSupported,
             )
         }
     }

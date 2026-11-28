@@ -72,7 +72,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setSleepFinishChapter(v) }
     }
 
-    /** DSP 音频卸载开关（默认开；切换后下一首生效，开启时不支持倍速） */
+    /** DSP 音频卸载开关（默认开；切换后下一首生效；能否同时调速取决于本机 HAL，实测判定） */
     val audioOffload: StateFlow<Boolean> = prefs.audioOffload.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), true
     )
