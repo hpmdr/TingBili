@@ -73,4 +73,53 @@ class OffloadProbeTest {
         OffloadProbe.detect()
         assertFalse(OffloadProbe.capability.value.isNullOrEmpty())
     }
+
+    /**
+     * 持久化往返：写入的 map 能原样读回。
+     * 这是"下次启动免探测"的基础，格式必须稳定。
+     */
+    @Test
+    fun `caps round trip through datastore`() = kotlinx.coroutines.test.runTest {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val ds = androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(
+            scope = kotlinx.coroutines.CoroutineScope(
+                kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined,
+            ),
+            produceFile = { java.io.File(ctx.cacheDir, "probe_rt_${System.nanoTime()}.preferences_pb") },
+        )
+        val prefs = cn.debubu.tingbili.core.data.datastore.PreferencesRepository(ds)
+
+        val caps = linkedMapOf("AAC 44.1kHz" to true, "FLAC" to false, "杜比 EAC3" to false)
+        prefs.setAudioOffloadCaps(caps, "sdk=34")
+
+        assertEquals(caps, prefs.audioOffloadCaps())
+        assertEquals("sdk=34", prefs.audioOffloadCapsFingerprint())
+    }
+
+    /** 没写过缓存时返回 null（不是空 map），调用方据此知道"从未探测过" */
+    @Test
+    fun `caps are null when never persisted`() = kotlinx.coroutines.test.runTest {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val ds = androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(
+            scope = kotlinx.coroutines.CoroutineScope(
+                kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined,
+            ),
+            produceFile = { java.io.File(ctx.cacheDir, "probe_empty_${System.nanoTime()}.preferences_pb") },
+        )
+        val prefs = cn.debubu.tingbili.core.data.datastore.PreferencesRepository(ds)
+        assertEquals(null, prefs.audioOffloadCaps())
+        assertEquals(null, prefs.audioOffloadCapsFingerprint())
+    }
+
+    /**
+     * 指纹必须随环境变化：SDK 版本不同则不同。
+     * 这保证 OTA 升级后缓存会自动作废重探。
+     */
+    @Test
+    fun `fingerprint contains sdk version`() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val fp = OffloadProbe.fingerprint(ctx)
+        assertTrue("指纹应含 sdk=$", fp.contains("sdk="))
+        assertTrue("指纹应含当前 SDK 号", fp.contains(android.os.Build.VERSION.SDK_INT.toString()))
+    }
 }

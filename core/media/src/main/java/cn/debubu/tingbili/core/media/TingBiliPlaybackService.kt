@@ -162,7 +162,7 @@ class TingBiliPlaybackService : MediaSessionService() {
     private fun offloadPreferencesFor(
         userEnabled: Boolean,
     ): TrackSelectionParameters.AudioOffloadPreferences {
-        val anyFormatSupported = OffloadProbe.capability.value?.values?.any { it }
+        val anyFormatSupported = OffloadProbe.awaitCapability()?.values?.any { it }
         // 未探测完(null)按支持处理：ENABLED 是尽力而为，不支持会自动回落
         val request = userEnabled && (anyFormatSupported ?: true)
         return if (request) {

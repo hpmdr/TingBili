@@ -9,7 +9,7 @@
 ```
 ① 进程启动  TingBiliApp.onCreate
      ├─ prefs.prime()                       IO 线程预热两个构造期常量（音频缓存上限、offload 开关）
-     └─ OffloadProbe.detect()               ★ 后台线程探测本机 DSP offload 能力（一次，缓存）
+     └─ OffloadProbe.loadCached + detectAndPersist  ★ 先读缓存(立即可用) → 按环境指纹决定是否重探 → 写盘
 
 ② 播放服务创建  TingBiliPlaybackService.onCreate
      ├─ Hilt 注入 Player → ServicePlayerModule.providePlaybackPlayer()
@@ -58,7 +58,37 @@ AudioTrack.Builder()
 // 建成功且 isOffloadedPlayback == true → 支持
 ```
 
-### 2.3 探测清单
+### 2.3 生命周期：持久化 + 后台校验
+
+能力**不是**每次启动都重探。启动流程分两步（都在 Application 的 IO 线程）：
+
+```
+① loadCached()        读上次结果 → 立即 publish 给 capability
+                      播放策略随即可用，不必等探测完成
+② detectAndPersist()  算环境指纹 → 与上次比对
+                      ├─ 指纹一致 → skip（省掉建 6 个 AudioTrack）
+                      └─ 指纹不同 → 重探 + 写盘，结果变化时推给 capability
+```
+
+**为什么要重探而不是一次写死**：offload 可用性会随环境变化——用户开关系统音效
+（杜比/MiSound）会改变 HAL 是否允许压缩直通。只持久化不校验，会出现
+「用户关了音效却因为缓存显示不支持而永远用不上 offload」。
+
+**环境指纹**（`OffloadProbe.fingerprint`）当前包含：
+
+- `Build.VERSION.SDK_INT`：OTA 升级后能力可能变化
+- `AudioManager.getParameters("offloadVariableRateSupported")`：HAL 的变速能力
+- `AudioManager.getParameters("audioeffect_enabled")`：系统音效是否启用
+
+指纹变化即缓存作废。
+
+**存储位置**：`PreferencesRepository` 的 `audio_offload_caps`（JSON）+ `audio_offload_caps_fingerprint`。
+解析失败视为无缓存，退化为重探。
+
+**有界等待**：播放服务侧通过 `awaitCapability()` 读结果，最多等 120ms（读盘通常几毫秒）。
+等不到按「未探测」处理——`ENABLED` 是尽力而为语义，回落代价远小于无限等。
+
+### 2.4 探测清单
 
 覆盖本站实际会遇到的格式：
 
@@ -70,7 +100,7 @@ AudioTrack.Builder()
 | 杜比 EAC3 | `ENCODING_E_AC3` | 杜比全景声 |
 | MP3 | `ENCODING_MP3` | 兜底/本地文件 |
 
-### 2.4 结果形态与约束
+### 2.5 结果形态与约束
 
 - 结果是 `Map<String, Boolean>`（标签 → 是否支持），缓存在 `OffloadProbe.capability`
 - **探测一次即可**：设备能力恒定，不随歌曲/切歌变化

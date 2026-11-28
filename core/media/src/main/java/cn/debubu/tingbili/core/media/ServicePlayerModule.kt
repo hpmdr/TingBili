@@ -83,8 +83,9 @@ object ServicePlayerModule {
     // 可观测性：release 包验证 offload 意愿是否落到 ExoPlayer（logcat 搜 TingBiliAudio）
     Log.i("TingBiliAudio", "audioOffload pref=$offloadOn")
 
-    // 本机能力（Application 启动时已后台探测并缓存）。null = 尚未探测完。
-    val capability = OffloadProbe.capability.value
+    // 本机能力：Application 启动时先读持久化缓存（通常在本方法之前完成），读不到才短暂等。
+    // 等不到也不阻塞太久——ENABLED 是尽力而为语义，按"支持"处理最安全。
+    val capability = OffloadProbe.awaitCapability()
     val anyFormatSupported = capability?.values?.any { it }
     // 能力已知且全不支持 → 不下发 offload 请求：省掉每首歌都尝试一遍再回落，
     // 也避免无效的 sleeping 回调把状态判断带偏。未探测完时按"支持"处理（ENABLED 是尽力而为语义，

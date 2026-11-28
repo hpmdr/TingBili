@@ -29,10 +29,13 @@ class TingBiliApp : Application(), SingletonImageLoader.Factory {
         // DataStore 预热：DI 构造期（SimpleCache / ExoPlayer / Coil ImageLoader）要同步取两个常量，
         // 这里先在 IO 线程把文件读完，构造期只读内存镜像，避免主线程 runBlocking 读盘（REVIEW_REPORT D-08）。
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { prefs.prime() }
-        // DSP offload 能力探测：要真建 AudioTrack，必须离开主线程。
-        // 提前到进程启动（而非播放服务创建），让播放策略能用上结果——
-        // 服务侧读的是缓存值，避免"策略已下发、探测还没完成"的时序错位。
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { OffloadProbe.detect() }
+        // DSP offload 能力：先读上次缓存让播放策略立刻可用，再按环境指纹后台校验。
+        // 要真建 AudioTrack，必须离开主线程。放在 Application 而非播放服务，
+        // 是为了让"策略下发"和"能力探测"不再有时序错位。
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            OffloadProbe.loadCached(prefs)
+            OffloadProbe.detectAndPersist(this@TingBiliApp, prefs)
+        }
     }
 
     /**

@@ -312,6 +312,36 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         ds.edit { it[AUDIO_OFFLOAD] = v }
     }
 
+    /**
+     * 读缓存的 DSP offload 能力探测结果（跨启动）。
+     * @return 格式标签 → 是否支持；从未探测过或数据损坏时返回 null
+     */
+    suspend fun audioOffloadCaps(): Map<String, Boolean>? {
+        val raw = ds.data.first()[AUDIO_OFFLOAD_CAPS] ?: return null
+        return runCatching {
+            org.json.JSONObject(raw).let { obj ->
+                buildMap {
+                    obj.keys().forEach { k -> put(k, obj.getBoolean(k)) }
+                }
+            }
+        }.getOrNull()
+    }
+
+    /** 缓存探测结果 + 当时的环境指纹。 */
+    suspend fun setAudioOffloadCaps(caps: Map<String, Boolean>, fingerprint: String) {
+        val json = org.json.JSONObject().apply {
+            caps.forEach { (k, v) -> put(k, v) }
+        }.toString()
+        ds.edit {
+            it[AUDIO_OFFLOAD_CAPS] = json
+            it[AUDIO_OFFLOAD_CAPS_FINGERPRINT] = fingerprint
+        }
+    }
+
+    /** 上次探测时的环境指纹；null 表示没探测过。 */
+    suspend fun audioOffloadCapsFingerprint(): String? =
+        ds.data.first()[AUDIO_OFFLOAD_CAPS_FINGERPRINT]
+
     suspend fun setAudioHwDecode(v: Boolean) {
         ds.edit { it[AUDIO_HW_DECODE] = v }
     }
@@ -487,6 +517,16 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val SUBTITLE_SCALE = floatPreferencesKey("subtitle_scale")
         val AUDIO_HW_DECODE = androidx.datastore.preferences.core.booleanPreferencesKey("audio_hw_decode")
         val AUDIO_OFFLOAD = androidx.datastore.preferences.core.booleanPreferencesKey("audio_offload")
+        /**
+         * DSP offload 能力探测结果（JSON：`{"AAC 44.1kHz":true,...}`）。
+         * 跨启动缓存，避免每次冷启动都真建 6 个 AudioTrack；后台会按指纹校验，不一致就重探。
+         */
+        val AUDIO_OFFLOAD_CAPS = stringPreferencesKey("audio_offload_caps")
+        /**
+         * 探测时的环境指纹（SDK 版本 + 系统音效状态等）。
+         * 指纹变化（OTA 升级、用户开关系统音效）说明能力可能已变，缓存作废重探。
+         */
+        val AUDIO_OFFLOAD_CAPS_FINGERPRINT = stringPreferencesKey("audio_offload_caps_fingerprint")
         val AUDIO_QUALITY = androidx.datastore.preferences.core.intPreferencesKey("audio_quality")
         /** 默认音质偏好 132K（免登录可得最佳档；对齐 data:bilibili AudioQuality.DEFAULT_CODE，core:data 不反向依赖） */
         const val DEFAULT_AUDIO_QUALITY = 30232
