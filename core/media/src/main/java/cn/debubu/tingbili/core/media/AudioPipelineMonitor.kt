@@ -46,6 +46,18 @@ object AudioPipelineMonitor {
         if (offloaded) offloadEverActiveState.value = true
     }
 
+    /**
+     * 本机 DSP 是否真的接受变速（-1 未知 / 0 不支持 / 1 支持）。
+     * 由 AudioPipelinePolicy 实测回读得出：HAL 会静默丢弃变速请求，只有回读实际速度才能定论。
+     * 换轨后不清空——这是设备能力，不是单曲状态。
+     */
+    private val offloadSpeedSupportedState = MutableStateFlow<Int?>(null)
+    val offloadSpeedSupported: StateFlow<Int?> = offloadSpeedSupportedState.asStateFlow()
+
+    fun onOffloadSpeedChangeSupported(supported: Boolean) {
+        offloadSpeedSupportedState.value = if (supported) 1 else 0
+    }
+
     private val audioUnderrunsState = MutableStateFlow(0L)
     /**
      * 本次会话累计 underrun 次数（API 29+ 才回调）。

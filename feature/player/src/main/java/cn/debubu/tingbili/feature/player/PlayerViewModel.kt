@@ -642,15 +642,15 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    /** 倍速循环切换：1.0 → 1.25 → 1.5 → 2.0；DSP 接管中被拦截时弹 Toast（字幕上方内联提示用户注意不到）。 */
+    /** 倍速循环切换：1.0 → 1.25 → 1.5 → 2.0；本机 DSP 不吃变速时弹 Toast（字幕上方内联提示用户注意不到）。 */
     fun cycleSpeed() {
         val steps = listOf(1.0f, 1.25f, 1.5f, 2.0f)
         val cur = player.state.value.speed
         val next = steps.firstOrNull { it > cur + 0.01f } ?: steps.first()
         viewModelScope.launch {
-            // 拦截原因是 offload 生效：必须明确告知，否则用户只会觉得"点倍速没反应"
+            // 先真发一次再回读验证：DSP 接受了就正常变速；不接受才提示（避免误伤支持 offload 变速的机型）
             if (!player.setSpeed(next)) {
-                _message.value = "DSP 省电生效中不支持倍速，可在设置里关闭 DSP 省电"
+                _message.value = "本机 DSP 播放不支持调速，可在设置里关闭 DSP 省电"
             }
         }
     }

@@ -61,6 +61,8 @@ class MediaControllerHandle @Inject constructor(
         controller()?.seekTo(mediaItemIndex, positionMs)
     }
     override fun setPlaybackSpeed(speed: Float) { controller()?.setPlaybackSpeed(speed) }
+    override val currentPlaybackSpeed: Float
+        get() = runCatching { controller()?.playbackParameters?.speed }.getOrNull() ?: 1f
     override fun addListener(listener: Player.Listener) = connection.addListener(listener)
     override fun release() { /* 唯一释放权在 Service，此处为空 */ }
 

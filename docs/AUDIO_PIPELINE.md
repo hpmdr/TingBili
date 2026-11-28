@@ -21,6 +21,10 @@
   或当前音频本来就不是 gapless 才启用；`isSpeedChangeSupportRequired=true` 时，
   只有设备支持 offload 下变速才启用。本应用配 `gapless=true / speedChange=false`：
   章节衔接不断、变速时自动回落不断播。
+  > **注意 `speedChange=false` 的含义（2026-11-28 修正）**：它只是「不支持变速也照开 offload」的
+  > 选轨约束，**不代表不支持变速**，也不会因此开启变速。真要变速时 Media3 仍会把请求下发给
+  > AudioTrack（`AudioTrackAudioOutputProvider` 的 offload 分支强制 `usePlaybackParameters=true`），
+  > 成不成取决于厂商 HAL。详见 §10。
 - 下发位置是 `TrackSelectionParameters.AudioOffloadPreferences`，播放前必须下发；
   是否真正生效取决于 renderer + 所选轨道组合，`AudioOffloadListener.onOffloadedPlayback /
   onSleepingForOffload` 是唯一可信的“真进 DSP”信号（本应用已打点到
@@ -85,7 +89,7 @@ L2 CPU 软解（OMX.google.* / c2.android.*）
 | 真进 DSP / 真实解码器名 / 音频格式打点 | `TingBiliPlaybackService` → `AudioPipelineMonitor` |
 | 两开关默认开（§6 决策 1；开关住播放与音频设置） | `PreferencesRepository`（缺省 `true`）+ `feature/mine/.../SettingsScreen.kt` / `SettingsViewModel.kt` |
 | 音质偏好/面板/qn 下发/rank 精选（详见 AUDIO_QUALITY.md） | `data/bilibili/.../AudioQuality.kt` + `BiliRepository.getPlayUrl/getAudioOptions` + `PlayerManager.refreshCurrentUrl` + `feature/player/.../PlayerViewModel+PlayerScreen` |
-| offload 开启时禁用倍速（§6 决策 4） | AudioPipelinePolicy.requestSpeed 决策 + PlayerManager.setSpeed 报提示 |
+| offload 下的倍速（实测回读判定，§10） | AudioPipelinePolicy.requestSpeed / awaitAppliedSpeed + PlayerManager.setSpeed + PlayerHandle.currentPlaybackSpeed |
 | 播放页右上 ⋮ → 播放信息（解码器/方式/码率/采样率/声道/offload 态） | `feature/player/.../PlayerScreen.kt` + `PlayerViewModel.pipelineInfo` |
 | 其他设置 → 本机音频解码器独立页（`AudioDecodersRoute`） | `core/media/.../AudioDecoderInspector.kt` + `feature/mine/.../AudioDecodersScreen.kt` / `AudioDecodersViewModel.kt` |
 
@@ -94,7 +98,8 @@ L2 CPU 软解（OMX.google.* / c2.android.*）
 1. `优先硬件解码` 与 `DSP 音频卸载` 默认开。
 2. Offload 运行时生效（Service 侧监听开关 + 下一首生效），不再要求重启 App。
 3. 先落本文档再动手。
-4. 倍速不是刚需：offload 开启时倍速入口直接提示“DSP 省电开启时不支持倍速”，保持 1.0x。
+4. ~~倍速不是刚需：offload 开启时倍速入口直接提示"DSP 省电开启时不支持倍速"，保持 1.0x。~~
+   **已被 §10 取代（2026-11-28）**：改为运行时实测，支持 offload 变速的机型正常变速。
 5. 播放页右上 ⋮ 增加“播放信息”。
 6. 其他设置增加“本机音频解码器”实测列表。
 
@@ -104,7 +109,8 @@ L2 CPU 软解（OMX.google.* / c2.android.*）
 |---|---|---|
 | 骁龙 8 系 + 有线/扬声器 + 1.0x + offload 开 | `audioDecoder=c2.qti.*`（或 `OMX.qcom.audio.*`），`sleepingForOffload=true` | `adb logcat -s TingBiliAudio` + 播放信息页 |
 | 天玑 9xxx 同条件 | `c2.mtk.*`；低端 MTK 允许回落 HW/SW | 同上 |
-| offload 开 + 点倍速 | Toast/错误提示“DSP 省电开启时不支持倍速”，保持 1.0x | 录屏 |
+| offload 开 + 点倍速（本机 DSP 支持变速） | 正常变速，UI 与实际一致，保持 offload | 试听 + 播放信息页 |
+| offload 开 + 点倍速（本机 DSP 不支持变速） | Toast「本机 DSP 播放不支持调速」，保持 1.0x | 录屏 |
 | 任一机型 1.5x（offload 关） | 正常变速，不要求休眠 | 日志 `audioDecoder=...` 不中断 |
 | 蓝牙耳机 | 不要求休眠，只要求不断播、无声道异常 | 试听记录 |
 | 破坏测试：HW 初始化失败 / 无 HW 机型 / 关 offload / 来电打断 | 每次都有声 | `DecoderFallbackTest` 单测 + 真机记录 |
@@ -130,3 +136,43 @@ L2 CPU 软解（OMX.google.* / c2.android.*）
 回归项（两台机）：倍速互斥提示并保持 1.0x / 睡眠定时倒计时 / 杀进程恢复（暂停态）/ 跨页进度同步 / 我的页累计收听分钟数，均正常；logcat 无崩溃、无 PlaybackException。
 蓝牙 A2DP（两台机均接蓝牙音箱，dumpsys audio 确认 Devices: bt_a2dp）：骁龙仍 sleepingForOffload=true（高通 BT offload），天玑保持软解 c2.android.aac.decoder；两台 media_session 均为 PLAYING、无 error、进度推进，不断播。
 待补：HE-AAC/MP3 硬解路径（需对应格式内容源）。
+
+## 10. DSP offload 下能否变速（2026-11-28 调研 + 实现修正）
+
+### 10.1 结论
+
+**框架支持，机型相关，且失败是静默的。** 原来"offload 生效就拒绝倍速"的做法过于保守，
+会误伤支持 offload 变速的机型；改为**运行时实测**：
+
+- 用户点倍速 → 照常下发 → 短暂等待后**回读播放器的实际生效速度**；
+- 回读与目标一致 → 放行（省电与变速兼得），`AudioPipelineMonitor.offloadSpeedSupported = 1`；
+- 对不上 → 回 1.0x，`offloadSpeedSupported = 0`，UI 提示「本机 DSP 播放不支持调速」。
+
+### 10.2 源码依据（Media3 1.11.1 / AOSP main）
+
+| 环节 | 事实 |
+|---|---|
+| `AudioTrackAudioOutputProvider` | offload 分支里 `usePlaybackParameters = true`，注释写明 *"Offload requires AudioTrack playback parameters to apply speed changes quickly"* → **offload 下变速走 AudioTrack 快路径，不是 Sonic** |
+| `AudioTrack.cpp` `setPlaybackRate` | `isOffloadedOrDirect_l()` 为真时把请求转给 `setPlaybackRateParameters`，**成功才更新内部状态** |
+| `Tracks.cpp` `Track::setPlaybackRateParameters` | 只在 `isOffloadedOrDirect()` 时向 HAL stream 转发；HAL 返回 `EX_UNSUPPORTED_OPERATION` 即失败 |
+| `DefaultAudioOffloadSupportProvider` | 判断"支持 offload 变速"读的是 HAL 参数 `AudioManager.getParameters("offloadVariableRateSupported")`，必须恰好 `=1` |
+| `DefaultAudioSink.setAudioOutputPlaybackParameters` | 下发后执行 `playbackParameters = audioOutput.getPlaybackParameters()`，**用回读值覆盖**——这是本次判据的基础 |
+| `DefaultMediaClock` | `setPlaybackParameters` 会 `playbackParameters = rendererClock.getPlaybackParameters()`，速度差异再回调 listener 上报给 App |
+
+因此 `PlayerHandle.currentPlaybackSpeed`（= `mediaController.playbackParameters.speed`）
+拿到的是 **AudioTrack 实际生效速度**，HAL 拒绝时仍为 1.0x，可以可靠区分"真变速"与"被丢弃"。
+
+### 10.3 为什么以前观感是"不支持"
+
+1. 代码主动拒绝（旧 `BlockedByOffload`），根本没试；
+2. 即使试了，HAL 拒绝时 Media3 在 `AudioTrackAudioOutput.setPlaybackParameters` 里只 `Log.w` 吞掉
+   `IllegalArgumentException`，**不回落 PCM**，表现为"UI 显示 2.0x、声音还是原速"，且无任何提示；
+3. `offloadVariableRateSupported` 是可选 HAL 参数，厂商不做就恒为不支持，
+   社区（Media3 #1110 / #2038 / #1101、just_audio #1526）报告的机型差异正是这个原因。
+
+### 10.4 已知限制
+
+- 回读验证需要 ~120ms，倍速点击后 UI 可能有极短延迟才落定（可接受，避免误判）。
+- 蓝牙 A2DP + offload 变速行为更不确定，同样走实测路径，失败即提示。
+- 判定为"不支持"后会记住（`offloadSpeedSupported = 0`），避免每次点击都去试；
+  设备能力不随切歌变化，仅在进程重启后重新探测。

@@ -36,6 +36,11 @@ interface PlayerHandle {
     fun seekTo(positionMs: Long)
     fun seekTo(mediaItemIndex: Int, positionMs: Long) { seekTo(positionMs) }
     fun setPlaybackSpeed(speed: Float)
+    /**
+     * 播放器**实际生效**的速度（不是请求值）。Media3 会把 AudioSink/AudioTrack 回读到的真实速度
+     * 写回 playbackInfo，HAL 拒绝变速时这里仍是 1.0x——据此判定本机 DSP 是否真能变速。
+     */
+    val currentPlaybackSpeed: Float get() = 1f
     fun addListener(listener: Player.Listener)
     fun release()
 

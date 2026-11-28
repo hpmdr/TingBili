@@ -1089,10 +1089,10 @@ class PlayerManager @Inject constructor(
             transport.prepare()
             transport.play()
 
-            // Restore preferences: speed（经 AudioPipelinePolicy：DSP 已接管时存量变速才钳回 1.0x）、repeatMode
+            // Restore preferences: speed（经 AudioPipelinePolicy：DSP 接管时实测回读，不支持变速才钳回 1.0x）、repeatMode
             val speed = when (val r = audioPolicy.requestSpeed(prefs.speed.first())) {
                 is AudioPipelinePolicy.SpeedResult.Applied -> r.speed
-                AudioPipelinePolicy.SpeedResult.BlockedByOffload -> 1f
+                is AudioPipelinePolicy.SpeedResult.UnsupportedByOffload -> r.actualSpeed
             }
             val repeat = prefs.repeatMode.first()
             if (speed != 1f) transport.setPlaybackSpeed(speed)
@@ -1336,13 +1336,22 @@ class PlayerManager @Inject constructor(
      * 开关打开瞬间（且 DSP 已接管）若正处变速, 由 AudioPipelinePolicy 一次性回 1.0x.
      * @return true=已应用；false=正被 DSP 接管拦截（调用方负责 Toast 提示，state 里不留内联错误）。
      */
+    /**
+     * 倍速调整。DSP 接管时不再预先拒绝：先真发一次，再回读实际生效速度验证
+     * （HAL 会静默丢弃变速请求，只能靠回读定论）。
+     * @return true=已生效；false=本机 DSP 不接受变速（已回 1.0x，调用方负责提示）。
+     */
     suspend fun setSpeed(speed: Float): Boolean {
         return when (val r = audioPolicy.requestSpeed(speed)) {
             is AudioPipelinePolicy.SpeedResult.Applied -> {
                 _state.update { it.copy(speed = r.speed, errorMessage = null) }
                 true
             }
-            AudioPipelinePolicy.SpeedResult.BlockedByOffload -> false
+            is AudioPipelinePolicy.SpeedResult.UnsupportedByOffload -> {
+                // 按回读到的真实速度同步，UI 与实际声音一致（不回写盘：prefs 已由策略按实际值更新）
+                _state.update { it.copy(speed = r.actualSpeed, errorMessage = null) }
+                false
+            }
         }
     }
 

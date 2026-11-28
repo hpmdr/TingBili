@@ -1,4 +1,4 @@
-﻿package cn.debubu.tingbili.feature.player
+package cn.debubu.tingbili.feature.player
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.media3.common.MediaItem
@@ -84,7 +84,13 @@ class PlayerViewModelTest {
         override suspend fun historyCursor(type: String, ps: Int, max: Long, viewAt: Long): cn.debubu.tingbili.data.bilibili.dto.BiliHistoryDto = cn.debubu.tingbili.data.bilibili.dto.BiliHistoryDto()
     }
 
-    class FakePlayerHandle : PlayerHandle {
+    class FakePlayerHandle(
+        /** true=模拟 HAL 接受 offload 变速；false=静默丢弃（回读仍是 1.0x）。 */
+        private val acceptsSpeedChange: Boolean = false,
+    ) : PlayerHandle {
+        var speed = 1f
+        override val currentPlaybackSpeed: Float
+            get() = if (acceptsSpeedChange) speed else 1f
         override var repeatMode: Int = Player.REPEAT_MODE_OFF
         override val currentMediaItemIndex: Int get() = 0
         override val currentPosition: Long get() = 0L
@@ -98,7 +104,7 @@ class PlayerViewModelTest {
         override fun play() {}
         override fun pause() {}
         override fun seekTo(positionMs: Long) {}
-        override fun setPlaybackSpeed(speed: Float) {}
+        override fun setPlaybackSpeed(speed: Float) { this.speed = speed }
         override fun addListener(listener: Player.Listener) {}
         override fun release() {}
     }
@@ -441,18 +447,41 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `speed blocked by engaged offload toasts instead of inline error`() = runTest(dispatcher) {
-        // 回归：DSP 未接管只开开关时倍速可用；真正接管中被拦截走 Toast，不写字幕上方内联区
+    fun `speed unsupported by dsp toasts instead of inline error`() = runTest(dispatcher) {
+        // 回归：DSP 接管时先真发一次再回读验证；本机 HAL 丢弃变速 → Toast 提示，不写字幕上方内联区
         prefs.setAudioOffload(true)
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
         runCurrent()
         val vm = PlayerViewModel(player, SubtitleCache(repo, FakeSubtitleDiskDao()), auth, prefs, repo, FakeFavoritesRepository(), dispatcher)
         vm.cycleSpeed()
         runCurrent()
-        advanceTimeBy(100)
-        assertEquals("DSP 省电生效中不支持倍速，可在设置里关闭 DSP 省电", vm.message.value)
+        advanceTimeBy(600)
+        assertEquals("本机 DSP 播放不支持调速，可在设置里关闭 DSP 省电", vm.message.value)
         assertEquals(null, player.state.value.errorMessage)
         assertEquals(1f, player.state.value.speed)
+        AudioPipelineMonitor.onOffloadSleepingChanged(false)
+    }
+
+    @Test
+    fun `speed applies when dsp accepts speed change`() = runTest(dispatcher) {
+        // 本机 HAL 支持 offload 变速时应正常生效，不能误报"不支持"
+        val halHandle = FakePlayerHandle(acceptsSpeedChange = true)
+        val resolvers = cn.debubu.tingbili.data.bilibili.BiliMediaResolvers(repo, prefs)
+        val halPlayer = PlayerManager(
+            halHandle, FakeHistoryDao(), prefs,
+            resolvers, resolvers, resolvers,
+            FakePlayUrlCacheDao(), fakePlayQueue,
+            ApplicationProvider.getApplicationContext(),
+        )
+        prefs.setAudioOffload(true)
+        AudioPipelineMonitor.onOffloadSleepingChanged(true)
+        runCurrent()
+        val vm = PlayerViewModel(halPlayer, SubtitleCache(repo, FakeSubtitleDiskDao()), auth, prefs, repo, FakeFavoritesRepository(), dispatcher)
+        vm.cycleSpeed()
+        runCurrent()
+        advanceTimeBy(600)
+        assertEquals(null, vm.message.value)
+        assertEquals(1.25f, halPlayer.state.value.speed, 0.001f)
         AudioPipelineMonitor.onOffloadSleepingChanged(false)
     }
 

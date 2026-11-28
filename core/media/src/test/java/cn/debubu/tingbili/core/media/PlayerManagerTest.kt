@@ -112,6 +112,10 @@ class PlayerManagerTest {
         override val hasNextMediaItem: Boolean
             get() = _currentIdx < mediaItems.lastIndex || repeatMode == Player.REPEAT_MODE_ALL
         override fun setPlaybackSpeed(speed: Float) { capturedSpeed = speed }
+        /** 模拟 HAL：true=接受变速请求（回读=capturedSpeed）；false=静默丢弃（回读恒 1.0x）。 */
+        var halAcceptsSpeedChange = false
+        override val currentPlaybackSpeed: Float
+            get() = if (halAcceptsSpeedChange) capturedSpeed else 1f
         override fun addListener(listener: Player.Listener) { storedListener = listener }
         override fun release() {}
         // shadow duration field duplication fix — delegate
@@ -1164,16 +1168,36 @@ class PlayerManagerTest {
         playerManager.release()
     }
 
+    /** DSP 接管中且本机 HAL 接受变速：放行（这就是本次修正的核心，不再一刀切拒绝）。 */
     @Test
-    fun `setSpeed blocked when offload engaged`() = runTest {
+    fun `setSpeed allowed when offload engaged and hal accepts speed change`() = runTest {
         playerManager.testScope = this
         playerManager.clock = { testScheduler.currentTime }
+        fakePlayer.halAcceptsSpeedChange = true
+        prefs.setAudioOffload(true)
+        AudioPipelineMonitor.onOffloadSleepingChanged(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(playerManager.setSpeed(1.5f))
+        assertEquals(1.5f, fakePlayer.capturedSpeed, 0.001f)
+        assertEquals(1.5f, playerManager.state.value.speed, 0.001f)
+        AudioPipelineMonitor.onOffloadSleepingChanged(false)
+        AudioPipelineMonitor.resetTrackState()
+        playerManager.release()
+    }
+
+    /** DSP 接管中且本机 HAL 静默丢弃变速：回 1.0x，UI 不留内联错误，调用方 Toast 提示。 */
+    @Test
+    fun `setSpeed blocked when offload engaged and hal drops speed change`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        fakePlayer.halAcceptsSpeedChange = false
         prefs.setAudioOffload(true)
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(false, playerManager.setSpeed(1.5f))
         assertEquals(1f, fakePlayer.capturedSpeed, 0.001f)
         assertEquals(1f, prefs.speed.first(), 0.001f)
+        assertEquals(1f, playerManager.state.value.speed, 0.001f)
         assertEquals(null, playerManager.state.value.errorMessage)
         AudioPipelineMonitor.onOffloadSleepingChanged(false)
         AudioPipelineMonitor.resetTrackState()
