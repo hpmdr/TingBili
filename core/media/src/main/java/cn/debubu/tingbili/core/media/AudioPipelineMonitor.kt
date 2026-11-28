@@ -83,14 +83,16 @@ object AudioPipelineMonitor {
 
     /**
      * 切到新的一轨（Service 侧 onMediaItemTransition 调用）。
-     * 只清 offload 三件套、保留 decoderName：解码器复用时不会再回调
-     * onAudioDecoderInitialized，一清就永远补不回来（e210946 的教训）；
-     * 换新解码器的场景下 onDecoderInitialized 会随后更新名字并重建证据。
+     * 清 offload 三件套 + 上一轨的格式：格式是**单曲**属性，留着就会让信息页把上一曲的
+     * 码率/声道/采样率当成新曲的（暂停态展示后这条尤其明显）。
+     * onAudioInputFormatChanged 一定会为新轨回调（解码器复用时也回调），能立刻补回。
+     * decoderName 仍保留：解码器复用时不会再回调 onAudioDecoderInitialized，清掉就补不回来。
      */
     fun onNewTrack() {
         offloadSleepingState.value = false
         offloadedPlaybackState.value = false
         offloadEverActiveState.value = false
+        audioFormatState.value = null
     }
 
     /** 清空"本轨"相关的判定（停止播放、单测复位）；underrun 累计不清零（各处用 delta 消费）。 */
@@ -99,5 +101,6 @@ object AudioPipelineMonitor {
         offloadSleepingState.value = false
         offloadedPlaybackState.value = false
         offloadEverActiveState.value = false
+        audioFormatState.value = null
     }
 }

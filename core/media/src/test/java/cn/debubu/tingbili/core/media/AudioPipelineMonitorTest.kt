@@ -29,6 +29,21 @@ class AudioPipelineMonitorTest {
     }
 
     @Test
+    fun `new track clears previous track format`() {
+        AudioPipelineMonitor.onAudioFormatChanged(
+            androidx.media3.common.Format.Builder()
+                .setSampleMimeType("audio/flac")
+                .setSampleRate(96000)
+                .setChannelCount(2)
+                .build(),
+        )
+        AudioPipelineMonitor.onNewTrack()
+
+        // 格式是单曲属性：留着会让暂停态信息页把上一曲的码率/声道挂到新曲上
+        assertNull(AudioPipelineMonitor.audioFormat.value)
+    }
+
+    @Test
     fun `reset clears decoder and offload flags`() {
         AudioPipelineMonitor.onDecoderInitialized("c2.android.aac.decoder")
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
