@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -363,6 +364,23 @@ class PlayerManager @Inject constructor(
             prefs.randomPlayMode.collect { mode ->
                 randomMode = mode
                 if (queueManager.shuffleEnabled) applyShuffleToTransport()
+            }
+        }
+        // 循环方式改了立刻下发（设置页只写偏好，不直接碰 transport）。
+        // 走 applyShuffleToTransport 而不是只设 repeatMode：纯随机需要「永远的下一首」，
+        // 由它统一决定实际下发的模式，避免设置页直接写 transport 把纯随机废掉。
+        scope.launch {
+            prefs.repeatMode.collect { mode ->
+                _state.update { it.copy(repeatMode = mode) }
+                applyShuffleToTransport()
+            }
+        }
+        // 把「随机开关」同步到进程级单例，供拿不到 PlayerManager 的模块只读消费
+        // （播放设置页据此说明循环方式为何被动失效）。订阅 state 而不是在各处手写，
+        // 免得漏掉清空队列/恢复/换队列这些把 shuffleEnabled 复位成 false 的路径。
+        scope.launch {
+            state.map { it.shuffleEnabled }.distinctUntilChanged().collect {
+                AudioPipelineMonitor.onShuffleEnabledChanged(it)
             }
         }
         scope.launch {

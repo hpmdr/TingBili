@@ -73,6 +73,21 @@ object AudioPipelineMonitor {
     /** 当前音频轨格式(采样率/声道/码率/mime), 播放信息页读取. null=尚未回调. */
     val audioFormat: StateFlow<Format?> = audioFormatState.asStateFlow()
 
+    private val shuffleEnabledState = MutableStateFlow(false)
+    /**
+     * 当前队列的「随机」开关是否打开（[PlayerManager.setShuffleEnabled] 写入）。
+     *
+     * 纯随机 + 这个开关成立时，实际下发的循环模式会被强制成列表循环
+     * （见 PlayerManager.applyShuffleToTransport），循环方式因此被动失效。
+     * 设置页要说明这件事，但它只依赖 core:data 的偏好、拿不到 PlayerManager 实例，
+     * 所以把这一位放在本单例里供只读消费。
+     */
+    val shuffleEnabled: StateFlow<Boolean> = shuffleEnabledState.asStateFlow()
+
+    fun onShuffleEnabledChanged(enabled: Boolean) {
+        shuffleEnabledState.value = enabled
+    }
+
     fun onAudioFormatChanged(format: Format) {
         audioFormatState.value = format
         // 注意：这里不能清 decoderName / offload 标记。
