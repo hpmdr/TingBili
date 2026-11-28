@@ -18,6 +18,7 @@ class AudioBitrateRegistryTest {
     class FakeDao : AudioQualityRecordDao {
         val map = ConcurrentHashMap<String, AudioQualityRecordEntity>()
         override suspend fun get(key: String): AudioQualityRecordEntity? = map[key]
+        override suspend fun getAll(): List<AudioQualityRecordEntity> = map.values.toList()
         override suspend fun putAll(rows: List<AudioQualityRecordEntity>) {
             rows.forEach { map[it.key] = it }
         }

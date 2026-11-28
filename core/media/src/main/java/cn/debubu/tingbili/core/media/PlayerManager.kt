@@ -453,20 +453,42 @@ class PlayerManager @Inject constructor(
         val showQueueNumber: Boolean,
     )
 
+    /**
+     * [audioQuality] 是**音质偏好**（决定这次要请求哪一档），不是缓存键。
+     * 缓存键必须用「这一集实际用哪一档」，见 [cacheQualityFor] —— 两者经常不相等
+     * （偏好 Hi-Res 但该集只有 192K 时会落到 192K）。
+     */
     private fun buildItem(
         track: Track,
         queueIndex: Int? = null,
         imageFormat: ImageFormat = coverSettings.imageFormat,
         audioQuality: Int = coverSettings.audioQuality,
+        cacheAudioQuality: Int = cacheQualityFor(track, audioQuality),
     ): MediaItem = playUrlPipeline.buildItem(
         track = track,
         imageFormat = imageFormat,
-        audioQuality = audioQuality,
+        audioQuality = cacheAudioQuality,
         queueIndex = queueIndex,
         coverDisplayMode = coverSettings.mode,
         singlePartUsesBvCover = coverSettings.singlePartUsesBvCover,
         showQueueNumber = coverSettings.showQueueNumber,
     )
+
+    /**
+     * 缓存键第三段：这一集**实际用**的档位。
+     *
+     * 为什么不能直接用偏好：不同档位是不同编码（AAC / FLAC / E-AC-3），缓存键若按偏好
+     * 区分，偏好相同的不同真实档会撞在同一个键上（实测缓存索引 83 条里 55 条键位与真实
+     * 直链档不符），换档时就会复用上一档的字节、播放器按新格式解析旧 MP4 直接 EOF。
+     *
+     * 取值顺序（都不发网络请求，纯本地）：
+     * 1. 目标档：用户刚在播放页点了切换，这一档已确定会生效；
+     * 2. 实测档：本次进程解析过 / 历史记录里存过（[AudioQualityRegistry]）；
+     * 3. 偏好：从没播过这一集时的占位。它本来就没有缓存字节，必然要解析，
+     *    解析后档位写进记录表，下次就走第 2 条。
+     */
+    private fun cacheQualityFor(track: Track, prefer: Int): Int =
+        AudioBitrateRegistry.displayCodeOf(track.bvid, track.cid) ?: prefer
 
     /**
      * 只改当前 MediaItem 的封面与标题元数据，保留原 URI、缓存键和播放位置。

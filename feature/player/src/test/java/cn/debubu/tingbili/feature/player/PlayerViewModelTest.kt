@@ -113,6 +113,8 @@ class PlayerViewModelTest {
         val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>()
         override suspend fun get(key: String): cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity? =
             map[key]
+        override suspend fun getAll(): List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity> =
+            map.values.toList()
         override suspend fun putAll(rows: List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>) {
             rows.forEach { map[it.key] = it }
         }

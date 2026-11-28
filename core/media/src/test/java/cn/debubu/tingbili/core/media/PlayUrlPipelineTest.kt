@@ -24,6 +24,7 @@ class PlayUrlPipelineTest {
     class FakeQualityRecordDao : cn.debubu.tingbili.core.data.db.AudioQualityRecordDao {
         val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>()
         override suspend fun get(key: String) = map[key]
+        override suspend fun getAll() = map.values.toList()
         override suspend fun putAll(rows: List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>) {
             rows.forEach { map[it.key] = it }
         }

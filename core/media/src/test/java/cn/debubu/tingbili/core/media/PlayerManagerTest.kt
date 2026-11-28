@@ -143,6 +143,7 @@ class PlayerManagerTest {
     class FakeQualityRecordDao : cn.debubu.tingbili.core.data.db.AudioQualityRecordDao {
         val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>()
         override suspend fun get(key: String): cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity? = map[key]
+        override suspend fun getAll(): List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity> = map.values.toList()
         override suspend fun putAll(rows: List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>) {
             rows.forEach { map[it.key] = it }
         }
@@ -301,6 +302,42 @@ class PlayerManagerTest {
         assertTrue(playerManager.refreshCurrentUrl())
 
         assertEquals("BV1:1:30251", fakePlayer.mediaItems.first().localConfiguration?.customCacheKey)
+        playerManager.release()
+    }
+
+    /**
+     * 缓存键必须用**实测档**，不能用偏好：
+     * 偏好 Hi-Res(30251) 但该集实际只有杜比(30250) 时，键要写 30250，
+     * 否则偏好相同的不同真实档会撞在一个键上，换档时复用错字节直接 EOF。
+     */
+    @Test
+    fun `cache key uses actual quality not preference`() = runTest {
+        AudioBitrateRegistry.clear()
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        prefs.setAudioQuality(30251) // 偏好 Hi-Res
+        AudioBitrateRegistry.put("BV1", 1, 448_000, 30250) // 实测是杜比
+
+        val tracks = listOf(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        playerManager.play(tracks, 0)
+
+        assertEquals("BV1:1:30250", fakePlayer.mediaItems.first().localConfiguration?.customCacheKey)
+        AudioBitrateRegistry.clear()
+        playerManager.release()
+    }
+
+    /** 从没播过这一集（无实测档）：退回偏好占位，它本就没有缓存字节，必然要解析 */
+    @Test
+    fun `cache key falls back to preference for never played track`() = runTest {
+        AudioBitrateRegistry.clear()
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        prefs.setAudioQuality(30232)
+
+        val tracks = listOf(Track("BV9", 9, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        playerManager.play(tracks, 0)
+
+        assertEquals("BV9:9:30232", fakePlayer.mediaItems.first().localConfiguration?.customCacheKey)
         playerManager.release()
     }
 

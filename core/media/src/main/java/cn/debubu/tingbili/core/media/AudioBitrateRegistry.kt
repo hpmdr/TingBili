@@ -55,6 +55,9 @@ object AudioBitrateRegistry {
     /** 落盘协程只起一次 */
     private val flushStarted = AtomicBoolean(false)
 
+    /** 整表预热只做一次 */
+    private val preloadStarted = AtomicBoolean(false)
+
     private val flushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** 待落盘的档位（bvid:cid → 记录）；写入内存表后由 flush 协程异步消费。 */
@@ -63,8 +66,19 @@ object AudioBitrateRegistry {
     fun attachPersistent(dao: AudioQualityRecordDao?) {
         records = dao
         if (dao == null) return
-        // 落盘协程只起一次：put() 在播放线程上被调用，不能同步等 IO。
-        // 协程里每次读 records 字段而不是捕获参数，重新 attach 后自动跟随新 DAO。
+        // ① 整表预热进内存：组装 MediaItem 时要用真实档位拼缓存键，而组装是**同步**的，
+        //    不能等查询。所以启动时一次性载入，之后 displayCodeOf 走纯内存（零 IO、零网络）。
+        //    队列+历史量级很小（上限 500 条），一次全读代价可忽略。
+        if (preloadStarted.compareAndSet(false, true)) {
+            flushScope.launch {
+                runCatching {
+                    val all = dao.getAll()
+                    for (row in all) restore(row.key.substringBefore(':'), row.key.substringAfter(':').toLongOrNull() ?: continue, row.audioCode, row.bandwidthBps)
+                }
+            }
+        }
+        // ② 落盘协程只起一次：put() 在播放线程上被调用，不能同步等 IO。
+        //    协程里每次读 records 字段而不是捕获参数，重新 attach 后自动跟随新 DAO。
         if (flushStarted.compareAndSet(false, true)) {
             flushScope.launch {
                 dirty.collect { pending ->

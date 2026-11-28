@@ -38,6 +38,10 @@ interface AudioQualityRecordDao {
     @Query("SELECT * FROM AudioQualityRecordEntity WHERE `key` = :key")
     suspend fun get(key: String): AudioQualityRecordEntity?
 
+    /** 启动时整表预热进内存：组装播放项要同步拿到真实档位拼缓存键，不能等查询 */
+    @Query("SELECT * FROM AudioQualityRecordEntity")
+    suspend fun getAll(): List<AudioQualityRecordEntity>
+
     @Upsert
     suspend fun putAll(rows: List<AudioQualityRecordEntity>)
 
