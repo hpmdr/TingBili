@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 「播放设置」：步长 + 字幕字号 + 播放封面 + 循环方式 + 睡眠偏好 + 解码开关 + 默认音质（播放页 ⋮→播放设置跳这里，唯一入口）。图片格式与推荐词在其他设置，缓存在存储设置。 */
+/** 「播放设置」：步长 + 字幕字号 + 播放封面 + 随机与循环 + 睡眠偏好 + 解码开关 + 默认音质（播放页 ⋮→播放设置跳这里，唯一入口）。图片格式与推荐词在其他设置，缓存在存储设置。 */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val prefs: PreferencesRepository,
@@ -46,13 +46,6 @@ class SettingsViewModel @Inject constructor(
     fun setRepeatMode(mode: Int) {
         viewModelScope.launch { prefs.setRepeatMode(mode) }
     }
-
-    /**
-     * 播放列表的「随机」开关当前是否打开（这个开关只在播放列表里，不是全局偏好）。
-     * 纯随机 + 它同时成立时，PlayerManager 会强制列表循环，循环方式因此被动失效。
-     * 走进程级单例读取，设置页就不必依赖播放器实例。
-     */
-    val shuffleEnabled: StateFlow<Boolean> = cn.debubu.tingbili.core.media.AudioPipelineMonitor.shuffleEnabled
 
     /** 字幕字号四档（相对系数，跟随系统缩放；0.85 小 / 1.0 标准 / 1.15 大 / 1.3 特大） */
     val subtitleScale: StateFlow<Float> = prefs.subtitleScale

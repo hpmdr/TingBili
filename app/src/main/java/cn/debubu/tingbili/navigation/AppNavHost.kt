@@ -42,6 +42,7 @@ import cn.debubu.tingbili.feature.mine.StorageSettingsScreen
 import cn.debubu.tingbili.feature.mine.SubtitleSettingsScreen
 import cn.debubu.tingbili.feature.mine.QualityScreen
 import cn.debubu.tingbili.feature.mine.SettingsScreen
+import cn.debubu.tingbili.feature.mine.ShuffleRepeatSettingsScreen
 
 @Composable
 fun AppRootNavHost(
@@ -99,6 +100,7 @@ fun AppRootNavHost(
                 onOpenQuality = { navController.navigate(QualityRoute) },
                 onOpenCoverSettings = { navController.navigate(CoverSettingsRoute) },
                 onOpenSubtitleSettings = { navController.navigate(SubtitleSettingsRoute) },
+                onOpenShuffleRepeat = { navController.navigate(ShuffleRepeatSettingsRoute) },
             )
         }
         composable<QualityRoute> {
@@ -109,6 +111,9 @@ fun AppRootNavHost(
         }
         composable<SubtitleSettingsRoute> {
             SubtitleSettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable<ShuffleRepeatSettingsRoute> {
+            ShuffleRepeatSettingsScreen(onBack = { navController.popBackStack() })
         }
         composable<StorageRoute> {
             StorageSettingsScreen(onBack = { navController.popBackStack() })

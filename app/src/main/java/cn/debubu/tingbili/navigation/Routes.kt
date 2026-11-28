@@ -58,6 +58,10 @@ object CoverSettingsRoute
 @Serializable
 object SubtitleSettingsRoute
 
+/** 二级页：随机与循环（播放设置 → 随机与循环进入，唯一入口：两者耦合，必须同屏） */
+@Serializable
+object ShuffleRepeatSettingsRoute
+
 /** 二级页：本机音频解码器实测列表（MediaCodecList 枚举，仅展示定位用） */
 @Serializable
 object AudioDecodersRoute

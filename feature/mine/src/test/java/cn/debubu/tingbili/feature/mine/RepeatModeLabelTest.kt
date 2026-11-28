@@ -44,4 +44,11 @@ class RepeatModeLabelTest {
         assertEquals(listOf("不循环", "单曲循环", "列表循环"), labels)
         assertEquals(labels.size, labels.toSet().size)
     }
+
+    /** 播放设置行内的随机方式简称（完整说明在「随机与循环」子页） */
+    @Test
+    fun `random mode short labels`() {
+        assertEquals("洗牌", randomModeShort(cn.debubu.tingbili.core.data.model.RandomPlayMode.SHUFFLE))
+        assertEquals("纯随机", randomModeShort(cn.debubu.tingbili.core.data.model.RandomPlayMode.PURE_RANDOM))
+    }
 }

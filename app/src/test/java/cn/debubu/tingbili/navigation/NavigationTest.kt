@@ -430,4 +430,20 @@ class NavigationTest {
         composeTestRule.runOnIdle { navController.navigate(SubtitleSettingsRoute) }
         composeTestRule.onNodeWithText("subtitle settings").assertIsDisplayed()
     }
+
+    @Test
+    fun `shuffleRepeatSettingsRoute resolves in nav graph`() {
+        // 随机与循环合并成一个子页（原来各是一个弹层，耦合关系讲不清）
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = SettingsRoute) {
+                composable<SettingsRoute> { Text("settings") }
+                composable<ShuffleRepeatSettingsRoute> { Text("shuffle repeat settings") }
+            }
+        }
+        composeTestRule.runOnIdle { navController.navigate(ShuffleRepeatSettingsRoute) }
+        composeTestRule.onNodeWithText("shuffle repeat settings").assertIsDisplayed()
+    }
 }
