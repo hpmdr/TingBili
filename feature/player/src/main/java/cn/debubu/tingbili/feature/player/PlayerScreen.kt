@@ -859,7 +859,9 @@ private fun PlaybackInfoSheet(
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
-                // 硬解路径（与 offload 独立）：当前格式在本机有没有硬解可选
+                // 硬解路径（与 offload 独立）：当前格式在本机有没有硬解可选。
+                // 注意区分"未知"：系统未标 hw-accelerated 也不代表就是软解
+                // （实例 c2.dolby.eac3.decoder.eac3 两者都是 0）。
                 val capsSnapshot = cn.debubu.tingbili.core.media.AudioCapability.state
                     .collectAsStateWithLifecycle().value
                 val currentMime = info.mimeType
@@ -867,12 +869,19 @@ private fun PlaybackInfoSheet(
                     val forFormat = capsSnapshot.decoders.filter { it.mimeType == currentMime }
                     if (forFormat.isNotEmpty()) {
                         val hw = forFormat.filter { it.hardwareAccelerated && !it.softwareOnly }
+                        val sw = forFormat.filter { it.softwareOnly }
+                        val unknown = forFormat.size - hw.size - sw.size
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (hw.isNotEmpty()) {
-                                "本机对此格式有硬解：${hw.joinToString("、") { it.name }}。"
-                            } else {
-                                "本机对此格式只有软解（${forFormat.size} 个解码器，均非硬解）。"
+                            text = when {
+                                hw.isNotEmpty() ->
+                                    "本机对此格式有硬解：${hw.joinToString("、") { it.name }}。" +
+                                        if (sw.isNotEmpty()) "另有 ${sw.size} 个软解可选。" else ""
+                                sw.size == forFormat.size ->
+                                    "本机对此格式只有软解（${forFormat.size} 个解码器，系统均标记为软解）。"
+                                else ->
+                                    "本机对此格式有 ${forFormat.size} 个解码器：" +
+                                        "${sw.size} 个软解，${unknown} 个系统未标记硬解/软解（厂商实现）。"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary

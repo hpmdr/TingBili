@@ -37,10 +37,37 @@ data class PipelineInfo(
     val offloadCapability: Map<String, Boolean> = emptyMap(),
 ) {
     companion object {
+        /**
+         * 解码方式判定——**只认系统标志，不猜名字**。
+         *
+         * 曾经按名字猜（非 c2.android./OMX.google. 就算硬解），会与
+         * [AudioDecoderInspector] 按 `isHardwareAccelerated/isSoftwareOnly` 的判断得出相反结论
+         * （实例：`c2.dolby.eac3.decoder.eac3` 系统标 `hw-accelerated:0, software-only:0`，
+         * 按名字猜成"硬解"、按标志是"未知"，同一面板出现两种说法）。
+         *
+         * 现在统一以本机解码器清单里的标志为准；清单里查不到该名字时返回 [UNKNOWN]，
+         * 不再臆测。
+         */
+        const val HARDWARE = "硬解"
+        const val SOFTWARE = "软解"
+        const val UNKNOWN = "未知"
+
+        fun kindOf(decoderName: String?, decoders: List<AudioDecoderInfo>): String {
+            if (decoderName.isNullOrBlank()) return UNKNOWN
+            val info = decoders.firstOrNull { it.name == decoderName } ?: return UNKNOWN
+            return info.kindLabel
+        }
+
+        /**
+         * 按名字判定的旧逻辑，**仅供无解码器清单时的兜底**。
+         * 新代码请用 [kindOf]（按系统标志）；此方法保留是因为 offload 接管时
+         * 拿不到 MediaCodec 名字、清单也可能尚未就绪。
+         */
+        @Deprecated("按名字猜会与系统标志冲突，优先用 kindOf(decoderName, decoders)")
         fun kindOfDecoder(name: String?): String {
-            if (name.isNullOrBlank()) return "未知"
-            if (name.startsWith("c2.android.") || name.startsWith("OMX.google.")) return "软解"
-            return "硬解"
+            if (name.isNullOrBlank()) return UNKNOWN
+            if (name.startsWith("c2.android.") || name.startsWith("OMX.google.")) return SOFTWARE
+            return HARDWARE
         }
 
         fun of(
@@ -54,13 +81,22 @@ data class PipelineInfo(
             fallbackBitrateKbps: Int? = null,
             offloadSpeedChangeSupported: Boolean? = null,
             offloadCapability: Map<String, Boolean> = emptyMap(),
+            /** 本机解码器清单（AudioCapability 提供）：用于按系统标志判定解码方式 */
+            decoders: List<AudioDecoderInfo> = emptyList(),
         ): PipelineInfo {
             val realBitrate = format?.bitrate
                 ?.takeIf { it != C.LENGTH_UNSET && it > 0 }
                 ?.div(1000)
             return PipelineInfo(
                 decoderName = decoderName,
-                decoderKind = kindOfDecoder(decoderName),
+                // 有清单就按系统标志判（与「本机对此格式有硬解/只有软解」同源，不会自相矛盾）；
+                // 清单未就绪时才退回按名字猜
+                decoderKind = if (decoders.isEmpty()) {
+                    @Suppress("DEPRECATION")
+                    kindOfDecoder(decoderName)
+                } else {
+                    kindOf(decoderName, decoders)
+                },
                 offloadEnabled = offloadEnabled,
                 offloadSleeping = offloadSleeping,
                 offloadActive = offloadActive,
