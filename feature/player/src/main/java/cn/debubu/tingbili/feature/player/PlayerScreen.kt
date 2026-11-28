@@ -796,11 +796,13 @@ private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.Pipeli
     // 码率：容器写了就用真实值（AAC/E-AC-3）；没写（Hi-Res FLAC 是 VBR 且容器头
     // 不含码率）先用接口档位标称值兜底；整集命中本地缓存连解析都不发生时，
     // 给终态「无损 VBR」，不能永远停在「读取中…」误导成还在加载
+    // 码率只认容器/解码格式里的**实际**码率：没读到就显示「读取中…」，
+    // 绝不拿接口的档位标称值（192K/132K/64K）充数——那是"这一档标多少"，
+    // 不是"这段字节实际多少"。Hi-Res FLAC 是 VBR、容器头不写码率，给终态「无损 VBR」。
     PlaybackInfoRow(
         "码率",
         when {
-            info.bitrateKbps != null ->
-                "${info.bitrateKbps} kbps" + if (info.bitrateNominal) "（档位标称）" else ""
+            info.bitrateKbps != null -> "${info.bitrateKbps} kbps"
             info.mimeType?.startsWith("audio/flac") == true -> "无损 VBR（无固定码率）"
             else -> "读取中…"
         },

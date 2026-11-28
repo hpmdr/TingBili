@@ -378,6 +378,8 @@ class BiliRepository @Inject constructor(
                         urls = urls,
                         bandwidthBps = selected?.bandwidth ?: 0,
                         audioCode = selected?.id ?: 0,
+                        // 同一份响应里就带着全部可用档，顺手带回给上层存档（缓存键离线计算用）
+                        availableCodes = dto.toAudioOptions().map { it.id }.filter { it > 0 }.distinct(),
                     )
                 )
             }
@@ -535,4 +537,6 @@ data class PlayCandidates(
     val urls: List<String>,
     val bandwidthBps: Int = 0,
     val audioCode: Int = 0,
+    /** 本次服务端返回的全部可用档位；进档位档案后缓存键可离线算出 */
+    val availableCodes: List<Int> = emptyList(),
 )

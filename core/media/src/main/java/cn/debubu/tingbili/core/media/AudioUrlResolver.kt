@@ -63,7 +63,7 @@ class AudioUrlResolver @Inject constructor(
             } ?: throw IOException("$CONNECTIVITY_MARK，请检查网络后重试", e)
         }
         if (fresh != null && fresh.url.isNotBlank()) {
-            remember(bvid, cid, fresh.bandwidthBps, fresh.audioCode)
+            remember(bvid, cid, fresh.bandwidthBps, fresh.audioCode, fresh.availableCodes)
             runCatching {
                 runBlocking {
                     cache.putAll(
@@ -87,16 +87,24 @@ class AudioUrlResolver @Inject constructor(
     /**
      * 登记实测档位。落盘由 [AudioBitrateRegistry] 统一异步处理（它在 put() 时把记录推进待写队列），
      * 这里不再重复写库，避免两条路径互相覆盖。
+     *
+     * [availableCodes] 是「这一集有哪几档」——缓存键离线计算的依据，必须一起存。
      */
-    private fun remember(bvid: String, cid: Long, bandwidthBps: Int, audioCode: Int) {
-        AudioBitrateRegistry.put(bvid, cid, bandwidthBps, audioCode)
+    private fun remember(
+        bvid: String,
+        cid: Long,
+        bandwidthBps: Int,
+        audioCode: Int,
+        availableCodes: List<Int> = emptyList(),
+    ) {
+        AudioBitrateRegistry.put(bvid, cid, bandwidthBps, audioCode, availableCodes)
     }
 
     /** 冷启动/缓存直放：从长期记录里取回这一集真实用过的档位（不覆盖本轮实测值）。 */
     suspend fun restoreFromRecords(bvid: String, cid: Long) {
         if (AudioBitrateRegistry.codeOf(bvid, cid) != null) return
         val row = runCatching { qualityRecords.get("$bvid:$cid") }.getOrNull() ?: return
-        AudioBitrateRegistry.restore(bvid, cid, row.audioCode, row.bandwidthBps)
+        AudioBitrateRegistry.restore(bvid, cid, row.audioCode, row.bandwidthBps, row.availableCodeList())
     }
 
 

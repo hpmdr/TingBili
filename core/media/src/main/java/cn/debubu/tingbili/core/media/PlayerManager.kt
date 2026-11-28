@@ -358,6 +358,7 @@ class PlayerManager @Inject constructor(
                 if (key == lastKey) return@collect
                 lastKey = key
                 prewarmAudioCode(t)
+                prefetchAvailableCodes(t)
             }
         }
         // 随机方式改了且当前队列开着随机：立即换下发策略（洗牌 / 纯随机）
@@ -396,6 +397,29 @@ class PlayerManager @Inject constructor(
     }
 
     /**
+     * 后台补「这一集有哪几档」。
+     *
+     * 为什么需要：播放命中音频字节缓存时不会走直链解析，档位列表就没有任何来源。
+     * 列表缺失的后果是**改偏好后降档不生效**——离线算档只能沿用上次的实测档，
+     * 因为不知道新偏好那一档在不在可用列表里。
+     *
+     * 做成切集后主动预取（而不是等用户点音质按钮时才查），是为了点开面板立刻就有列表。
+     * 已有列表就跳过，不重复请求；失败静默，不影响播放。单测可直接调。
+     */
+    internal suspend fun prefetchAvailableCodes(track: Track) {
+        // 已有列表就不用再打一次
+        if (AudioBitrateRegistry.entryOf(track.bvid, track.cid)?.availableCodes?.isNotEmpty() == true) return
+        try {
+            val codes = playUrls.availableCodes(track.bvid, track.cid)
+            if (codes.isNotEmpty()) {
+                // 只补列表，不改动已登记的实测档：档位以真正解析出来的为准
+                AudioBitrateRegistry.putAvailableCodes(track.bvid, track.cid, codes)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
      * 用历史实测档预热内存登记表（见 init 注释）。
      * 先查长期记录表（不过期，缓存直放场景的唯一依据），没有再退回直链缓存（旧数据兼容）。
      * 内存已有本轮解析结果时不覆盖（那是更新的真相）。单测可直接调。
@@ -406,8 +430,11 @@ class PlayerManager @Inject constructor(
             val recorded = withContext(Dispatchers.IO) {
                 audioQualityRecords.get("${track.bvid}:${track.cid}")
             }
-            if (recorded != null && recorded.audioCode > 0) {
-                AudioBitrateRegistry.restore(track.bvid, track.cid, recorded.audioCode, recorded.bandwidthBps)
+            if (recorded != null && (recorded.audioCode > 0 || recorded.availableCodeList().isNotEmpty())) {
+                AudioBitrateRegistry.restore(
+                    track.bvid, track.cid, recorded.audioCode, recorded.bandwidthBps,
+                    recorded.availableCodeList(),
+                )
                 return
             }
             val cached = withContext(Dispatchers.IO) { playUrlCache.get("${track.bvid}:${track.cid}") }
@@ -475,20 +502,17 @@ class PlayerManager @Inject constructor(
     )
 
     /**
-     * 缓存键第三段：这一集**实际用**的档位。
+     * 缓存键第三段：这一集**实际会用的档位**。
      *
-     * 为什么不能直接用偏好：不同档位是不同编码（AAC / FLAC / E-AC-3），缓存键若按偏好
-     * 区分，偏好相同的不同真实档会撞在同一个键上（实测缓存索引 83 条里 55 条键位与真实
-     * 直链档不符），换档时就会复用上一档的字节、播放器按新格式解析旧 MP4 直接 EOF。
+     * 用偏好直接当键是错的：偏好 Hi-Res 但该集只有 192K/杜比时，不同真实档会撞在同一个键上，
+     * 换档复用上一档字节 → 播放器按新格式解析旧 MP4 直接 EOF。
      *
-     * 取值顺序（都不发网络请求，纯本地）：
-     * 1. 目标档：用户刚在播放页点了切换，这一档已确定会生效；
-     * 2. 实测档：本次进程解析过 / 历史记录里存过（[AudioQualityRegistry]）；
-     * 3. 偏好：从没播过这一集时的占位。它本来就没有缓存字节，必然要解析，
-     *    解析后档位写进记录表，下次就走第 2 条。
+     * 现在改成离线算：登记过「这一集有哪几档」就用 `pickAudio` 语义算出 Q，与解析结果必然一致；
+     * 从没播过这一集时 `cacheCodeFor` 返回 null，退回偏好占位——它本来就没有缓存字节，
+     * 必然要解析，解析后档位 + 可用档列表一起入档，下次就走精确路径。
      */
     private fun cacheQualityFor(track: Track, prefer: Int): Int =
-        AudioBitrateRegistry.displayCodeOf(track.bvid, track.cid) ?: prefer
+        AudioBitrateRegistry.cacheCodeFor(track.bvid, track.cid, prefer) ?: prefer
 
     /**
      * 只改当前 MediaItem 的封面与标题元数据，保留原 URI、缓存键和播放位置。

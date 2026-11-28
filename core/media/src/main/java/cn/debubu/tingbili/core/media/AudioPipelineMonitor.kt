@@ -73,6 +73,17 @@ object AudioPipelineMonitor {
     /** 当前音频轨格式(采样率/声道/码率/mime), 播放信息页读取. null=尚未回调. */
     val audioFormat: StateFlow<Format?> = audioFormatState.asStateFlow()
 
+    /**
+     * 本轨的格式是否已经确认过（切轨后置 false，首次拿到格式置 true）。
+     *
+     * 存在的理由：格式有两个来源——解码格式回调（事件，可能缺席）和播放器选中音轨
+     * （状态，随时可查）。切轨瞬间后者还停在上一轨，直接写回会把上一曲的采样率/声道
+     * 当成新曲的。用这一位标记「这一轨的格式有没有落定」，读取方据此决定要不要把
+     * 空格式当成"还没读到"而不是"这一轨没有参数"。
+     */
+    private val formatConfirmedState = MutableStateFlow(false)
+    val formatConfirmed: StateFlow<Boolean> = formatConfirmedState.asStateFlow()
+
     private val shuffleEnabledState = MutableStateFlow(false)
     /**
      * 当前队列的「随机」开关是否打开（[PlayerManager.setShuffleEnabled] 写入）。
@@ -90,6 +101,7 @@ object AudioPipelineMonitor {
 
     fun onAudioFormatChanged(format: Format) {
         audioFormatState.value = format
+        formatConfirmedState.value = true
         // 注意：这里不能清 decoderName / offload 标记。
         // 解码器通常复用，切集时只会回调 formatChanged、不会重新回调 onAudioDecoderInitialized，
         // 一清就永远补不回来（表现为播放信息页一直「读取中」）。
@@ -100,7 +112,13 @@ object AudioPipelineMonitor {
      * 切到新的一轨（Service 侧 onMediaItemTransition 调用）。
      * 清 offload 三件套 + 上一轨的格式：格式是**单曲**属性，留着就会让信息页把上一曲的
      * 码率/声道/采样率当成新曲的（暂停态展示后这条尤其明显）。
-     * onAudioInputFormatChanged 一定会为新轨回调（解码器复用时也回调），能立刻补回。
+     *
+     * 清掉之后必须能补回来。补的来源有两个，缺一不可：
+     * 1. 解码格式回调（onAudioInputFormatChanged）——通常有新轨就会回调；
+     * 2. 播放器「当前选中音轨」（onTracksChanged）——回调缺席时的兜底。
+     * 只有第 1 条时，某次回调缺席就会永久停在空格式上：offload 重新接管后
+     * 信息页判定"参数已就绪"，而封装/采样率/声道三项再也没人填，一直显示「读取中」。
+     *
      * decoderName 仍保留：解码器复用时不会再回调 onAudioDecoderInitialized，清掉就补不回来。
      */
     fun onNewTrack() {
@@ -108,6 +126,7 @@ object AudioPipelineMonitor {
         offloadedPlaybackState.value = false
         offloadEverActiveState.value = false
         audioFormatState.value = null
+        formatConfirmedState.value = false
     }
 
     /** 清空"本轨"相关的判定（停止播放、单测复位）；underrun 累计不清零（各处用 delta 消费）。 */
@@ -117,5 +136,6 @@ object AudioPipelineMonitor {
         offloadedPlaybackState.value = false
         offloadEverActiveState.value = false
         audioFormatState.value = null
+        formatConfirmedState.value = false
     }
 }

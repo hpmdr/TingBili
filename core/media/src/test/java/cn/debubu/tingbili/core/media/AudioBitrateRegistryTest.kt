@@ -44,7 +44,7 @@ class AudioBitrateRegistryTest {
         // 真正加载后以实测为准，目标档作废
         assertEquals(30250, AudioBitrateRegistry.codeOf("BV1", 1))
         assertEquals(30250, AudioBitrateRegistry.displayCodeOf("BV1", 1))
-        assertEquals(448, AudioBitrateRegistry.kbpsOf("BV1", 1))
+        assertEquals(448, AudioBitrateRegistry.entryOf("BV1", 1)?.bandwidthKbps)
     }
 
     /** 档位 0 没有信息量，不得覆盖已有记录 */
@@ -73,7 +73,7 @@ class AudioBitrateRegistryTest {
     fun `unknown key returns null and does not fall back to any default`() {
         assertNull(AudioBitrateRegistry.displayCodeOf("BV1", 1))
         assertNull(AudioBitrateRegistry.codeOf("BV1", 1))
-        assertNull(AudioBitrateRegistry.kbpsOf("BV1", 1))
+        assertNull(AudioBitrateRegistry.entryOf("BV1", 1)?.bandwidthKbps)
     }
 
     /** put 之后要真的落进记录表：这是「杀进程重启/缓存直放」时唯一还能说真话的依据 */

@@ -84,9 +84,9 @@ class BiliMediaResolvers @Inject constructor(
                 // 实际选中档（标称码率 + 音质 code）带回给调用方：码率兜底 + 底部标签显示实际生效档
                 backupPool.stage(
                     backupKey,
-                    c.urls.drop(1).map { ResolvedAudio(it, c.bandwidthBps, c.audioCode) },
+                    c.urls.drop(1).map { ResolvedAudio(it, c.bandwidthBps, c.audioCode, emptyList(), c.availableCodes) },
                 )
-                ResolvedAudio(c.urls.first(), c.bandwidthBps, c.audioCode, c.urls.drop(1))
+                ResolvedAudio(c.urls.first(), c.bandwidthBps, c.audioCode, c.urls.drop(1), c.availableCodes)
             }
             is Result.Error -> null
         }
@@ -99,6 +99,22 @@ class BiliMediaResolvers @Inject constructor(
     private companion object {
         /** 风控冷却：期间直接用游客身份，结束后再探测登录态是否恢复 */
         const val RISK_COOLDOWN_MS = 10 * 60 * 1000L
+    }
+
+    /**
+     * 只查可用档位（不下载、不挑直链）。切集后在后台补一次，让音质面板与离线算档有据可依。
+     * 任何失败都返回空列表：这是锦上添花的信息，不能影响播放。
+     */
+    override suspend fun availableCodes(bvid: String, cid: Long): List<Int> {
+        val prefer = try {
+            prefs.audioQuality.first()
+        } catch (_: Exception) {
+            AudioQuality.DEFAULT_CODE
+        }
+        return when (val r = repo.getAudioOptions(bvid, cid, prefer)) {
+            is Result.Success -> r.data.map { it.id }.filter { it > 0 }.distinct()
+            is Result.Error -> emptyList()
+        }
     }
 
     override suspend fun tracksOf(bvid: String): List<Track> =

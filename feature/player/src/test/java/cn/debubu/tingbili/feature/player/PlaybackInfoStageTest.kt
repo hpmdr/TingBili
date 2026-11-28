@@ -91,14 +91,38 @@ class PlaybackInfoStageTest {
     }
 
     @Test
-    fun `offload track without decoder name counts as ready`() {
-        // DSP 直解拿不到 MediaCodec 名字，靠 offloadActive 认定参数已就绪
-        val offloaded = PipelineInfo.of(
+    fun `offload alone does not make parameters ready`() {
+        // DSP 直解拿不到 MediaCodec 名字，也还没读到格式时，面板不能宣称"参数已就绪"：
+        // 那样会让封装/采样率/声道三项没有任何来源，永久停在「读取中…」。
+        // offload 只说明"谁在解码"，不携带格式。
+        val offloadedNoFormat = PipelineInfo.of(
             decoderName = null,
             offloadSleeping = true,
             offloadActive = true,
             offloadEnabled = true,
             format = null,
+            speed = 1f,
+        )
+        assertFalse(offloadedNoFormat.hasParameters)
+        assertEquals(
+            PlaybackInfoStage.Preparing,
+            playbackInfoStage(hasTrack = true, hasParameters = offloadedNoFormat.hasParameters),
+        )
+    }
+
+    @Test
+    fun `offload track with format counts as ready`() {
+        // DSP 接管 + 已读到格式：这才是完整的就绪态
+        val offloaded = PipelineInfo.of(
+            decoderName = null,
+            offloadSleeping = true,
+            offloadActive = true,
+            offloadEnabled = true,
+            format = androidx.media3.common.Format.Builder()
+                .setSampleMimeType("audio/mp4a-latm")
+                .setSampleRate(48000)
+                .setChannelCount(2)
+                .build(),
             speed = 1f,
         )
         assertTrue(offloaded.hasParameters)

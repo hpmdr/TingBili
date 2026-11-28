@@ -23,8 +23,9 @@ import androidx.room.RoomDatabase
     // v19：PlayQueueSnapshotEntity 补 shuffleOrderJson 列（洗牌顺序 App 自持，杀进程恢复接着走）。
     // v20：收藏的分 P 补 firstFrame/pageCount 列（首帧封面只影响播放展示，原 BV 封面保持不变）。
     // v21：新增 AudioQualityRecordEntity（实际音频档的长期记录，与 90 分钟即过期的直链缓存分开）。
-    //      纯新建表，写手写迁移而不是破坏性升级，收藏/历史/队列原样保留。
-    version = 21,
+    // v22：AudioQualityRecordEntity 补 availableCodes 列（存「这一集有哪几档」，
+    //      缓存键才能离线算出来，不必先联网解析）。老行的列表为空，下次播放自然补齐。
+    version = 22,
     exportSchema = false,
 )
 abstract class TingBiliDatabase : RoomDatabase() {

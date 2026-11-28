@@ -136,6 +136,15 @@ object DatabaseModule {
         }
     }
 
+    /** v22：档位档案补 availableCodes（服务端给了哪几档），缓存键据此离线算出来。 */
+    private val MIGRATION_21_22 = object : Migration(21, 22) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `AudioQualityRecordEntity` ADD COLUMN `availableCodes` TEXT NOT NULL DEFAULT ''"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): TingBiliDatabase =
@@ -149,6 +158,7 @@ object DatabaseModule {
                 MIGRATION_18_19,
                 MIGRATION_19_20,
                 MIGRATION_20_21,
+                MIGRATION_21_22,
             )
             // 注意：不要再接 fallbackToDestructiveMigrationOnDowngrade(true)，
             // 它会把 requireMigration 重新设为 true，导致升级 fallback 失效。

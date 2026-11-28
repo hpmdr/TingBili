@@ -133,7 +133,7 @@ class AudioUrlResolverTest {
         }
         val cache = FakeCacheDao()
         assertEquals("http://new", AudioUrlResolver(resolver, cache, FakeQualityRecordDao()).resolveBlocking("BV1", 1L))
-        assertEquals(1200, AudioBitrateRegistry.kbpsOf("BV1", 1))
+        assertEquals(1200, AudioBitrateRegistry.entryOf("BV1", 1)?.bandwidthKbps)
         assertEquals(30251, AudioBitrateRegistry.codeOf("BV1", 1))
         assertEquals(1_200_000, cache.map["BV1:1"]?.bandwidthBps)
         assertEquals(30251, cache.map["BV1:1"]?.audioCode)
@@ -142,13 +142,14 @@ class AudioUrlResolverTest {
         AudioBitrateRegistry.clear()
         val cachedResolver = FakeResolver { _, _ -> throw AssertionError("should not hit network") }
         assertEquals("http://new", AudioUrlResolver(cachedResolver, cache, FakeQualityRecordDao()).resolveBlocking("BV1", 1L))
-        assertEquals(1200, AudioBitrateRegistry.kbpsOf("BV1", 1))
+        assertEquals(1200, AudioBitrateRegistry.entryOf("BV1", 1)?.bandwidthKbps)
         assertEquals(30251, AudioBitrateRegistry.codeOf("BV1", 1))
     }
 
     /** 升级前写入的旧行 bandwidth=0：重解析一次把码率补上，而不是永远「读取中」 */
     @Test
-    fun `zero bandwidth rows re-resolve to backfill registry`() {        val resolver = FakeResolver { _, _ -> "http://new" }
+    fun `zero bandwidth rows re-resolve to backfill registry`() {
+        val resolver = FakeResolver { _, _ -> "http://new" }
         val cache = FakeCacheDao().apply { map["BV1:1"] = fresh("http://old", bandwidthBps = 0) }
         assertEquals("http://new", AudioUrlResolver(resolver, cache, FakeQualityRecordDao()).resolveBlocking("BV1", 1L))
         assertEquals(1, resolver.calls)
@@ -156,14 +157,14 @@ class AudioUrlResolverTest {
 
         resolver.bandwidthBps = 1_200_000
         assertEquals("http://new", AudioUrlResolver(resolver, cache, FakeQualityRecordDao()).resolveBlocking("BV1", 1L))
-        assertEquals(1200, AudioBitrateRegistry.kbpsOf("BV1", 1))
+        assertEquals(1200, AudioBitrateRegistry.entryOf("BV1", 1)?.bandwidthKbps)
         assertEquals(1_200_000, cache.map["BV1:1"]?.bandwidthBps)
 
         // 补上之后不再重复打接口
         AudioBitrateRegistry.clear()
         val noNet = FakeResolver { _, _ -> throw AssertionError("should not hit network") }
         assertEquals("http://new", AudioUrlResolver(noNet, cache, FakeQualityRecordDao()).resolveBlocking("BV1", 1L))
-        assertEquals(1200, AudioBitrateRegistry.kbpsOf("BV1", 1))
+        assertEquals(1200, AudioBitrateRegistry.entryOf("BV1", 1)?.bandwidthKbps)
     }
 
     /**
@@ -199,7 +200,12 @@ class AudioUrlResolverTest {
         kotlinx.coroutines.test.runTest {
             AudioBitrateRegistry.clear()
             val records = FakeQualityRecordDao().apply {
-                map["BV1:1"] = AudioQualityRecordEntity("BV1:1", 30250, 448_000, System.currentTimeMillis())
+                map["BV1:1"] = AudioQualityRecordEntity(
+                    key = "BV1:1",
+                    audioCode = 30250,
+                    bandwidthBps = 448_000,
+                    updatedAt = System.currentTimeMillis(),
+                )
             }
             val noNet = FakeResolver { _, _ -> throw AssertionError("should not hit network") }
             val r = AudioUrlResolver(noNet, FakeCacheDao(), records)
@@ -213,7 +219,12 @@ class AudioUrlResolverTest {
     fun `restoreFromRecords ignores unknown zero code`() = kotlinx.coroutines.test.runTest {
         AudioBitrateRegistry.clear()
         val records = FakeQualityRecordDao().apply {
-            map["BV1:1"] = AudioQualityRecordEntity("BV1:1", 0, 0, System.currentTimeMillis())
+            map["BV1:1"] = AudioQualityRecordEntity(
+                key = "BV1:1",
+                audioCode = 0,
+                bandwidthBps = 0,
+                updatedAt = System.currentTimeMillis(),
+            )
         }
         val r = AudioUrlResolver(
             FakeResolver { _, _ -> null }, FakeCacheDao(), records,

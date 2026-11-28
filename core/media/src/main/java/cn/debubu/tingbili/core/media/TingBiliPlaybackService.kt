@@ -8,6 +8,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -72,6 +73,20 @@ class TingBiliPlaybackService : MediaSessionService() {
             (player as ExoPlayer).addListener(object : Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     AudioPipelineMonitor.onNewTrack()
+                }
+
+                // 格式兜底：解码格式回调是**事件**，切轨后这一轮不一定发生（重新 prepare、
+                // 错误重试、缓存直放、同格式复用都可能跳过）。而"现在正在播的字节是什么格式"
+                // 是**状态**，播放器随时能答。只在「这一轨还没确认过格式」时采纳，
+                // 所以不会把上一曲的采样率/声道当成新曲的。
+                override fun onTracksChanged(tracks: Tracks) {
+                    if (AudioPipelineMonitor.formatConfirmed.value) return
+                    val format = tracks.groups.asSequence()
+                        .filter { it.type == C.TRACK_TYPE_AUDIO }
+                        .filter { it.isSelected }
+                        .mapNotNull { it.getTrackFormat(0) }
+                        .firstOrNull() ?: return
+                    AudioPipelineMonitor.onAudioFormatChanged(format)
                 }
             })
             (player as ExoPlayer).addAnalyticsListener(object : AnalyticsListener {

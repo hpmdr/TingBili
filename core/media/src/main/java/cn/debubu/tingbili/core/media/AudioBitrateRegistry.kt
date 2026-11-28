@@ -34,7 +34,17 @@ import kotlinx.coroutines.launch
  * 故用版本号驱动下游 Flow 重组（见 PlayerViewModel.audioQualityLabel）。
  */
 object AudioBitrateRegistry {
-    data class Entry(val bandwidthKbps: Int, val audioCode: Int)
+    /**
+     * 一集的档位档案。
+     * @param audioCode 上次实际选中的档（0=未知）
+     * @param availableCodes 服务端给出的全部可用档（空=还没解析过）
+     * @param bandwidthKbps 上次选中档的标称码率
+     */
+    data class Entry(
+        val bandwidthKbps: Int,
+        val audioCode: Int,
+        val availableCodes: List<Int> = emptyList(),
+    )
 
     /** 队列 + 历史量级很小，超过这个数直接清空重建，防止长期运行无限增长。 */
     private const val MAX_ENTRIES = 256
@@ -73,7 +83,11 @@ object AudioBitrateRegistry {
             flushScope.launch {
                 runCatching {
                     val all = dao.getAll()
-                    for (row in all) restore(row.key.substringBefore(':'), row.key.substringAfter(':').toLongOrNull() ?: continue, row.audioCode, row.bandwidthBps)
+                    for (row in all) {
+                        val bvid = row.key.substringBefore(':')
+                        val cid = row.key.substringAfter(':').toLongOrNull() ?: continue
+                        restore(bvid, cid, row.audioCode, row.bandwidthBps, row.availableCodeList())
+                    }
                 }
             }
         }
@@ -95,31 +109,102 @@ object AudioBitrateRegistry {
         }
     }
 
-    /** [bandwidthBps] <= 0 时只记档位不记码率（如 durl 兜底轨）。 */
-    fun put(bvid: String, cid: Long, bandwidthBps: Int, audioCode: Int) {
+    /**
+     * 登记一次解析结果：实际选中档 + 服务端给出的全部可用档。
+     *
+     * 可用档列表是**离线算缓存键**的依据：下次播放这一集（哪怕字节已在缓存、无需解析）
+     * 也能用 `pickAudio(availableCodes, 偏好)` 算出同一个 Q，拼出同一个键。
+     *
+     * @param availableCodes 本次服务端返回的全部档位；传空表示未知（不覆盖已有列表）
+     */
+    fun put(
+        bvid: String,
+        cid: Long,
+        bandwidthBps: Int,
+        audioCode: Int,
+        availableCodes: List<Int> = emptyList(),
+    ) {
         if (map.size > MAX_ENTRIES) map.clear()
         val key = key(bvid, cid)
         // 档位 0（durl 兜底轨 / 认不出的编码）不覆盖已有档位：它没有信息量，
         // 覆盖只会把「已知的杜比」抹成「未知」。码率同理只在 >0 时更新。
         val prev = map[key]
-        if (audioCode > 0) {
-            map[key] = Entry(
-                bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: prev?.bandwidthKbps ?: 0,
-                audioCode = audioCode,
-            )
-        } else if (prev != null) {
-            map[key] = prev
-        } else {
-            map[key] = Entry(
-                bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: 0,
-                audioCode = 0,
-            )
-        }
+        val codes = availableCodes.filter { it > 0 }.distinct()
+            .ifEmpty { prev?.availableCodes.orEmpty() }
+        val mergedCode = if (audioCode > 0) audioCode else prev?.audioCode ?: 0
+        map[key] = Entry(
+            bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: prev?.bandwidthKbps ?: 0,
+            audioCode = mergedCode,
+            availableCodes = codes,
+        )
         pending.remove(key) // 已真正加载，目标档完成使命
-        if (audioCode > 0) {
-            dirty.update { it + (key to AudioQualityRecordEntity(key, audioCode, bandwidthBps, System.currentTimeMillis())) }
+        if (mergedCode > 0) {
+            dirty.update {
+                it + (key to AudioQualityRecordEntity(
+                    key = key,
+                    audioCode = mergedCode,
+                    bandwidthBps = bandwidthBps.takeIf { it > 0 } ?: prev?.bandwidthKbps?.times(1000) ?: 0,
+                    availableCodes = AudioQualityRecordEntity.encodeAvailable(codes),
+                    updatedAt = System.currentTimeMillis(),
+                ))
+            }
         }
         _version.value += 1
+    }
+
+    /**
+     * 缓存键第三段：这一集**实际会用的档位**，纯本地计算、零网络。
+     *
+     * 优先级：
+     * 1. 目标档（用户刚在播放页点了切换，这一档已确定会生效）；
+     * 2. 已登记的可用档 + 当前偏好 → 用与播放侧相同的 `pickAudio` 语义算出 Q；
+     * 3. 上次实测档（列表缺失时的兜底，如升级前的老记录）；
+     * 4. 全都没有 → 返回 null，调用方退回偏好值占位（这一集从没播过，必然要解析）。
+     *
+     * 返回 nullptr 与返回偏好值的区别很重要：前者是「不知道」，后者是「占位」。
+     */
+    fun cacheCodeFor(bvid: String, cid: Long, preferCode: Int): Int? {
+        val k = key(bvid, cid)
+        pending[k]?.let { return it }
+        val e = map[k] ?: return null
+        if (e.availableCodes.isNotEmpty()) {
+            // 与 data:bilibili 的 pickAudio 同语义：取 rank 最高且 ≤ 偏好的那档，
+            // 够不着就取最低档。core:media 不能反向依赖 data 层，故此处按同一规则本地实现。
+            return pickByRank(e.availableCodes, preferCode) ?: e.audioCode.takeIf { it > 0 }
+        }
+        return e.audioCode.takeIf { it > 0 }
+    }
+
+    /**
+     * `AudioQuality.pickAudio` 的等价实现（core:media 不依赖 data:bilibili）。
+     * rank 表与 data 层 AudioQuality 保持一致：Hi-Res 60 > 杜比 50 > 192K 40 > 132K 30 > 64K 20。
+     */
+    private fun pickByRank(codes: List<Int>, preferCode: Int): Int? {
+        if (codes.isEmpty()) return null
+        val preferRank = rankOf(preferCode)
+        var sel: Int? = null
+        var selRank = -1
+        var low: Int? = null
+        var lowRank = Int.MAX_VALUE
+        for (c in codes) {
+            val r = rankOf(c)
+            if (r <= preferRank && r > selRank) {
+                sel = c; selRank = r
+            }
+            if (r < lowRank) {
+                low = c; lowRank = r
+            }
+        }
+        return sel ?: low
+    }
+
+    private fun rankOf(code: Int): Int = when (code) {
+        30251 -> 60 // Hi-Res 无损
+        30250, 30255 -> 50 // 杜比全景声
+        30280 -> 40 // 192K
+        30232 -> 30 // 132K
+        30216 -> 20 // 64K
+        else -> 0
     }
 
     /** 记下用户选择但尚未加载的目标档（暂停态切换时标签要立即反馈）。 */
@@ -129,16 +214,50 @@ object AudioBitrateRegistry {
     }
 
     /**
-     * 冷启动/缓存直放时用历史实测档填充内存表（**不覆盖**已有值：内存是本轮最新结果）。
-     * 只填充 `audioCode > 0` 的记录。
+     * 只更新「这一集有哪几档」，**不动**已登记的实测档。
+     *
+     * 预取（[PlayerManager.prefetchAvailableCodes]）走这条路径：它拿不到「实际选了哪档」
+     * （那要真解析并下载才知道），只能补可用列表。档位本身以解析结果为准。
      */
-    fun restore(bvid: String, cid: Long, audioCode: Int, bandwidthBps: Int = 0) {
-        if (audioCode <= 0) return
-        val key = key(bvid, cid)
-        if (map.containsKey(key)) return
-        map[key] = Entry(
+    fun putAvailableCodes(bvid: String, cid: Long, codes: List<Int>) {
+        val valid = codes.filter { it > 0 }.distinct()
+        if (valid.isEmpty()) return
+        val k = key(bvid, cid)
+        val prev = map[k]
+        map[k] = Entry(
+            bandwidthKbps = prev?.bandwidthKbps ?: 0,
+            audioCode = prev?.audioCode ?: 0,
+            availableCodes = valid,
+        )
+        dirty.update {
+            it + (k to AudioQualityRecordEntity(
+                key = k,
+                audioCode = prev?.audioCode ?: 0,
+                bandwidthBps = prev?.bandwidthKbps?.times(1000) ?: 0,
+                availableCodes = AudioQualityRecordEntity.encodeAvailable(valid),
+                updatedAt = System.currentTimeMillis(),
+            ))
+        }
+        _version.value += 1
+    }
+
+    /**
+     * 冷启动/缓存直放时用历史档案填充内存表（**不覆盖**已有值：内存是本轮最新结果）。
+     */
+    fun restore(
+        bvid: String,
+        cid: Long,
+        audioCode: Int,
+        bandwidthBps: Int = 0,
+        availableCodes: List<Int> = emptyList(),
+    ) {
+        if (audioCode <= 0 && availableCodes.isEmpty()) return
+        val k = key(bvid, cid)
+        if (map.containsKey(k)) return
+        map[k] = Entry(
             bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: 0,
-            audioCode = audioCode,
+            audioCode = audioCode.takeIf { it > 0 } ?: 0,
+            availableCodes = availableCodes.filter { it > 0 }.distinct(),
         )
         _version.value += 1
     }
@@ -172,8 +291,6 @@ object AudioBitrateRegistry {
         pending[key(bvid, cid)] ?: codeOf(bvid, cid)
 
     fun entryOf(bvid: String, cid: Long): Entry? = map[key(bvid, cid)]
-
-    fun kbpsOf(bvid: String, cid: Long): Int? = entryOf(bvid, cid)?.bandwidthKbps?.takeIf { it > 0 }
 
     fun codeOf(bvid: String, cid: Long): Int? = entryOf(bvid, cid)?.audioCode?.takeIf { it > 0 }
 

@@ -19,9 +19,12 @@ data class PipelineInfo(
     val offloadActive: Boolean = false,
     val mimeType: String? = null,
     val codecs: String? = null,
+    /**
+     * 音频**实际**码率（kbps），来自容器/解码格式；拿不到就是 null，界面显示「读取中…」。
+     * 绝不用接口的档位标称值（192K/132K/64K）充数——那是"这一档标多少"，
+     * 不是"这段字节实际多少"，两者会差（真机实测同一 AAC 档 131~133 kbps 都出现过）。
+     */
     val bitrateKbps: Int? = null,
-    /** 码率是否来自接口的档位标称值（容器没写码率时的兜底，展示时要标注） */
-    val bitrateNominal: Boolean = false,
     val sampleRateHz: Int = 0,
     val channelCount: Int = 0,
     val speed: Float = 1f,
@@ -40,10 +43,14 @@ data class PipelineInfo(
      * 管线参数是否已就绪（起播时由系统回调填进来）。
      * 暂停/播完都不会清——信息页据此决定显示技术行还是引导语。
      * 不能用「是否正在播放」代替：暂停时参数依然有效，隐藏它是错的。
+     *
+     * 判据必须是**真的能显示出来的参数**：格式（mime）或解码器名。
+     * 曾经把 `offloadActive` 也算作就绪，结果是 DSP 接管、格式却没读到的时候，
+     * 信息页照样展示技术行，而封装/采样率/声道三项没有任何来源，永久停在「读取中…」。
+     * offload 只是"谁在解码"，不携带格式，不能单独作为就绪依据。
      */
     val hasParameters: Boolean
-        get() = mimeType != null || decoderName != null || offloadActive
-
+        get() = mimeType != null || decoderName != null
     companion object {
         /**
          * 解码方式判定——**只认系统标志，不猜名字**。
@@ -85,8 +92,6 @@ data class PipelineInfo(
             offloadEnabled: Boolean,
             format: Format?,
             speed: Float,
-            /** 容器没写码率时的兜底（接口档位标称，kbps）；见 [AudioBitrateRegistry] */
-            fallbackBitrateKbps: Int? = null,
             offloadSpeedChangeSupported: Boolean? = null,
             offloadCapability: Map<String, Boolean> = emptyMap(),
             /** 本机解码器清单（AudioCapability 提供）：用于按系统标志判定解码方式 */
@@ -110,8 +115,7 @@ data class PipelineInfo(
                 offloadActive = offloadActive,
                 mimeType = format?.sampleMimeType,
                 codecs = format?.codecs,
-                bitrateKbps = realBitrate ?: fallbackBitrateKbps,
-                bitrateNominal = realBitrate == null && fallbackBitrateKbps != null,
+                bitrateKbps = realBitrate,
                 sampleRateHz = format?.sampleRate ?: 0,
                 channelCount = format?.channelCount ?: 0,
                 speed = speed,

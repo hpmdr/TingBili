@@ -501,13 +501,8 @@ class PlayerViewModel @Inject constructor(
         cn.debubu.tingbili.core.media.AudioPipelineMonitor.audioFormat,
         prefs.audioOffload,
     ) { s, decoder, offload, format, offloadOn ->
-        // FLAC 容器头不带码率：用解析直链时服务端给的档位标称值兜底（见 AudioBitrateRegistry）
-        val nominalKbps = s.currentTrack?.let {
-            cn.debubu.tingbili.core.media.AudioBitrateRegistry.kbpsOf(it.bvid, it.cid)
-        }
         cn.debubu.tingbili.core.media.PipelineInfo.of(
             decoder, offload.first, offload.second, offloadOn, format, s.speed,
-            fallbackBitrateKbps = nominalKbps,
             offloadSpeedChangeSupported = offload.third,
             // 运行时探测的本机能力（不预设机型）；未探测过则为空表，界面据此不给结论
             offloadCapability = cn.debubu.tingbili.core.media.OffloadProbe.capability.value.orEmpty(),
