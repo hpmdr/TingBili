@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.CoverDisplayMode
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
+import cn.debubu.tingbili.core.media.PlaybackState
 import cn.debubu.tingbili.data.bilibili.dto.AudioQuality
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -13,10 +14,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 「播放设置」：步长 + 字幕字号 + 播放封面 + 睡眠偏好 + 解码开关 + 默认音质（播放页 ⋮→播放设置跳这里，唯一入口）。图片格式与推荐词在其他设置，缓存在存储设置。 */
+/** 「播放设置」：步长 + 字幕字号 + 播放封面 + 循环方式 + 睡眠偏好 + 解码开关 + 默认音质（播放页 ⋮→播放设置跳这里，唯一入口）。图片格式与推荐词在其他设置，缓存在存储设置。 */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val prefs: PreferencesRepository
+    private val prefs: PreferencesRepository,
 ) : ViewModel() {
 
     val stepSec: StateFlow<Int> = prefs.stepSec.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 15)
@@ -31,6 +32,27 @@ class SettingsViewModel @Inject constructor(
     fun setRandomPlayMode(mode: RandomPlayMode) {
         viewModelScope.launch { prefs.setRandomPlayMode(mode) }
     }
+
+    /**
+     * 循环方式（落盘的偏好）。读 prefs 而不是 player.state：
+     * 设置页可能在没播放时打开，那时 state 里的 repeatMode 只是默认值。
+     * 落盘后由 PlayerManager 订阅 prefs.repeatMode 自动下发到 transport，
+     * 这里不直接碰播放器，所以设置页不依赖 core:media 的播放器实例。
+     */
+    val repeatMode: StateFlow<Int> = prefs.repeatMode.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), PlaybackState.REPEAT_MODE_OFF
+    )
+
+    fun setRepeatMode(mode: Int) {
+        viewModelScope.launch { prefs.setRepeatMode(mode) }
+    }
+
+    /**
+     * 播放列表的「随机」开关当前是否打开（这个开关只在播放列表里，不是全局偏好）。
+     * 纯随机 + 它同时成立时，PlayerManager 会强制列表循环，循环方式因此被动失效。
+     * 走进程级单例读取，设置页就不必依赖播放器实例。
+     */
+    val shuffleEnabled: StateFlow<Boolean> = cn.debubu.tingbili.core.media.AudioPipelineMonitor.shuffleEnabled
 
     /** 字幕字号四档（相对系数，跟随系统缩放；0.85 小 / 1.0 标准 / 1.15 大 / 1.3 特大） */
     val subtitleScale: StateFlow<Float> = prefs.subtitleScale

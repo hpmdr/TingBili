@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
@@ -52,6 +53,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.media.OffloadProbe
+import cn.debubu.tingbili.core.media.PlaybackState
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -89,11 +91,16 @@ fun SettingsScreen(
     val decoderName by vm.currentDecoderName.collectAsStateWithLifecycle()
     val audioQuality by vm.audioQuality.collectAsStateWithLifecycle()
     val randomPlayMode by vm.randomPlayMode.collectAsStateWithLifecycle()
+    val repeatMode by vm.repeatMode.collectAsStateWithLifecycle()
+    // 纯随机 + 随机开关同时开着时，循环方式由 PlayerManager 强制列表循环（applyShuffleToTransport）
+    val shuffleEnabled by vm.shuffleEnabled.collectAsStateWithLifecycle()
+    val repeatModeLocked = shuffleEnabled && randomPlayMode == RandomPlayMode.PURE_RANDOM
     val sleepFinishChapter by vm.sleepFinishChapter.collectAsStateWithLifecycle()
     // 本机 DSP 卸载能力（运行时实测，不预设机型）
     val offloadCaps by OffloadProbe.capability.collectAsStateWithLifecycle()
     var showStepSheet by remember { mutableStateOf(false) }
     var showRandomModeSheet by remember { mutableStateOf(false) }
+    var showRepeatModeSheet by remember { mutableStateOf(false) }
 
     // 通知栏播放控制：媒体通知豁免 POST_NOTIFICATIONS，只有用户手动关闭系统通知才会失效。
     val context = LocalContext.current
@@ -167,6 +174,22 @@ fun SettingsScreen(
                             RandomPlayMode.PURE_RANDOM -> "纯随机"
                         },
                         onClick = { showRandomModeSheet = true },
+                    )
+                    SettingDivider()
+                    SettingRow(
+                        icon = Icons.Filled.Repeat,
+                        accent = SettingAccent.BLUE,
+                        title = "循环方式",
+                        // 纯随机需要有「永远的下一首」，会强制列表循环；此时循环方式被动失效，
+                        // 置灰并说明，免得用户设了「不循环」却还在循环
+                        subtitle = if (repeatModeLocked) {
+                            "已由「纯随机」接管（纯随机需要永远有下一首），关掉随机后恢复"
+                        } else {
+                            "列表播到最后一集之后怎么办"
+                        },
+                        value = if (repeatModeLocked) "不可设" else repeatModeLabel(repeatMode),
+                        enabled = !repeatModeLocked,
+                        onClick = { showRepeatModeSheet = true },
                     )
                     SettingDivider()
                     SettingRow(
@@ -310,11 +333,47 @@ fun SettingsScreen(
             onDismiss = { showRandomModeSheet = false },
         )
     }
+    if (showRepeatModeSheet) {
+        TingBiliChoiceSheet(
+            title = "循环方式",
+            subtitle = "列表播到最后一集之后的行为；单曲循环只重复当前这一集。",
+            options = listOf(
+                TingBiliChoiceOption(
+                    PlaybackState.REPEAT_MODE_OFF,
+                    "不循环",
+                    "播完最后一集就停下来，队列保持不动",
+                ),
+                TingBiliChoiceOption(
+                    PlaybackState.REPEAT_MODE_ONE,
+                    "单曲循环",
+                    "一直重复播当前这一集，手动切下一集才离开",
+                ),
+                TingBiliChoiceOption(
+                    PlaybackState.REPEAT_MODE_ALL,
+                    "列表循环",
+                    "播完最后一集回到第一集，整个队列不断循环",
+                ),
+            ),
+            selected = repeatMode,
+            onApply = {
+                vm.setRepeatMode(it)
+                showRepeatModeSheet = false
+            },
+            onDismiss = { showRepeatModeSheet = false },
+        )
+    }
 }
 
 private fun coverDisplayModeLabel(mode: CoverDisplayMode): String = when (mode) {
     CoverDisplayMode.BV_COVER -> "BV 封面"
     CoverDisplayMode.FIRST_FRAME -> "BV 首帧"
+}
+
+/** 循环方式三档（与 PlaybackState.REPEAT_MODE_* 一一对应；未知值按不循环兜底） */
+internal fun repeatModeLabel(mode: Int): String = when (mode) {
+    PlaybackState.REPEAT_MODE_ONE -> "单曲循环"
+    PlaybackState.REPEAT_MODE_ALL -> "列表循环"
+    else -> "不循环"
 }
 
 /**
