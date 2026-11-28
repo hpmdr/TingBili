@@ -82,9 +82,12 @@ object ServicePlayerModule {
     val offloadOn = prefs.audioOffloadNow()
     // 可观测性：release 包验证 offload 意愿是否落到 ExoPlayer（logcat 搜 TingBiliAudio）
     Log.i("TingBiliAudio", "audioOffload pref=$offloadOn")
+    // 运行时自适应探测本机 offload 能力（不预设机型），结果供设置页/播放信息页读取。
+    // 放后台线程：要真建多个 AudioTrack，不能让播放服务启动卡住。
+    Thread(OffloadProbe::detect, "offload-probe").start()
     val offload = if (offloadOn) {
-        // ENABLED 尽力而为：无缝要求开（章节衔接不断），变速不支持（变速时自动回落不断播）。
-        // 注：不在支持列表里的机型/编码（如多数联发科机型的 AAC offload）会自然回落，属预期。
+        // ENABLED 尽力而为：无缝要求开，变速不支持（变速时自动回落不断播）。
+        // 能否真正生效由系统决定：不支持的机型/编码会自然回落，属预期。
         TrackSelectionParameters.AudioOffloadPreferences.Builder()
             .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
             .setIsGaplessSupportRequired(true)
@@ -116,4 +119,5 @@ object ServicePlayerModule {
                 setWakeMode(C.WAKE_MODE_NETWORK)
             }
     }
+
 }

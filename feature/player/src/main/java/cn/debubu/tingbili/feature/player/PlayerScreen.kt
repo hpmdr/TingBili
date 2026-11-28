@@ -769,9 +769,18 @@ private fun PlaybackInfoSheet(
                 )
                 PlaybackInfoRow("倍速", "${info.speed}x")
                 if (info.offloadEnabled) {
+                    val caps = info.offloadCapability
                     Text(
-                        text = "平台差异：高通骁龙的普通 AAC 档位常能走 DSP 卸载，" +
-                            "联发科上本站音频一律是系统软解；Hi-Res 与杜比两种格式在高通上也不走卸载。",
+                        text = if (caps.isEmpty()) {
+                            "正在探测本机 DSP 卸载能力…"
+                        } else {
+                            val supported = caps.filterValues { it }.keys
+                            if (supported.isEmpty()) {
+                                "本机 DSP 卸载实测：所有常见音频格式都不支持，只能系统解码。"
+                            } else {
+                                "本机 DSP 卸载实测支持：${supported.joinToString("、")}。"
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -823,11 +832,33 @@ private fun PlaybackInfoSheet(
                         "当前已自动回落到 CPU 解码，倍速可用。"
                 }
                 Text(
-                    text = "$speedText 平台差异：高通骁龙的普通 AAC 档位常能走 DSP 卸载，" +
-                        "联发科上本站音频一律是系统软解；Hi-Res 与杜比两种格式在高通上也不走卸载。",
+                    text = speedText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
+                // 本机能力清单：运行时探测（[OffloadProbe]），不预设机型
+                val caps = info.offloadCapability
+                if (caps.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    val supported = caps.filterValues { it }.keys
+                    val unsupported = caps.filterValues { !it }.keys
+                    Text(
+                        text = buildString {
+                            append("本机 DSP 卸载实测：")
+                            if (supported.isEmpty()) {
+                                append("所有常见音频格式都不支持，只能系统解码。")
+                            } else {
+                                append("支持 ${supported.joinToString("、")}")
+                                if (unsupported.isNotEmpty()) {
+                                    append("；不支持 ${unsupported.joinToString("、")}")
+                                }
+                                append("。")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
             }
             }
         }

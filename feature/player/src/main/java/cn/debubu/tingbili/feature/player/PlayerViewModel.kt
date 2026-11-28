@@ -473,6 +473,8 @@ class PlayerViewModel @Inject constructor(
             decoder, offload.first, offload.second, offloadOn, format, s.speed,
             fallbackBitrateKbps = nominalKbps,
             offloadSpeedChangeSupported = offload.third,
+            // 运行时探测的本机能力（不预设机型）；未探测过则为空表，界面据此不给结论
+            offloadCapability = cn.debubu.tingbili.core.media.OffloadProbe.capability.value.orEmpty(),
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), cn.debubu.tingbili.core.media.PipelineInfo())

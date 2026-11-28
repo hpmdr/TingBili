@@ -51,6 +51,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.debubu.tingbili.core.media.OffloadProbe
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -89,6 +90,8 @@ fun SettingsScreen(
     val audioQuality by vm.audioQuality.collectAsStateWithLifecycle()
     val randomPlayMode by vm.randomPlayMode.collectAsStateWithLifecycle()
     val sleepFinishChapter by vm.sleepFinishChapter.collectAsStateWithLifecycle()
+    // 本机 DSP 卸载能力（运行时实测，不预设机型）
+    val offloadCaps by OffloadProbe.capability.collectAsStateWithLifecycle()
     var showStepSheet by remember { mutableStateOf(false) }
     var showRandomModeSheet by remember { mutableStateOf(false) }
 
@@ -225,7 +228,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Bolt,
                         accent = SettingAccent.AMBER,
                         title = "优先硬件解码",
-                        subtitle = "硬解更省电，失败自动回落软解；联发科对本站音频格式只有软解",                        checked = audioHwDecode,
+                        subtitle = "硬解更省电，失败自动回落软解",                        checked = audioHwDecode,
                         onCheckedChange = { vm.setAudioHwDecode(it) },
                     )
                     SettingDivider()
@@ -233,18 +236,27 @@ fun SettingsScreen(
                         icon = Icons.Filled.Memory,
                         accent = SettingAccent.CYAN,
                         title = "省电播放（DSP 卸载）",
-                        subtitle = "DSP 芯片直接解码，比硬解更省电；只对普通 AAC 档位生效，Hi-Res/杜比不走卸载",                        checked = audioOffload,
+                        subtitle = "把压缩音频直接交给 DSP 解码，更省电；是否生效取决于本机",
+                        checked = audioOffload,
                         onCheckedChange = { vm.setAudioOffload(it) },
                     )
-                    // 开关打开但本机始终没接管时给出原因（PERF_MEASUREMENT §11：
-                    // MTK/小米机型的音效链会 veto offload，用户会以为开关坏了）
+                    // 开关打开但本机始终没接管时给出原因。能力判定一律用运行时实测
+                    // （OffloadProbe 真建 offload AudioTrack），不预设任何 SoC 型号。
+                    val offloadSupportedLocally = offloadCaps?.values?.any { it } == true
                     val showOffloadHint = audioOffload && !offloadActive && decoderName != null
                     if (showOffloadHint) {
                         Text(
-                            text = "本机暂未启用 DSP 卸载，当前为软件解码（${decoderName}）。" +
-                                "主要原因：联发科平台一般不支持音频卸载（高通骁龙一般支持），" +
-                                "其次才是系统音效链拦住压缩直通（可在系统「声音与振动 → 音效」里关闭音效后重试）。" +
-                                "开关保持开启，条件满足时会自动接管。",
+                            text = when {
+                                offloadCaps == null ->
+                                    "正在检测本机 DSP 卸载能力…"
+                                !offloadSupportedLocally ->
+                                    "本机硬件/系统不支持音频卸载（实测所有常见格式都建不出 DSP 直通通道），" +
+                                        "当前为软件解码（${decoderName}）。开关可保持开启，但它在本机不会生效。"
+                                else ->
+                                    "本机支持 DSP 卸载，但当前音频没能走通（常见于系统音效链拦住压缩直通，" +
+                                        "可在系统「声音与振动 → 音效」里关闭音效后重试）。" +
+                                        "开关保持开启，条件满足时会自动接管。"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),

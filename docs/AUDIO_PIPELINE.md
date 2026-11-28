@@ -51,55 +51,62 @@
 - Tunneling：官方限定为“部分 TV 上的高分辨率视频”路径，纯音频应用不碰。
 - `REQUIRED` offload：阉割机上会无声，禁用。
 
-## 3. 高通 vs 联发科差异（2026-11-28 真机实测 + 真实 Hi-Res 内容验证）
+## 3. 平台差异：一律运行时探测，不预设 SoC
 
-判据：`dumpsys media.player` 的 `vendor` / `software-only` / `hw-accelerated` / `rank`，
-交叉核对 `/vendor/etc/media_codecs_c2*.xml`，**并用真实内容实播确认实际选中的 componentName**。
+> **原则**：不在代码或文案里写死任何 SoC / 机型的能力结论。
+> 用户换一台手机，结论可能完全不同；一律用 `OffloadProbe` 在运行时实测，
+> 界面展示「本机实测结果」而不是「某某平台的通说」。
 
-### 3.1 解码器清单（静态能力）
+### 3.1 能力判据：真建 offload AudioTrack
 
-| 维度 | 高通 Snapdragon（SM8735） | 联发科 Dimensity（MT6897） |
+`AudioManager.isOffloadedPlaybackSupported()` / `getPlaybackOffloadSupport()` 都是
+**声明层**查询，实测会与真实建流结果不一致（见过声明 false 但建流成功，也见过反之），
+不能作判据。
+
+正确的判据是照 Media3 的做法**真建一条 offload 模式的 AudioTrack**：
+
+```kotlin
+AudioTrack.Builder()
+    .setAudioAttributes(mediaAttrs)
+    .setAudioFormat(format)          // 目标编码 + 采样率
+    .setTransferMode(MODE_STREAM)
+    .setOffloadedPlayback(true)      // API 29+
+    .build()
+// 抛 UnsupportedOperationException -> 该格式不支持 offload
+// 建成功且 isOffloadedPlayback == true -> 支持
+```
+
+实现见 `core/media/.../OffloadProbe.kt`：播放服务启动时在后台线程探测一次并缓存
+（设备能力恒定），结果同时打到 logcat（搜 `TingBiliAudio`，前缀 `offload.detect`）。
+
+### 3.2 探测的格式清单
+
+覆盖本站实际会遇到的音频类型：
+
+| 标签 | 编码 | 来源 |
 |---|---|---|
-| 音频解码器总数 | 27（厂商项 10） | 18（厂商项 4） |
-| **AAC** | `c2.qti.aac.hw.decoder`（vendor=1, rank=**256**）+ 平台软解（rank=8） | **仅** `c2.android.aac.decoder`（vendor=0, software-only=1, rank=8） |
-| **FLAC** | `c2.qti.flac.sw.decoder`（vendor=1, rank=256，名字带 `sw`） | `c2.android.flac.decoder`（唯一选项） |
-| 厂商音频解码器覆盖 | AAC / ALAC / AMR-WB+ / APE / WMA / FLAC | **仅 MP3 / ALAC / ADPCM×2** |
-| 杜比 AC3/EAC3/EAC3-JOC | `c2.dolby.*` | `c2.dolby.*`（同款，Dolby 提供） |
+| AAC 44.1kHz / 48kHz | `ENCODING_AAC_LC` | 普通档位（64K/132K/192K） |
+| HE-AAC | `ENCODING_AAC_HE_V1` | 部分低码率档 |
+| FLAC | `0x08000000`（@hide 常量） | Hi-Res 无损 |
+| 杜比 EAC3 | `ENCODING_E_AC3` | 杜比全景声 |
+| MP3 | `ENCODING_MP3` | 兜底/本地文件 |
 
-### 3.2 实播验证（三种真实内容，高通 SM8735 侧）
+### 3.3 结果的两种用途
 
-用用户提供的两个明确支持的 BV 实录：
+1. **界面如实展示**：播放信息页显示「本机 DSP 卸载实测：支持 X、Y；不支持 Z」，
+   设置页在「开关开了但没接管」时按本机能力给出对应原因
+   （全部不支持 -> 说明是本机硬件/系统限制；部分支持 -> 提示可能是音效链拦住）。
+2. **不做硬编码分支**：代码里没有任何按 SoC 厂牌/型号分叉的判断，
+   一切以 `OffloadProbe.capability` 的实测值为准。
 
-| 内容 | 实际格式（播放信息页） | 实际选中解码器 | DSP offload |
-|---|---|---|---|
-| BV1CM1pzNEUs（Hi-Res） | `audio/flac` **2435 kbps** | `c2.qti.flac.sw.decoder`（UI 标「硬解」） | **回落，未接管** |
-| BV1kX4y197P4（杜比全景声） | `audio/eac3` **1024 kbps / 6ch / 48kHz** | `c2.dolby.eac3.decoder.eac3`（UI 标「硬解」） | **回落，未接管** |
-| 普通曲目（B 站 AAC） | `audio/mp4a-latm` **165 kbps / 44.1kHz** | 无 CPU 解码器日志（DSP 直解） | **生效** `sleepingForOffload=true` |
+### 3.4 注意事项
 
-联发科 MT6897 侧：同一 Hi-Res BV 因该机档位只到 192K，实际拿到 AAC，
-解码器 `c2.android.aac.decoder`，offload 从未接管。
-
-### 3.3 由此得到的三条硬结论
-
-1. **联发科播本站音频一定是软解**：B 站只用 AAC / FLAC / 杜比，而 MTK 这三个格式都没有
-   自家解码器（AAC、FLAC 只有 `c2.android.*`；杜比用 Dolby 提供的 `c2.dolby.*`，
-   两家同款）。它那 4 个厂商解码器（MP3/ALAC/ADPCM×2）对本站内容用不上。
-2. **高通上 offload 只覆盖 AAC 这类可压缩直通的格式**。Hi-Res FLAC 与杜比 EAC3 虽然都被
-   MediaCodec 厂商解码器接手（UI 显示「硬解」），但 **offload 一律不接管**。
-3. 因此「Hi-Res / 杜比 更省电」是错的：它们走 MediaCodec 解码路径，功耗高于
-   「普通 AAC + DSP offload」。**省电最优解是 1.0x 播 AAC 档位**，不是拉满音质。
-
-> **测量陷阱（重要）**：
-> - `hw-accelerated=1` 只代表「厂商实现」，**不等于真跑在硬件上**。MTK 的 `c2.mtk.mp3.decoder`
->   在 xml 里没有该声明，值是 Codec2 由 `software-only=0` 自动推导的。
-> - 播放页的「Hi-Res」是**偏好档位标签**，不等于实际生效格式；且**能不能拿到 Hi-Res 取决于
->   账号会员与服务端返回**，同一 BV 在不同登录态下档位列表都不同（实测：一台有 Hi-Res 档，
->   另一台只有 192K/132K/64K）。判断实际格式只能看播放信息页的 `封装/编码` + `码率`。
-
-> **实测底稿**：Redmi 25053RT47C（SM8735/Android 17）与 Redmi K70E（MT6897/Android 16）。
-> 全量清单：高通 27 个音频解码器（厂商 10），联发科 18 个（厂商 4）。
-
-
+- 探测要**真建 AudioTrack**，必须在后台线程执行，不要卡播放服务启动。
+- 某些格式（如压缩编码）`getMinBufferSize` 会返回负值，必须兜底；
+  且整个建流过程要 catch 全部 Throwable —— 探测失败只能返回「不支持」，
+  绝不能让播放链路崩溃。
+- `onSleepingForOffload=true` 只表示 AudioTrack 建成了 offload 模式，**不等于**
+  HAL 真的在做压缩直通；最终是否省电以实测耗电/underrun 为准。
 
 ## 4. 优先级状态机（审核口径）
 
@@ -165,6 +172,11 @@ L2 CPU 软解（OMX.google.* / c2.android.*）
 - `https://developer.android.com/reference/android/media/MediaCodecInfo`
 
 ## 9. 真机实测记录（2026-10-24，重构后回归）
+
+> **⚠ 本节结论的判据已过时**：下表用 `sleepingForOffload=true` 判定「真进 DSP」，
+> 但该信号只表示 AudioTrack 建成了 offload 模式，不代表 HAL 真在做压缩直通。
+> 现以 §3 的 `OffloadProbe`（真建 offload AudioTrack + 观察构建结果）为准，
+> 并据此在界面上展示本机实测能力。本节保留作历史记录，具体的 SoC 结论不再作为依据。
 
 包：app-debug.apk（5948080 之后）；两台红米测试机，同一 B 站 AAC 内容（mp4a.40.2 / 64kbps / 44.1kHz / 双声道）。
 

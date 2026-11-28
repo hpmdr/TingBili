@@ -30,6 +30,11 @@ data class PipelineInfo(
      * 实测得出（[AudioPipelinePolicy]），决定播放信息页怎么描述两者关系。
      */
     val offloadSpeedChangeSupported: Boolean? = null,
+    /**
+     * 本机各音频格式能否走 DSP offload（运行时探测，不预设机型）。
+     * 空 = 尚未探测。供界面按本机实际情况给建议，而不是写死某个 SoC 的结论。
+     */
+    val offloadCapability: Map<String, Boolean> = emptyMap(),
 ) {
     companion object {
         fun kindOfDecoder(name: String?): String {
@@ -48,6 +53,7 @@ data class PipelineInfo(
             /** 容器没写码率时的兜底（接口档位标称，kbps）；见 [AudioBitrateRegistry] */
             fallbackBitrateKbps: Int? = null,
             offloadSpeedChangeSupported: Boolean? = null,
+            offloadCapability: Map<String, Boolean> = emptyMap(),
         ): PipelineInfo {
             val realBitrate = format?.bitrate
                 ?.takeIf { it != C.LENGTH_UNSET && it > 0 }
@@ -66,6 +72,7 @@ data class PipelineInfo(
                 channelCount = format?.channelCount ?: 0,
                 speed = speed,
                 offloadSpeedChangeSupported = offloadSpeedChangeSupported,
+                offloadCapability = offloadCapability,
             )
         }
     }
