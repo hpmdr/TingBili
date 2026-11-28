@@ -69,20 +69,30 @@ object AudioPipelineMonitor {
         audioUnderrunsState.value += 1
     }
 
-    private val audioFormatState = MutableStateFlow<Format?>(null)
-    /** 当前音频轨格式(采样率/声道/码率/mime), 播放信息页读取. null=尚未回调. */
-    val audioFormat: StateFlow<Format?> = audioFormatState.asStateFlow()
-
     /**
-     * 本轨的格式是否已经确认过（切轨后置 false，首次拿到格式置 true）。
-     *
-     * 存在的理由：格式有两个来源——解码格式回调（事件，可能缺席）和播放器选中音轨
-     * （状态，随时可查）。切轨瞬间后者还停在上一轨，直接写回会把上一曲的采样率/声道
-     * 当成新曲的。用这一位标记「这一轨的格式有没有落定」，读取方据此决定要不要把
-     * 空格式当成"还没读到"而不是"这一轨没有参数"。
+     * 两个格式在**展示意义上**是否相同：只比播放信息页真正显示的那几项。
+     * 不用 Format.equals——它把 id/language/元数据也算进去，会出现"值没变却判不等"
+     * 导致无意义地反复写状态。
      */
-    private val formatConfirmedState = MutableStateFlow(false)
-    val formatConfirmed: StateFlow<Boolean> = formatConfirmedState.asStateFlow()
+    fun sameFormat(a: Format?, b: Format?): Boolean = when {
+        a === b -> true
+        a == null || b == null -> false
+        else -> a.sampleMimeType == b.sampleMimeType &&
+            a.codecs == b.codecs &&
+            a.sampleRate == b.sampleRate &&
+            a.channelCount == b.channelCount &&
+            a.bitrate == b.bitrate
+    }
+
+    private val audioFormatState = MutableStateFlow<Format?>(null)
+    /**
+     * 当前音频轨格式(采样率/声道/码率/mime), 播放信息页读取. null=尚未读到.
+     *
+     * 两个来源：解码格式回调（onAudioInputFormatChanged，事件）和播放器选中音轨
+     * （onTracksChanged，状态）。事件可能缺席，状态随时可查，所以补值不能只靠前者。
+     * 切轨时清空——格式是单曲属性，留着会让信息页把上一曲的参数挂到新曲上。
+     */
+    val audioFormat: StateFlow<Format?> = audioFormatState.asStateFlow()
 
     private val shuffleEnabledState = MutableStateFlow(false)
     /**
@@ -101,7 +111,6 @@ object AudioPipelineMonitor {
 
     fun onAudioFormatChanged(format: Format) {
         audioFormatState.value = format
-        formatConfirmedState.value = true
         // 注意：这里不能清 decoderName / offload 标记。
         // 解码器通常复用，切集时只会回调 formatChanged、不会重新回调 onAudioDecoderInitialized，
         // 一清就永远补不回来（表现为播放信息页一直「读取中」）。
@@ -126,7 +135,6 @@ object AudioPipelineMonitor {
         offloadedPlaybackState.value = false
         offloadEverActiveState.value = false
         audioFormatState.value = null
-        formatConfirmedState.value = false
     }
 
     /** 清空"本轨"相关的判定（停止播放、单测复位）；underrun 累计不清零（各处用 delta 消费）。 */
@@ -136,6 +144,5 @@ object AudioPipelineMonitor {
         offloadedPlaybackState.value = false
         offloadEverActiveState.value = false
         audioFormatState.value = null
-        formatConfirmedState.value = false
     }
 }

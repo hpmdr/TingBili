@@ -51,6 +51,7 @@ data class PipelineInfo(
      */
     val hasParameters: Boolean
         get() = mimeType != null || decoderName != null
+
     companion object {
         /**
          * 解码方式判定——**只认系统标志，不猜名字**。

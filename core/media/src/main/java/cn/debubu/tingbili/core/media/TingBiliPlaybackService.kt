@@ -40,6 +40,13 @@ class TingBiliPlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
 
+    /**
+     * 刚切完轨、播放器还没开始准备新曲（STATE_IDLE）。
+     * 这期间轨道列表仍是上一曲的，拿它补格式等于把上一曲的采样率/声道挂到新曲上。
+     * 新曲准备好（非 IDLE）后第一发 onTracksChanged 才放开，并清掉这个标记。
+     */
+    private var awaitingNewTrackFormat = false
+
     override fun onCreate() {
         super.onCreate()
         // If Hilt provided a plain Player (ExoPlayer), configure audio attributes.
@@ -73,19 +80,35 @@ class TingBiliPlaybackService : MediaSessionService() {
             (player as ExoPlayer).addListener(object : Player.Listener {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     AudioPipelineMonitor.onNewTrack()
+                    // 切轨那一刻播放器里的轨道列表可能还是上一曲的：置位挡住，
+                    // 等新轨真正选好（onTracksChanged 里出现新格式）再放开
+                    awaitingNewTrackFormat = true
                 }
 
                 // 格式兜底：解码格式回调是**事件**，切轨后这一轮不一定发生（重新 prepare、
                 // 错误重试、缓存直放、同格式复用都可能跳过）。而"现在正在播的字节是什么格式"
-                // 是**状态**，播放器随时能答。只在「这一轨还没确认过格式」时采纳，
-                // 所以不会把上一曲的采样率/声道当成新曲的。
+                // 是**状态**，播放器随时能答。
+                // 判据是「与已记录的不同才写」而不是「没记录过才写」：同一集内音轨格式也可能变
+                // （seek 到不同编码区间、换档后重新选轨），那种情况必须更新，否则面板会一直
+                // 显示旧格式——比「读取中」更具欺骗性。
                 override fun onTracksChanged(tracks: Tracks) {
-                    if (AudioPipelineMonitor.formatConfirmed.value) return
+                    // 切轨后播放器还没开始准备新曲时，这里的轨道列表仍是上一曲的：
+                    // 拿它补格式等于把上一曲的采样率/声道挂到新曲上，必须跳过。
+                    // 新曲准备好后一定会再回调一次，那时才采纳。
+                    if (awaitingNewTrackFormat) {
+                        val exoPlayer = player as ExoPlayer
+                        if (exoPlayer.playbackState == Player.STATE_IDLE) return
+                        awaitingNewTrackFormat = false
+                    }
                     val format = tracks.groups.asSequence()
                         .filter { it.type == C.TRACK_TYPE_AUDIO }
                         .filter { it.isSelected }
                         .mapNotNull { it.getTrackFormat(0) }
                         .firstOrNull() ?: return
+                    // 与已记录的一样就不写：避免无意义地反复推状态。
+                    // 注意判据是"不同才更新"而不是"没记录过才更新"——同一集内音轨格式
+                    // 也可能变（seek 到不同编码区间、换档后重新选轨），那时必须跟着更新。
+                    if (AudioPipelineMonitor.sameFormat(format, AudioPipelineMonitor.audioFormat.value)) return
                     AudioPipelineMonitor.onAudioFormatChanged(format)
                 }
             })
