@@ -60,6 +60,36 @@ internal fun shouldShowPlaybackErrorDialog(
     !isLoading &&
     (online || autoRetryExhausted || isConnectivityErrorText(errorMessage))
 
+/**
+ * 播放信息页展示阶段。判定依据是「有没有读到管线参数」，不是「是否正在播放」：
+ * 旧口径用 isPlaying || isLoading，一暂停整组技术行就消失，看不到当前音频的解码/格式/码率。
+ * 参数在起播时由系统回调填入，暂停、播完都仍然有效，只有换曲未起播时才真的没有。
+ */
+internal enum class PlaybackInfoStage {
+    /** 没有在播曲目：技术行隐藏，只留开关与偏好 */
+    NoTrack,
+
+    /** 有曲目但参数尚未回调（刚点播放/切集瞬间）：给引导，不编造参数 */
+    Preparing,
+
+    /** 参数已就绪：播放、暂停、播完都完整展示 */
+    Ready,
+}
+
+internal fun playbackInfoStage(hasTrack: Boolean, hasParameters: Boolean): PlaybackInfoStage = when {
+    !hasTrack -> PlaybackInfoStage.NoTrack
+    hasParameters -> PlaybackInfoStage.Ready
+    else -> PlaybackInfoStage.Preparing
+}
+
+/** 播放信息页「当前状态」行：暂停、播完都仍属于当前这一曲，不能当成没有信息。 */
+internal fun playbackInfoStatusText(hasTrack: Boolean, isLoading: Boolean, isPlaying: Boolean): String = when {
+    !hasTrack -> "暂无在播"
+    isLoading -> "正在加载"
+    isPlaying -> "播放中"
+    else -> "已暂停"
+}
+
 data class PlayerUiState(
     val isPlaying: Boolean = false,
     val isLoading: Boolean = false,

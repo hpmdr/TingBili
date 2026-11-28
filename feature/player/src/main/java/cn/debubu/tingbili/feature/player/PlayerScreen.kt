@@ -556,7 +556,11 @@ fun PlayerScreen(
         PlaybackInfoSheet(
             info = pipelineInfo,
             hasTrack = trackUi.track != null,
-            isActive = trackUi.isPlaying || trackUi.isLoading,
+            statusText = playbackInfoStatusText(
+                hasTrack = trackUi.track != null,
+                isLoading = trackUi.isLoading,
+                isPlaying = trackUi.isPlaying,
+            ),
             showBack = infoReturnToMore,
             onBack = {
                 showInfoSheet = false
@@ -705,19 +709,22 @@ private fun MoreBareRow(
     }
 }
 /**
- * 播放信息二级页（A4 极简，随更多菜单同语言）：‹ 返回上一级，音频 / 播放分组 K-V + DSP 状态提示。
- * 只读；未在播（无节目/暂停态未起播）时技术行整组隐藏，只留开关与偏好行 + 一句引导。
+ * 播放信息二级页（A4 极简，随更多菜单同语言）：‹ 返回上一级，当前状态 + 音频 / 播放分组 K-V + DSP 状态提示。
+ * 只读。只有「没有在播曲目」时才隐藏技术行；**暂停、播完仍完整展示**——
+ * 参数是起播时系统回调进来的真实值，暂停不会让它失效，隐藏等于看不到当前这一曲的格式。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlaybackInfoSheet(
     info: cn.debubu.tingbili.core.media.PipelineInfo,
     hasTrack: Boolean,
-    isActive: Boolean,
+    statusText: String,
     showBack: Boolean = true,
     onBack: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val stage = playbackInfoStage(hasTrack, info.hasParameters)
+
     // 只开放 Hidden/Expanded：等价于旧 API 的 skipPartiallyExpanded=true。
     // 若保留 PartiallyExpanded 锚点，show() 会停在半屏，且返回键先收半屏再关闭（要点两次）。
     val sheetState = rememberBottomSheetState(
@@ -754,144 +761,167 @@ private fun PlaybackInfoSheet(
                         .padding(horizontal = if (showBack) 56.dp else 0.dp),
                 )
             }
-            if (!hasTrack || !isActive) {
-                PlaybackInfoRow("当前状态", if (!hasTrack) "暂无在播" else "尚未播放")
-                Text(
-                    text = "开始播放后，这里会显示解码器、格式、码率等真实管线参数；下面是当前开关与偏好，随时可改。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(Modifier.height(4.dp))
-                PlaybackInfoRow(
-                    "DSP 卸载",
-                    if (!info.offloadEnabled) "已关闭（可在设置里打开，灭屏听歌更省电）"
-                    else "已开启，播放时条件满足会自动接管"
-                )
-                PlaybackInfoRow("倍速", "${info.speed}x")
-                if (info.offloadEnabled) {
-                    val caps = info.offloadCapability
+            // 当前状态永远第一行：暂停/播完都是"当前这一曲"的状态，不是"没有信息"
+            PlaybackInfoRow("当前状态", statusText)
+            when (stage) {
+                PlaybackInfoStage.NoTrack, PlaybackInfoStage.Preparing -> {
                     Text(
-                        text = if (caps.isEmpty()) {
-                            "正在探测本机 DSP 卸载能力…"
+                        text = if (stage == PlaybackInfoStage.NoTrack) {
+                            "还没有在播的音频。开始播放后，这里会显示解码器、格式、码率等真实管线参数；下面是当前开关与偏好，随时可改。"
                         } else {
-                            val supported = caps.filterValues { it }.keys
-                            if (supported.isEmpty()) {
-                                "本机 DSP 卸载实测：所有常见音频格式都不支持，只能系统解码。"
-                            } else {
-                                "本机 DSP 卸载实测支持：${supported.joinToString("、")}。"
-                            }
+                            "这一曲的管线参数还没读出来（起播或恢复播放后会显示）；下面是当前开关与偏好。"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
-                }
-            } else {
-            // 播放中：管线参数尚未就绪时显示"读取中…"（如切集/缓冲瞬间），不写"未知"吓人。
-            MoreGroupTitle("音频")
-            val initializing = info.decoderName == null && !info.offloadActive && !info.offloadSleeping
-            PlaybackInfoRow("封装/编码", info.mimeType ?: "读取中…")
-            val codecs = info.codecs
-            if (codecs != null) PlaybackInfoRow("编码参数", codecs)
-            // 码率：容器写了就用真实值（AAC/E-AC-3）；没写（Hi-Res FLAC 是 VBR 且容器头
-            // 不含码率）先用接口档位标称值兜底；整集命中本地缓存连解析都不发生时，
-            // 给终态「无损 VBR」，不能永远停在「读取中…」误导成还在加载
-            PlaybackInfoRow(
-                "码率",
-                when {
-                    info.bitrateKbps != null ->
-                        "${info.bitrateKbps} kbps" + if (info.bitrateNominal) "（档位标称）" else ""
-                    info.mimeType?.startsWith("audio/flac") == true -> "无损 VBR（无固定码率）"
-                    else -> "读取中…"
-                },
-            )
-            PlaybackInfoRow("采样率", if (info.sampleRateHz > 0) "${info.sampleRateHz} Hz" else "读取中…")
-            PlaybackInfoRow("声道", if (info.channelCount > 0) info.channelCount.toString() else "读取中…")
-            MoreGroupTitle("播放")
-            PlaybackInfoRow("解码器", info.decoderName ?: if (info.offloadActive) "DSP 芯片直接解码（不经过 CPU）" else "读取中…")
-            PlaybackInfoRow("解码方式", if (info.offloadActive) "DSP 硬件直解（功耗最低）" else if (initializing) "读取中…" else info.decoderKind)
-            PlaybackInfoRow(
-                "DSP 卸载",
-                when {
-                    !info.offloadEnabled -> "已关闭（可在设置里打开，灭屏听歌更省电）"
-                    info.offloadActive && info.offloadSleeping -> "生效中：低功耗芯片解码，主芯片已休眠"
-                    info.offloadActive -> "生效中：低功耗芯片解码，主芯片可休眠"
-                    else -> "已开启，当前音频不支持，已自动回落"
-                }
-            )
-            PlaybackInfoRow("倍速", "${info.speed}x")
-            if (info.offloadEnabled) {
-                Spacer(Modifier.height(4.dp))
-                val speedText = when {
-                    info.offloadActive && info.offloadSpeedChangeSupported == true ->
-                        "本机 DSP 支持变速，省电与倍速可同时生效。"
-                    info.offloadActive && info.offloadSpeedChangeSupported == false ->
-                        "本机 DSP 不支持变速，倍速已保持 1.0x；关掉「DSP 卸载」即可变速。"
-                    info.offloadActive ->
-                        "DSP 生效中，尚未测过本机是否支持变速；点一次倍速即可测出。"
-                    else ->
-                        "当前已自动回落到 CPU 解码，倍速可用。"
-                }
-                Text(
-                    text = speedText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                // 本机能力清单：运行时探测（[OffloadProbe]），不预设机型
-                val caps = info.offloadCapability
-                if (caps.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    val supported = caps.filterValues { it }.keys
-                    val unsupported = caps.filterValues { !it }.keys
-                    Text(
-                        text = buildString {
-                            append("本机 DSP 卸载实测：")
-                            if (supported.isEmpty()) {
-                                append("所有常见音频格式都不支持，只能系统解码。")
-                            } else {
-                                append("支持 ${supported.joinToString("、")}")
-                                if (unsupported.isNotEmpty()) {
-                                    append("；不支持 ${unsupported.joinToString("、")}")
-                                }
-                                append("。")
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                    PlaybackInfoPreferenceRows(info)
                 }
-                // 硬解路径（与 offload 独立）：当前格式在本机有没有硬解可选。
-                // 注意区分"未知"：系统未标 hw-accelerated 也不代表就是软解
-                // （实例 c2.dolby.eac3.decoder.eac3 两者都是 0）。
-                val capsSnapshot = cn.debubu.tingbili.core.media.AudioCapability.state
-                    .collectAsStateWithLifecycle().value
-                val currentMime = info.mimeType
-                if (capsSnapshot != null && currentMime != null) {
-                    val forFormat = capsSnapshot.decoders.filter { it.mimeType == currentMime }
-                    if (forFormat.isNotEmpty()) {
-                        val hw = forFormat.filter { it.hardwareAccelerated && !it.softwareOnly }
-                        val sw = forFormat.filter { it.softwareOnly }
-                        val unknown = forFormat.size - hw.size - sw.size
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = when {
-                                hw.isNotEmpty() ->
-                                    "本机对此格式有硬解：${hw.joinToString("、") { it.name }}。" +
-                                        if (sw.isNotEmpty()) "另有 ${sw.size} 个软解可选。" else ""
-                                sw.size == forFormat.size ->
-                                    "本机对此格式只有软解（${forFormat.size} 个解码器，系统均标记为软解）。"
-                                else ->
-                                    "本机对此格式有 ${forFormat.size} 个解码器：" +
-                                        "${sw.size} 个软解，${unknown} 个系统未标记硬解/软解（厂商实现）。"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                }
-            }
+                // 参数已就绪：暂停、播完都照常展示（值不会失效，只是不再变化）。
+                PlaybackInfoStage.Ready -> PlaybackInfoTechnicalRows(info)
             }
         }
     }
+}
+
+/** 技术行（音频 / 播放两组）：只在管线参数已就绪时出现，暂停时同样有效。 */
+@Composable
+private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.PipelineInfo) {
+    // 必须在顶部无条件订阅：放到 if 分支里就是条件调用 composable，会破坏组合结构
+    val capsSnapshot = cn.debubu.tingbili.core.media.AudioCapability.state
+        .collectAsStateWithLifecycle().value
+    MoreGroupTitle("音频")
+    PlaybackInfoRow("封装/编码", info.mimeType ?: "读取中…")
+    info.codecs?.let { PlaybackInfoRow("编码参数", it) }
+    // 码率：容器写了就用真实值（AAC/E-AC-3）；没写（Hi-Res FLAC 是 VBR 且容器头
+    // 不含码率）先用接口档位标称值兜底；整集命中本地缓存连解析都不发生时，
+    // 给终态「无损 VBR」，不能永远停在「读取中…」误导成还在加载
+    PlaybackInfoRow(
+        "码率",
+        when {
+            info.bitrateKbps != null ->
+                "${info.bitrateKbps} kbps" + if (info.bitrateNominal) "（档位标称）" else ""
+            info.mimeType?.startsWith("audio/flac") == true -> "无损 VBR（无固定码率）"
+            else -> "读取中…"
+        },
+    )
+    PlaybackInfoRow("采样率", if (info.sampleRateHz > 0) "${info.sampleRateHz} Hz" else "读取中…")
+    PlaybackInfoRow("声道", if (info.channelCount > 0) info.channelCount.toString() else "读取中…")
+    MoreGroupTitle("播放")
+    PlaybackInfoRow(
+        "解码器",
+        info.decoderName ?: if (info.offloadActive) "DSP 芯片直接解码（不经过 CPU）" else "读取中…",
+    )
+    PlaybackInfoRow(
+        "解码方式",
+        when {
+            info.offloadActive -> "DSP 硬件直解（功耗最低）"
+            // 格式已回调但解码器名还没到（起播瞬间）：不写"未知"吓人
+            info.decoderName == null -> "读取中…"
+            else -> info.decoderKind
+        },
+    )
+    PlaybackInfoRow(
+        "DSP 卸载",
+        when {
+            !info.offloadEnabled -> "已关闭（可在设置里打开，灭屏听歌更省电）"
+            info.offloadActive && info.offloadSleeping -> "生效中：低功耗芯片解码，主芯片已休眠"
+            info.offloadActive -> "生效中：低功耗芯片解码，主芯片可休眠"
+            else -> "已开启，当前音频不支持，已自动回落"
+        },
+    )
+    PlaybackInfoRow("倍速", "${info.speed}x")
+    if (!info.offloadEnabled) return
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = when {
+            info.offloadActive && info.offloadSpeedChangeSupported == true ->
+                "本机 DSP 支持变速，省电与倍速可同时生效。"
+            info.offloadActive && info.offloadSpeedChangeSupported == false ->
+                "本机 DSP 不支持变速，倍速已保持 1.0x；关掉「DSP 卸载」即可变速。"
+            info.offloadActive ->
+                "DSP 生效中，尚未测过本机是否支持变速；点一次倍速即可测出。"
+            else ->
+                "当前已自动回落到 CPU 解码，倍速可用。"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary,
+    )
+    // 本机能力清单：运行时探测（OffloadProbe），不预设机型
+    val caps = info.offloadCapability
+    if (caps.isNotEmpty()) {
+        Spacer(Modifier.height(4.dp))
+        val supported = caps.filterValues { it }.keys
+        val unsupported = caps.filterValues { !it }.keys
+        Text(
+            text = buildString {
+                append("本机 DSP 卸载实测：")
+                if (supported.isEmpty()) {
+                    append("所有常见音频格式都不支持，只能系统解码。")
+                } else {
+                    append("支持 ${supported.joinToString("、")}")
+                    if (unsupported.isNotEmpty()) {
+                        append("；不支持 ${unsupported.joinToString("、")}")
+                    }
+                    append("。")
+                }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+    // 硬解路径（与 offload 独立）：当前格式在本机有没有硬解可选。
+    // 注意区分"未知"：系统未标 hw-accelerated 也不代表就是软解
+    // （实例 c2.dolby.eac3.decoder.eac3 两者都是 0）。
+    val currentMime = info.mimeType
+    val forFormat = capsSnapshot?.decoders?.filter { it.mimeType == currentMime }.orEmpty()
+    if (forFormat.isNotEmpty()) {
+        val hw = forFormat.filter { it.hardwareAccelerated && !it.softwareOnly }
+        val sw = forFormat.filter { it.softwareOnly }
+        val unknown = forFormat.size - hw.size - sw.size
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = when {
+                hw.isNotEmpty() ->
+                    "本机对此格式有硬解：${hw.joinToString("、") { it.name }}。" +
+                        if (sw.isNotEmpty()) "另有 ${sw.size} 个软解可选。" else ""
+                sw.size == forFormat.size ->
+                    "本机对此格式只有软解（${forFormat.size} 个解码器，系统均标记为软解）。"
+                else ->
+                    "本机对此格式有 ${forFormat.size} 个解码器：" +
+                        "${sw.size} 个软解，${unknown} 个系统未标记硬解/软解（厂商实现）。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+}
+
+/** 开关与偏好行：无在播曲目 / 参数未就绪时展示，参数就绪后由技术行接替。 */
+@Composable
+private fun PlaybackInfoPreferenceRows(info: cn.debubu.tingbili.core.media.PipelineInfo) {
+    PlaybackInfoRow(
+        "DSP 卸载",
+        if (!info.offloadEnabled) "已关闭（可在设置里打开，灭屏听歌更省电）"
+        else "已开启，播放时条件满足会自动接管",
+    )
+    PlaybackInfoRow("倍速", "${info.speed}x")
+    if (!info.offloadEnabled) return
+    val caps = info.offloadCapability
+    Text(
+        text = if (caps.isEmpty()) {
+            "正在探测本机 DSP 卸载能力…"
+        } else {
+            val supported = caps.filterValues { it }.keys
+            if (supported.isEmpty()) {
+                "本机 DSP 卸载实测：所有常见音频格式都不支持，只能系统解码。"
+            } else {
+                "本机 DSP 卸载实测支持：${supported.joinToString("、")}。"
+            }
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary,
+    )
 }
 
 @Composable

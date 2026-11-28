@@ -36,6 +36,14 @@ data class PipelineInfo(
      */
     val offloadCapability: Map<String, Boolean> = emptyMap(),
 ) {
+    /**
+     * 管线参数是否已就绪（起播时由系统回调填进来）。
+     * 暂停/播完都不会清——信息页据此决定显示技术行还是引导语。
+     * 不能用「是否正在播放」代替：暂停时参数依然有效，隐藏它是错的。
+     */
+    val hasParameters: Boolean
+        get() = mimeType != null || decoderName != null || offloadActive
+
     companion object {
         /**
          * 解码方式判定——**只认系统标志，不猜名字**。
