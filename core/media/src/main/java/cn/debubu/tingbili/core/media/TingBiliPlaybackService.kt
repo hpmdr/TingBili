@@ -143,26 +143,36 @@ class TingBiliPlaybackService : MediaSessionService() {
     /**
      * offload 开关运行时下发: 创建时只定初始值(见 ServicePlayerModule), 这里监听开关变化实时重下发, 下一首生效.
      * 直接操作 Service 内的 ExoPlayer, 不走 MediaController(无对应会话命令).
+     *
+     * 策略与 ServicePlayerModule 保持一致：能力已知且全不支持时不下发 offload 请求。
      */
     private fun applyOffloadLive() {
         serviceScope.launch {
             prefs.audioOffload.collect { on ->
                 val exo = player as? ExoPlayer ?: return@collect
-                val offload = if (on) {
-                    // 同 ServicePlayerModule：无缝要求开，变速不要求
-                    TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                        .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
-                        .setIsGaplessSupportRequired(true)
-                        .setIsSpeedChangeSupportRequired(false)
-                        .build()
-                } else {
-                    TrackSelectionParameters.AudioOffloadPreferences.DEFAULT
-                }
                 exo.trackSelectionParameters = exo.trackSelectionParameters
                     .buildUpon()
-                    .setAudioOffloadPreferences(offload)
+                    .setAudioOffloadPreferences(offloadPreferencesFor(on))
                     .build()
             }
+        }
+    }
+
+    /** 按「用户意愿 × 本机能力」决定实际下发的 offload 参数。 */
+    private fun offloadPreferencesFor(
+        userEnabled: Boolean,
+    ): TrackSelectionParameters.AudioOffloadPreferences {
+        val anyFormatSupported = OffloadProbe.capability.value?.values?.any { it }
+        // 未探测完(null)按支持处理：ENABLED 是尽力而为，不支持会自动回落
+        val request = userEnabled && (anyFormatSupported ?: true)
+        return if (request) {
+            TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+                .setIsGaplessSupportRequired(true)
+                .setIsSpeedChangeSupportRequired(false)
+                .build()
+        } else {
+            TrackSelectionParameters.AudioOffloadPreferences.DEFAULT
         }
     }
 

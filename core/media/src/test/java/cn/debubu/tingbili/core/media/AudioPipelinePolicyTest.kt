@@ -103,7 +103,7 @@ class AudioPipelinePolicyTest {
         assertTrue(r is AudioPipelinePolicy.SpeedResult.Applied)
         assertEquals(1.5f, (r as AudioPipelinePolicy.SpeedResult.Applied).speed)
         assertEquals(1.5f, transport.speed, 0.001f)
-        assertEquals(1.5f, prefs.speed.first(), 0.001f)
+        // 持久化由 PlayerManager 负责（策略层只动播放器），这里不该写盘
         policy.release()
     }
 
@@ -121,27 +121,31 @@ class AudioPipelinePolicyTest {
         val r = policy.requestSpeed(1.5f)
         assertTrue(r is AudioPipelinePolicy.SpeedResult.Applied)
         assertEquals(1.5f, transport.speed, 0.001f)
-        assertEquals(1.5f, prefs.speed.first(), 0.001f)
         assertEquals(true, AudioPipelineMonitor.offloadSpeedSupported.value)
         policy.release()
     }
 
-    /** 本机 HAL 静默丢弃变速：回读对不上 → 回 1.0x 并报不支持，UI 与实际保持一致。 */
+    /**
+     * 本机 HAL 静默丢弃变速：回读对不上 → 播放器回真实速度、报不支持。
+     * **铁律**：绝不改写用户偏好——盘上的 speed 必须原样保留，否则用户会莫名丢失设置。
+     */
     @Test
     fun `offload engaged rejects speed when hal silently drops it`() = runTest {
         val transport = FakeTransport(acceptsSpeedChange = false)
         val policy = AudioPipelinePolicy(prefs, transport, verifyPollIntervalMs = 0)
         policy.attach(this, listener)
         prefs.setAudioOffload(true)
+        prefs.setSpeed(1.5f) // 用户此前的偏好
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
         runCurrent()
 
-        val r = policy.requestSpeed(1.5f)
+        val r = policy.requestSpeed(2f)
         assertTrue(r is AudioPipelinePolicy.SpeedResult.UnsupportedByOffload)
         assertEquals(1f, transport.speed, 0.001f)
-        assertEquals(1f, prefs.speed.first(), 0.001f)
         assertEquals(false, AudioPipelineMonitor.offloadSpeedSupported.value)
         assertEquals(1, listener.resets)
+        // 用户偏好未被改写
+        assertEquals(1.5f, prefs.speed.first(), 0.001f)
         policy.release()
     }
 
@@ -197,21 +201,23 @@ class AudioPipelinePolicyTest {
         policy.release()
     }
 
-    /** DSP 接管瞬间：不支持变速的机型要回 1.0x */
+    /** DSP 接管瞬间：本机吃不下变速 → 播放器回 1.0x，但盘上用户偏好保留 */
     @Test
     fun `offload on resets playing speed to 1x when hal drops it`() = runTest {
         listener.speed = 2f
         val transport = FakeTransport(acceptsSpeedChange = false)
         transport.speed = 2f
+        prefs.setSpeed(2f) // 用户偏好 2x
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
         val policy = AudioPipelinePolicy(prefs, transport, verifyPollIntervalMs = 0)
         policy.attach(this, listener)
         prefs.setAudioOffload(true)
         runCurrent()
         assertEquals(1f, transport.speed, 0.001f)
-        policy.release()
-        assertEquals(1f, prefs.speed.first(), 0.001f)
         assertEquals(1, listener.resets)
+        policy.release()
+        // 偏好不被改写：播到支持变速的格式还能回到 2x
+        assertEquals(2f, prefs.speed.first(), 0.001f)
     }
 
     /** DSP 接管瞬间：支持变速的机型保留用户选的倍速，不要无故重置 */

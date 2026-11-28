@@ -82,12 +82,23 @@ object ServicePlayerModule {
     val offloadOn = prefs.audioOffloadNow()
     // 可观测性：release 包验证 offload 意愿是否落到 ExoPlayer（logcat 搜 TingBiliAudio）
     Log.i("TingBiliAudio", "audioOffload pref=$offloadOn")
-    // 运行时自适应探测本机 offload 能力（不预设机型），结果供设置页/播放信息页读取。
-    // 放后台线程：要真建多个 AudioTrack，不能让播放服务启动卡住。
-    Thread(OffloadProbe::detect, "offload-probe").start()
-    val offload = if (offloadOn) {
-        // ENABLED 尽力而为：无缝要求开，变速不支持（变速时自动回落不断播）。
-        // 能否真正生效由系统决定：不支持的机型/编码会自然回落，属预期。
+
+    // 本机能力（Application 启动时已后台探测并缓存）。null = 尚未探测完。
+    val capability = OffloadProbe.capability.value
+    val anyFormatSupported = capability?.values?.any { it }
+    // 能力已知且全不支持 → 不下发 offload 请求：省掉每首歌都尝试一遍再回落，
+    // 也避免无效的 sleeping 回调把状态判断带偏。未探测完时按"支持"处理（ENABLED 是尽力而为语义，
+    // 不支持时 Media3 会自然回落，代价远小于"能力支持却没下发"）。
+    val requestOffload = offloadOn && (anyFormatSupported ?: true)
+    Log.i(
+        "TingBiliAudio",
+        "audioOffload request=$requestOffload (capability=${capability ?: "未探测完"} anySupported=$anyFormatSupported)",
+    )
+
+    val offload = if (requestOffload) {
+        // ENABLED 尽力而为：gapless 要求开（章节衔接不断音）；
+        // 变速不设要求——这条是"不支持变速就别开 offload"的选轨约束，
+        // 我们希望变速时自动回落不断播，而不是为变速放弃省电。
         TrackSelectionParameters.AudioOffloadPreferences.Builder()
             .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
             .setIsGaplessSupportRequired(true)

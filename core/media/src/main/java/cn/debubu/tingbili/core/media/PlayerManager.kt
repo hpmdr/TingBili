@@ -1089,7 +1089,8 @@ class PlayerManager @Inject constructor(
             transport.prepare()
             transport.play()
 
-            // Restore preferences: speed（经 AudioPipelinePolicy：DSP 接管时实测回读，不支持变速才钳回 1.0x）、repeatMode
+            // Restore preferences: speed（经 AudioPipelinePolicy 判定本机能否变速；不支持时只在内存回退，
+            // 盘上偏好保留，播到支持变速的格式会自动恢复）、repeatMode
             val speed = when (val r = audioPolicy.requestSpeed(prefs.speed.first())) {
                 is AudioPipelinePolicy.SpeedResult.Applied -> r.speed
                 is AudioPipelinePolicy.SpeedResult.UnsupportedByOffload -> r.actualSpeed
@@ -1332,23 +1333,23 @@ class PlayerManager @Inject constructor(
     }
 
     /**
-     * offload 生效（DSP 真正接管）时不支持变速: 非 1.0x 请求直接拒绝, 不断播.
-     * 开关打开瞬间（且 DSP 已接管）若正处变速, 由 AudioPipelinePolicy 一次性回 1.0x.
-     * @return true=已应用；false=正被 DSP 接管拦截（调用方负责 Toast 提示，state 里不留内联错误）。
-     */
-    /**
-     * 倍速调整。DSP 接管时不再预先拒绝：先真发一次，再回读实际生效速度验证
-     * （HAL 会静默丢弃变速请求，只能靠回读定论）。
-     * @return true=已生效；false=本机 DSP 不接受变速（已回 1.0x，调用方负责提示）。
+     * 倍速调整（用户主动请求）。流程见 `docs/PLAYBACK_STRATEGY.md` §4：
+     * offload 接管时先经 [AudioPipelinePolicy] 判定本机能否变速（未知则真发一次 + 回读验证）。
+     *
+     * 持久化规则：**只有真正生效时才写盘**。本机不支持变速时保持 1.0x 并提示，
+     * 但盘上的用户偏好（如 1.5x）保留——否则下次播放会莫名发现"倍速设置丢了"且永不恢复。
+     *
+     * @return true=已生效并记住了偏好；false=本机 DSP 不接受变速（已保持 1.0x，调用方提示）。
      */
     suspend fun setSpeed(speed: Float): Boolean {
         return when (val r = audioPolicy.requestSpeed(speed)) {
             is AudioPipelinePolicy.SpeedResult.Applied -> {
+                prefs.setSpeed(r.speed)
                 _state.update { it.copy(speed = r.speed, errorMessage = null) }
                 true
             }
             is AudioPipelinePolicy.SpeedResult.UnsupportedByOffload -> {
-                // 按回读到的真实速度同步，UI 与实际声音一致（不回写盘：prefs 已由策略按实际值更新）
+                // 内存态回真实速度让 UI 与声音一致；**不写 prefs**，保留用户偏好
                 _state.update { it.copy(speed = r.actualSpeed, errorMessage = null) }
                 false
             }

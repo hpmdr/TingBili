@@ -7,23 +7,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 音频管线策略：硬解/Offload 开关镜像 + 倍速能力运行时判定，不碰 _state（经 Listener 同步）。
+ * 音频管线策略：硬解/Offload 开关镜像 + 倍速能力判定，不碰 _state（经 Listener 同步）。
+ * 完整流程见 `docs/PLAYBACK_STRATEGY.md`。
  *
- * 倍速与 DSP offload 的关系（2026-11 调研修正）：
+ * 倍速与 DSP offload 的关系：
  * - 框架层通路是通的：AudioTrack.setPlaybackRate 在 offload 下转发给 AudioFlinger→HAL，
  *   Media3 在 offload 下强制 usePlaybackParameters=true 走这条快路径。
- * - 但 HAL 可以返回 EX_UNSUPPORTED_OPERATION，Media3 只 Log.w 吞掉 → 表现为"UI 变快、声音没变"。
- * - 所以**不预先禁止**：先发一次请求，再回读播放器的实际生效速度来验证（[awaitSettledSpeed]）。
- *   真接受了就放行（省电与变速兼得）；没接受就回 1.0x 并报 [SpeedResult.UnsupportedByOffload]。
+ * - 但 HAL 可能静默丢弃变速请求（只 Log.w），表现为"UI 变快、声音没变"。
+ * - 所以分档处理：已知不支持直接拒绝；已知支持直接放行；未知才真发一次并回读验证。
+ *
+ * **铁律：本类绝不写 `prefs.speed`。** 倍速是用户的全局偏好，某首歌不支持不代表偏好该变；
+ * 写盘会导致用户"设置莫名丢失且永不恢复"。
  */
 class AudioPipelinePolicy(
     private val prefs: PreferencesRepository,
     private val transport: PlayerHandle,
     /**
-     * 判定"DSP 是否正接管这一轨"。必须用**粘性**标记 [AudioPipelineMonitor.offloadEverActive]，
-     * 不能只看 [AudioPipelineMonitor.offloadSleeping] 瞬时值：
-     * 不少机型（高通尤其明显）只在缓冲满的瞬间回调 sleeping=true，之后立刻回落 false，
-     * 但音频仍在 DSP 里播。真正回落 CPU 时 onDecoderInitialized 会清掉粘性标记。
+     * 判定"这一轨是否真的被 DSP 接管"。
+     *
+     * 必须两者同时成立，缺一不可：
+     * 1. 用户开关为开（意愿）；
+     * 2. 运行时回调表明本轨被接管（[AudioPipelineMonitor.offloadEverActive] 粘性标记）。
+     *
+     * 粘性标记用于抵消"sleeping 只在缓冲满时短暂为真"的机型差异；但该信号本身不能证明
+     * HAL 真在做压缩直通，所以只用于"要不要走倍速验证流程"的判断，不作为能力结论。
      */
     private val isOffloadActive: () -> Boolean = {
         AudioPipelineMonitor.offloadEverActive.value || AudioPipelineMonitor.offloadSleeping.value
@@ -38,7 +45,7 @@ class AudioPipelinePolicy(
 
     sealed interface SpeedResult {
         data class Applied(val speed: Float) : SpeedResult
-        /** 本机 DSP 不接受变速；[actualSpeed] 是回读到的真实速度（已据此同步 UI），调用方提示用户。 */
+        /** 本机 DSP 不接受变速；[actualSpeed] 是回读到的真实速度（调用方据此同步内存态），已装盘偏好未改。 */
         data class UnsupportedByOffload(val actualSpeed: Float) : SpeedResult
     }
 
@@ -48,9 +55,8 @@ class AudioPipelinePolicy(
         private set
 
     /**
-     * 本机 DSP 能否在 offload 下变速：null=未探测，true/false=已确定。
-     * 只探测一次并缓存——设备能力不随歌曲变化，而切歌/缓冲过渡期回读会读到旧值，
-     * 反复验证反而会把正确速度误判成"不支持"并重置。
+     * 本机 DSP 能否在 offload 下变速：null=未知，true/false=已实测确定。
+     * 只探测一次并缓存——设备能力不随歌曲变化；反复验证会在切歌/缓冲过渡期读到旧值而误判。
      */
     @Volatile
     private var offloadSpeedCapability: Boolean? = null
@@ -65,7 +71,7 @@ class AudioPipelinePolicy(
         jobs += scope.launch {
             prefs.audioHwDecode.collect { PreferHardwareAudioDecoderSelector.preferHardware = it }
         }
-        // offload 开关实时镜像：生效中（DSP 已接管）若倍速非 1.0x 则回 1.0x（该机型 DSP 不接受变速时）
+        // offload 开关镜像：开关打开且本轨已被接管时，若正处变速需确认本机吃不吃得下
         jobs += scope.launch {
             prefs.audioOffload.collect { applyAudioOffload(it) }
         }
@@ -77,38 +83,38 @@ class AudioPipelinePolicy(
     }
 
     /**
-     * 倍速请求：钳 0.5x~3.0x。
+     * 倍速请求：钳 0.5x~3.0x。决策见 `docs/PLAYBACK_STRATEGY.md` §4.1：
      *
-     * DSP 接管中不预先拒绝——首次真发一次并回读实际速度，据此判定本机能力：
-     * - 回读收敛到目标 → [SpeedResult.Applied]（本机 HAL 支持 offload 变速，省电与变速兼得）；
-     * - 对不上 → 回真实速度并报 [SpeedResult.UnsupportedByOffload]（该机 DSP 不支持，UI 提示）。
+     * 1. offload 未生效 → 直接应用；
+     * 2. 已知不支持 → 拒绝，内存态回 1.0x（**不写盘**）；
+     * 3. 已知支持   → 直接应用；
+     * 4. 能力未知   → 真发一次 + 轮询回读，据结果缓存能力。
      *
-     * 判定结果会缓存（[offloadSpeedCapability]）：设备能力恒定，后续点击直接放行/拒绝，
-     * 避免切歌过渡期回读读到旧值而误判。
-     *
-     * 未接管 DSP（软解）时直接走常规路径，不做回读。
+     * 注意：本方法只返回结果，**不写 `prefs.speed`**（唯一例外是调用方显式要求持久化时，
+     * 由 [PlayerManager] 决定——见该类 setSpeed 的说明）。
      */
     suspend fun requestSpeed(speed: Float): SpeedResult {
         val clamped = speed.coerceIn(0.5f, 3.0f)
         val offloadActive = offloadEnabled && isOffloadActive()
 
-        // 已确认本机 DSP 不吃变速：直接拒绝，不再每次点击都去试（既慢又必失败）
-        if (offloadActive && offloadSpeedCapability == false && clamped != 1f) {
-            resetTo1x()
+        // 未接管 DSP：常规路径，不做回读
+        if (!offloadActive || clamped == 1f) {
+            applyToTransport(clamped)
+            return SpeedResult.Applied(clamped)
+        }
+
+        // 已确认不吃变速：直接拒绝，不再每次点击都去试
+        if (offloadSpeedCapability == false) {
+            resetTransportTo1x()
             return SpeedResult.UnsupportedByOffload(1f)
         }
 
-        prefs.setSpeed(clamped)
-        try {
-            transport.setPlaybackSpeed(clamped)
-        } catch (_: Exception) {
-        }
-        if (!offloadActive || clamped == 1f) return SpeedResult.Applied(clamped)
+        applyToTransport(clamped)
 
-        // 已确认支持：直接放行。不再回读——切歌/缓冲过渡期回读会读到旧值，反复验证反而误判
+        // 已确认支持：不再回读（切歌/缓冲过渡期回读会读到旧值，反复验证反而误判）
         if (offloadSpeedCapability == true) return SpeedResult.Applied(clamped)
 
-        // 能力未知：探测一次并缓存（设备能力不随歌变化，只需成功/失败判一次）
+        // 能力未知：探测一次并缓存
         val settled = awaitSettledSpeed(clamped)
         if (settled != null) {
             offloadSpeedCapability = true
@@ -117,13 +123,9 @@ class AudioPipelinePolicy(
         }
         offloadSpeedCapability = false
         AudioPipelineMonitor.onOffloadSpeedChangeSupported(false)
-        // 播放器被 HAL 拉回原速时 transport 内部仍停在请求值，按回读的真实速度对齐
+        // HAL 丢弃请求时 transport 内部仍停在请求值，按回读的真实速度对齐（不写盘）
         val actual = transport.currentPlaybackSpeed
-        prefs.setSpeed(actual)
-        try {
-            transport.setPlaybackSpeed(actual)
-        } catch (_: Exception) {
-        }
+        applyToTransport(actual)
         listener?.onSpeedResetTo1x()
         return SpeedResult.UnsupportedByOffload(actual)
     }
@@ -133,7 +135,6 @@ class AudioPipelinePolicy(
      *
      * 必须轮询：MediaController 是跨进程调用，单次采样常读到**变更前的旧值**——
      * 1.25x→1.5x 时读到 1.25 会被误判成"HAL 丢弃"，进而错误重置。
-     * offload 变速要过 binder→AudioFlinger→HAL，正常耗时几十毫秒。
      */
     private suspend fun awaitSettledSpeed(target: Float): Float? {
         repeat(VERIFY_POLLS) {
@@ -147,32 +148,35 @@ class AudioPipelinePolicy(
     private suspend fun applyAudioOffload(enabled: Boolean) {
         offloadEnabled = enabled
         val speed = listener?.currentSpeed() ?: 1f
-        if (enabled && isOffloadActive() && speed != 1f) {
-            // DSP 刚接管：已确认支持的机型直接保留；未知则探测一次；已知不支持才回 1.0x
-            when (offloadSpeedCapability) {
-                true -> Unit
-                false -> resetTo1x()
-                null -> {
-                    if (awaitSettledSpeed(speed) == null) {
-                        offloadSpeedCapability = false
-                        AudioPipelineMonitor.onOffloadSpeedChangeSupported(false)
-                        resetTo1x()
-                    } else {
-                        offloadSpeedCapability = true
-                        AudioPipelineMonitor.onOffloadSpeedChangeSupported(true)
-                    }
+        if (!enabled || speed == 1f || !isOffloadActive()) return
+        // DSP 刚接管：已知支持直接保留；已知不支持回 1.0x；未知则实测一次
+        when (offloadSpeedCapability) {
+            true -> Unit
+            false -> resetTransportTo1x()
+            null -> {
+                if (awaitSettledSpeed(speed) == null) {
+                    offloadSpeedCapability = false
+                    AudioPipelineMonitor.onOffloadSpeedChangeSupported(false)
+                    resetTransportTo1x()
+                } else {
+                    offloadSpeedCapability = true
+                    AudioPipelineMonitor.onOffloadSpeedChangeSupported(true)
                 }
             }
         }
     }
 
-    private suspend fun resetTo1x() {
-        prefs.setSpeed(1f)
+    /** 只动播放器与内存态，不碰 prefs。 */
+    private suspend fun resetTransportTo1x() {
+        applyToTransport(1f)
+        listener?.onSpeedResetTo1x()
+    }
+
+    private fun applyToTransport(speed: Float) {
         try {
-            transport.setPlaybackSpeed(1f)
+            transport.setPlaybackSpeed(speed)
         } catch (_: Exception) {
         }
-        listener?.onSpeedResetTo1x()
     }
 
     private companion object {

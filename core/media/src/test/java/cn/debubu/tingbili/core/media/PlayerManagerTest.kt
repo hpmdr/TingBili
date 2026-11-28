@@ -1185,20 +1185,27 @@ class PlayerManagerTest {
         playerManager.release()
     }
 
-    /** DSP 接管中且本机 HAL 静默丢弃变速：回 1.0x，UI 不留内联错误，调用方 Toast 提示。 */
+    /**
+     * DSP 接管中且本机 HAL 静默丢弃变速：播放器与内存态回 1.0x，调用方 Toast 提示。
+     *
+     * **关键**：用户偏好必须原样保留（这里预置 1.5x）。以前的实现在这里会写盘改成 1.0x，
+     * 导致用户"设过的倍速莫名丢失且永不恢复"。
+     */
     @Test
     fun `setSpeed blocked when offload engaged and hal drops speed change`() = runTest {
         playerManager.testScope = this
         playerManager.clock = { testScheduler.currentTime }
         fakePlayer.halAcceptsSpeedChange = false
+        prefs.setSpeed(1.5f) // 用户此前的偏好
         prefs.setAudioOffload(true)
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(false, playerManager.setSpeed(1.5f))
+        assertEquals(false, playerManager.setSpeed(2f))
         assertEquals(1f, fakePlayer.capturedSpeed, 0.001f)
-        assertEquals(1f, prefs.speed.first(), 0.001f)
         assertEquals(1f, playerManager.state.value.speed, 0.001f)
         assertEquals(null, playerManager.state.value.errorMessage)
+        // 偏好未被改写：播到支持变速的格式时还能回到 1.5x
+        assertEquals(1.5f, prefs.speed.first(), 0.001f)
         AudioPipelineMonitor.onOffloadSleepingChanged(false)
         AudioPipelineMonitor.resetTrackState()
         playerManager.release()
