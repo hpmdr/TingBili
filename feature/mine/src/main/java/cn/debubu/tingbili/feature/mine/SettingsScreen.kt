@@ -225,7 +225,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Bolt,
                         accent = SettingAccent.AMBER,
                         title = "优先硬件解码",
-                        subtitle = "硬解更省电，失败自动回落软解",
+                        subtitle = "硬解更省电，失败自动回落软解；高通一般有 AAC 硬解，联发科一般没有",
                         checked = audioHwDecode,
                         onCheckedChange = { vm.setAudioHwDecode(it) },
                     )
@@ -234,7 +234,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Memory,
                         accent = SettingAccent.CYAN,
                         title = "省电播放（DSP 卸载）",
-                        subtitle = "DSP 芯片直接解码，比硬解更省电；能否同时调速取决于本机（高通多数支持，联发科多数不支持）",
+                        subtitle = "DSP 芯片直接解码，比硬解更省电；高通一般支持，联发科一般不支持",
                         checked = audioOffload,
                         onCheckedChange = { vm.setAudioOffload(it) },
                     )
@@ -244,8 +244,8 @@ fun SettingsScreen(
                     if (showOffloadHint) {
                         Text(
                             text = "本机暂未启用 DSP 卸载，当前为软件解码（${decoderName}）。" +
-                                "常见原因：联发科平台多数机型不支持音频卸载（高通骁龙多数支持），" +
-                                "或系统音效链不支持压缩直通（可在系统「声音与振动 → 音效」里关闭音效后重试）。" +
+                                "主要原因：联发科平台一般不支持音频卸载（高通骁龙一般支持），" +
+                                "其次才是系统音效链拦住压缩直通（可在系统「声音与振动 → 音效」里关闭音效后重试）。" +
                                 "开关保持开启，条件满足时会自动接管。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

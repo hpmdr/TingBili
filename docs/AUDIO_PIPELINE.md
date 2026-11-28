@@ -51,14 +51,23 @@
 - Tunneling：官方限定为“部分 TV 上的高分辨率视频”路径，纯音频应用不碰。
 - `REQUIRED` offload：阉割机上会无声，禁用。
 
-## 3. 高通 vs 联发科差异（运行时探测，不写死）
+## 3. 高通 vs 联发科差异（2026-11-28 真机实测修正）
 
 | 维度 | 高通 Snapdragon | 联发科 Dimensity | 对本应用的含义 |
 |---|---|---|---|
-| 硬件音频解码器 | 中高端 `c2.qti.*` 覆盖 AAC-LC/MP3 常见格式 | 同级 `c2.mtk.*`；低端机缺 HE-AAC 硬解概率更高 | 不能假设有 HW；无 HW 时原样返回，天然落到 L2 |
-| DSP offload | 靠 Audio HAL + ADSP，小厂机可能阉掉 | 靠 AFE/DSP，低端/出海机可能阉掉 gapless offload | `ENABLED` 永远安全（不兼容就不走 DSP） |
-| 蓝牙 A2DP | 有独立硬件 offload 开关，机型行为不一；有过骁龙公版 offload 只出左声道的个案 | LDAC/LHPC 走硬还是软各机型不一 | 蓝牙输出时不指望 DSP，只保证不断播 |
-| 已知坑位 | `OMX.qcom.*` 初始化失败个案 | `OMX.MTK.*` 解码失败个案、HE-AAC 无缝衔接抱怨更多 | L1→L2 回落默认开 + 解码器名打日志 |
+| **AAC 硬解** | 有：`c2.qti.aac.hw.decoder`（`vendor=1, hw-accelerated=1, rank=256`），AAC-LC/HE/HE_PS | **无**：AAC 只有 `c2.android.aac.decoder`（`vendor=0, software-only=1, rank=8`），平台软解 | 高通可 L1 硬解；联发科 AAC 只能 L0 offload 或 L2 软解 |
+| 其他音频硬解 | AAC / ALAC / WMA / AMR-WB+ / APE 均有 `.hw.` 变体 | 仅 MP3 / ALAC / ADPCM / WMA（`c2.mtk.mp3.decoder` 等） | 联发科并非全无音频硬解，而是**恰好不给 AAC 做** |
+| **DSP offload** | 实测生效：`sleepingForOffload=true`；效果名为 `DAP_offload`（**可随 offload 走**） | 实测从不接管；效果名为 `DAP`（AP 侧实现，下发 `EFFECT_CMD_OFFLOAD offload=0` veto） | 联发科大多停在 L2；这是 ROM/效果链层面差异，非应用可配置 |
+| 平台侧声明 | `compress_offload` 端口存在 | **同样存在** `compress_offload` 端口 | 注意：`audio_policy` 有端口 ≠ 实际会用，必须以 `onSleepingForOffload` 为准 |
+| 蓝牙 A2DP | 有独立硬件 offload 开关，机型行为不一 | LDAC/LHPC 走硬还是软各机型不一 | 蓝牙输出时不指望 DSP，只保证不断播 |
+| 已知坑位 | 个别骁龙机型 offload 不稳（无声/卡顿）、`OMX.qcom.*` 初始化失败 | offload 开启后 5~15s 断流（OuterTune wiki 记录）、HE-AAC 无缝抱怨更多 | L1→L2 回落默认开 + 解码器名打日志 |
+
+> **实测底稿（2026-11-28）**：Redmi 25053RT47C（SM8735/Android 17）与 Redmi K70E（MT6897/Android 16），
+> 同一 B 站 AAC（mp4a.40.2）。判据为 `dumpsys media.player` 的 `vendor` / `software-only` /
+> `hw-accelerated` / `rank` 四个字段 + `AudioOffloadListener.onSleepingForOffload`。
+> 社区检索未能找到天玑 9400/9400+ 的 MediaCodec 全量实测（GitHub 全站搜 `c2.mtk.aac` 零命中），
+> 因此**不过度外推**：本表结论限于实测机型 + 公开可见的 `c2.mtk.*` 清单（无 AAC 条目）。
+
 
 ## 4. 优先级状态机（审核口径）
 

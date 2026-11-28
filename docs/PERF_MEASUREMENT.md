@@ -135,8 +135,15 @@ vendor 编解码器清单（`/vendor/etc/media_codecs*.xml`）同样显示：MTK
 **这不是小米漏适配某个符号，而是 Android 的省电模型决定的**：
 
 - MediaCodec 里的「硬件解码器」主要服务于视频；音频的省电路径是 **audio offload**（把压缩码流直接交给 DSP/ADSP，CPU 不参与解码）；
-- 厂商通常只为少数格式注册音频硬解（此机是 MP3 / ALAC / WMA），AAC 一律走 offload 或 CPU 软解；
+- 厂商通常只为少数格式注册音频硬解（此机是 MP3 / ALAC / WMA / ADPCM），AAC 一律走 offload 或 CPU 软解；
 - 所以「关掉杜比后仍然软解」是**预期行为**——AAC 在这台机器上根本没有 MediaCodec 硬解可用，能省电的只有 offload。
+
+> **但「两家都一样」是错的（2026-11-28 对照实测）**：高通 SM8735 上 AAC **有**硬解
+> （`c2.qti.aac.hw.decoder`，`vendor=1 / hw-accelerated=1 / rank=256`），且 offload 也真接管；
+> 联发科 MT6897 上 AAC **只有** `c2.android.aac.decoder`（`vendor=0 / software-only=1 / rank=8`）。
+> 差异不仅在「有没有注册硬解」，还在效果链：高通用 `DAP_offload`（可随 offload 走），
+> 联发科用 `DAP`（AP 侧实现，`EFFECT_CMD_OFFLOAD offload=0` 直接 veto）。
+> 详见 `AUDIO_PIPELINE.md` §3。
 
 ### 7.4 offload 为什么仍然不生效（更新结论）
 

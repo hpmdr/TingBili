@@ -456,7 +456,7 @@ class PlayerViewModelTest {
         vm.cycleSpeed()
         runCurrent()
         advanceTimeBy(600)
-        assertEquals("本机 DSP 播放不支持调速（联发科平台较常见），可在设置里关闭 DSP 省电", vm.message.value)
+        assertEquals("本机 DSP 播放不支持调速，可在设置里关闭 DSP 省电", vm.message.value)
         assertEquals(null, player.state.value.errorMessage)
         assertEquals(1f, player.state.value.speed)
         AudioPipelineMonitor.onOffloadSleepingChanged(false)

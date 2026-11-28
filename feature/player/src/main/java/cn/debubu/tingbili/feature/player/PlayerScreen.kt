@@ -770,8 +770,8 @@ private fun PlaybackInfoSheet(
                 PlaybackInfoRow("倍速", "${info.speed}x")
                 if (info.offloadEnabled) {
                     Text(
-                        text = "DSP 能否变速取决于本机：高通骁龙多数支持，联发科多数不支持（AAC 尤其常见），" +
-                            "实际以实测为准。",
+                        text = "平台差异：高通骁龙一般支持音频硬解与 DSP 卸载；联发科一般只走软解" +
+                            "（AAC 在联发科上普遍没有硬解，DSP 卸载也常被音效链拦住）。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -812,20 +812,19 @@ private fun PlaybackInfoSheet(
             PlaybackInfoRow("倍速", "${info.speed}x")
             if (info.offloadEnabled) {
                 Spacer(Modifier.height(4.dp))
-                val socHint = "高通骁龙多数机型支持硬解与 DSP 卸载，联发科多数不支持（AAC 尤其常见），" +
-                    "实际以本机实测为准。"
-                val text = when {
+                val speedText = when {
                     info.offloadActive && info.offloadSpeedChangeSupported == true ->
-                        "本机 DSP 支持变速，省电与倍速可同时生效。$socHint"
+                        "本机 DSP 支持变速，省电与倍速可同时生效。"
                     info.offloadActive && info.offloadSpeedChangeSupported == false ->
-                        "本机 DSP 不支持变速，倍速已保持 1.0x；关掉「DSP 卸载」即可变速。$socHint"
+                        "本机 DSP 不支持变速，倍速已保持 1.0x；关掉「DSP 卸载」即可变速。"
                     info.offloadActive ->
-                        "DSP 生效中，尚未测过本机是否支持变速；点一次倍速即可测出。$socHint"
+                        "DSP 生效中，尚未测过本机是否支持变速；点一次倍速即可测出。"
                     else ->
-                        "当前已自动回落到 CPU 解码，倍速可用。$socHint"
+                        "当前已自动回落到 CPU 解码，倍速可用。"
                 }
                 Text(
-                    text = text,
+                    text = "$speedText 平台差异：高通骁龙一般支持音频硬解与 DSP 卸载，" +
+                        "联发科一般只走软解（AAC 普遍没有硬解，DSP 卸载也常被音效链拦住）。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
