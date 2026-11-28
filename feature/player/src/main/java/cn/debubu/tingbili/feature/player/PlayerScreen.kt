@@ -859,6 +859,26 @@ private fun PlaybackInfoSheet(
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
+                // 硬解路径（与 offload 独立）：当前格式在本机有没有硬解可选
+                val capsSnapshot = cn.debubu.tingbili.core.media.AudioCapability.state
+                    .collectAsStateWithLifecycle().value
+                val currentMime = info.mimeType
+                if (capsSnapshot != null && currentMime != null) {
+                    val forFormat = capsSnapshot.decoders.filter { it.mimeType == currentMime }
+                    if (forFormat.isNotEmpty()) {
+                        val hw = forFormat.filter { it.hardwareAccelerated && !it.softwareOnly }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (hw.isNotEmpty()) {
+                                "本机对此格式有硬解：${hw.joinToString("、") { it.name }}。"
+                            } else {
+                                "本机对此格式只有软解（${forFormat.size} 个解码器，均非硬解）。"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
             }
             }
         }

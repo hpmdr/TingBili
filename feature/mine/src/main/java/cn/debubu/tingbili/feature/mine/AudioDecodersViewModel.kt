@@ -20,6 +20,9 @@ class AudioDecodersViewModel @Inject constructor() : ViewModel() {
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
     init {
+        // 启动时 AudioCapability 已汇总过一次，优先直接用，避免进页面又枚举一遍
+        cn.debubu.tingbili.core.media.AudioCapability.state.value
+            ?.let { _decoders.value = it.decoders }
         refresh()
     }
 

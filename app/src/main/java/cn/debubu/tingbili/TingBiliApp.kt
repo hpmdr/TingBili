@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
-import cn.debubu.tingbili.core.media.OffloadProbe
+import cn.debubu.tingbili.core.media.AudioCapability
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
@@ -29,12 +29,10 @@ class TingBiliApp : Application(), SingletonImageLoader.Factory {
         // DataStore 预热：DI 构造期（SimpleCache / ExoPlayer / Coil ImageLoader）要同步取两个常量，
         // 这里先在 IO 线程把文件读完，构造期只读内存镜像，避免主线程 runBlocking 读盘（REVIEW_REPORT D-08）。
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { prefs.prime() }
-        // DSP offload 能力：先读上次缓存让播放策略立刻可用，再按环境指纹后台校验。
-        // 要真建 AudioTrack，必须离开主线程。放在 Application 而非播放服务，
-        // 是为了让"策略下发"和"能力探测"不再有时序错位。
+        // 本机音频能力：offload 能力（含持久化+指纹校验）+ 解码器清单，启动时汇总一次。
+        // 都在 IO 线程，不阻塞主线程；播放策略随后直接读结果，消除"策略先下发、能力后到达"的时序错位。
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            OffloadProbe.loadCached(prefs)
-            OffloadProbe.detectAndPersist(this@TingBiliApp, prefs)
+            AudioCapability.refresh(this@TingBiliApp, prefs)
         }
     }
 
