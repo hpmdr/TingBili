@@ -91,6 +91,19 @@ class TingBiliPlaybackService : MediaSessionService() {
                     decoderReuseEvaluation: DecoderReuseEvaluation?,
                 ) {
                     AudioPipelineMonitor.onAudioFormatChanged(format)
+                    // 实测兜底：缓存直放时没人解析直链，解码格式是唯一还能用的实测来源。
+                    // 只补「还不知道档位」的情况，不覆盖直链解析给出的准确档位（AAC 各档无法区分）。
+                    val item = player.currentMediaItem ?: return
+                    val parts = item.mediaId.split(':')
+                    if (parts.size != 2) return
+                    val bvid = parts[0]
+                    val cid = parts[1].toLongOrNull() ?: return
+                    if (AudioBitrateRegistry.codeOf(bvid, cid) != null) return
+                    val inferred = AudioCodeInference.fromFormat(format) ?: return
+                    Log.i("TingBiliAudio", "quality inferred from decoder format: $inferred (${format.sampleMimeType})")
+                    // bitrate 可能是 LENGTH_UNSET(-1)：AudioBitrateRegistry.put 只认 >0，传 0 更直白
+                    val bps = format.bitrate.takeIf { it != C.LENGTH_UNSET && it > 0 } ?: 0
+                    AudioBitrateRegistry.put(bvid, cid, bps, inferred)
                 }
 
                 override fun onAudioUnderrun(

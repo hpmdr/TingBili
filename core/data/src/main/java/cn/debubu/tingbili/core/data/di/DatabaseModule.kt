@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import cn.debubu.tingbili.core.data.db.FavoriteDao
 import cn.debubu.tingbili.core.data.db.HistoryDao
 import cn.debubu.tingbili.core.data.db.HomeSnapshotDao
+import cn.debubu.tingbili.core.data.db.AudioQualityRecordDao
 import cn.debubu.tingbili.core.data.db.PlayUrlCacheDao
 import cn.debubu.tingbili.core.data.db.PlayQueueDao
 import cn.debubu.tingbili.core.data.db.SubtitleDiskDao
@@ -118,6 +119,23 @@ object DatabaseModule {
         }
     }
 
+    /** v21：新增「实际音频档」长期记录表（直链缓存 90 分钟就过期，档位不该跟着丢）。 */
+    private val MIGRATION_20_21 = object : Migration(20, 21) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `AudioQualityRecordEntity` (
+                    `key` TEXT NOT NULL,
+                    `audioCode` INTEGER NOT NULL,
+                    `bandwidthBps` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`key`)
+                )
+                """.trimIndent()
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): TingBiliDatabase =
@@ -130,6 +148,7 @@ object DatabaseModule {
                 MIGRATION_17_18,
                 MIGRATION_18_19,
                 MIGRATION_19_20,
+                MIGRATION_20_21,
             )
             // 注意：不要再接 fallbackToDestructiveMigrationOnDowngrade(true)，
             // 它会把 requireMigration 重新设为 true，导致升级 fallback 失效。
@@ -151,6 +170,10 @@ object DatabaseModule {
 
     @Provides
     fun providePlayUrlCacheDao(db: TingBiliDatabase): PlayUrlCacheDao = db.playUrlCacheDao()
+
+    @Provides
+    fun provideAudioQualityRecordDao(db: TingBiliDatabase): AudioQualityRecordDao =
+        db.audioQualityRecordDao()
 
     @Provides
     fun providePlayQueueDao(db: TingBiliDatabase): PlayQueueDao = db.playQueueDao()

@@ -1,6 +1,8 @@
 package cn.debubu.tingbili.core.media
 
 import android.net.Uri
+import cn.debubu.tingbili.core.data.db.AudioQualityRecordDao
+import cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity
 import cn.debubu.tingbili.core.data.db.PlayUrlCacheDao
 import cn.debubu.tingbili.core.data.db.PlayUrlCacheEntity
 import cn.debubu.tingbili.core.data.network.CONNECTIVITY_MARK
@@ -23,7 +25,13 @@ import kotlinx.coroutines.runBlocking
 class AudioUrlResolver @Inject constructor(
     private val playUrls: PlayUrlResolver,
     private val cache: PlayUrlCacheDao,
+    private val qualityRecords: AudioQualityRecordDao,
 ) {
+    init {
+        // 本类在 Service 作用域按需构造，是档位记录表上线的最早时机
+        AudioBitrateRegistry.attachPersistent(qualityRecords)
+    }
+
     /**
      * 解析可播放直链：
      * 1. 命中新鲜缓存 → 直接用（重播/续播不重复请求）；
@@ -39,7 +47,7 @@ class AudioUrlResolver @Inject constructor(
         // 极少数 durl-only 老视频每播一次多打一次 playurl，可接受。
         if (cached != null && cached.isFresh(now) && cached.bandwidthBps > 0) {
             // 缓存命中也要登记：码率兜底 + 底部标签显示「实际生效档」都靠它
-            AudioBitrateRegistry.put(bvid, cid, cached.bandwidthBps, cached.audioCode)
+            remember(bvid, cid, cached.bandwidthBps, cached.audioCode)
             return cached.url
         }
 
@@ -50,12 +58,12 @@ class AudioUrlResolver @Inject constructor(
         } catch (e: Exception) {
             if (!isConnectivityError(e)) null
             else cached?.url?.takeIf { it.isNotBlank() }?.let {
-                AudioBitrateRegistry.put(bvid, cid, cached.bandwidthBps, cached.audioCode)
+                remember(bvid, cid, cached.bandwidthBps, cached.audioCode)
                 return it
             } ?: throw IOException("$CONNECTIVITY_MARK，请检查网络后重试", e)
         }
         if (fresh != null && fresh.url.isNotBlank()) {
-            AudioBitrateRegistry.put(bvid, cid, fresh.bandwidthBps, fresh.audioCode)
+            remember(bvid, cid, fresh.bandwidthBps, fresh.audioCode)
             runCatching {
                 runBlocking {
                     cache.putAll(
@@ -70,11 +78,27 @@ class AudioUrlResolver @Inject constructor(
         }
 
         cached?.url?.takeIf { it.isNotBlank() }?.let {
-            AudioBitrateRegistry.put(bvid, cid, cached.bandwidthBps, cached.audioCode)
+            remember(bvid, cid, cached.bandwidthBps, cached.audioCode)
             return it
         }
         throw IOException("$RESOLVE_FAILED_MARK（可能触发风控），请稍后再试")
     }
+
+    /**
+     * 登记实测档位。落盘由 [AudioBitrateRegistry] 统一异步处理（它在 put() 时把记录推进待写队列），
+     * 这里不再重复写库，避免两条路径互相覆盖。
+     */
+    private fun remember(bvid: String, cid: Long, bandwidthBps: Int, audioCode: Int) {
+        AudioBitrateRegistry.put(bvid, cid, bandwidthBps, audioCode)
+    }
+
+    /** 冷启动/缓存直放：从长期记录里取回这一集真实用过的档位（不覆盖本轮实测值）。 */
+    suspend fun restoreFromRecords(bvid: String, cid: Long) {
+        if (AudioBitrateRegistry.codeOf(bvid, cid) != null) return
+        val row = runCatching { qualityRecords.get("$bvid:$cid") }.getOrNull() ?: return
+        AudioBitrateRegistry.restore(bvid, cid, row.audioCode, row.bandwidthBps)
+    }
+
 
     companion object {
         /** 直链解析失败的标记：播放错误链路据此判定为可重试 */

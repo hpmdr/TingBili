@@ -130,6 +130,12 @@ enum class SubtitleLoadState {
     Loading, Ready, Empty, NoAuth, Error
 }
 
+/**
+ * 拿不到实测音频档时的标签文案。
+ * 不用「192K」之类冒充：档位未知只有说未知才是诚实的（见 audioQualityLabel 注释）。
+ */
+const val UNKNOWN_QUALITY_LABEL = "音质"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -694,24 +700,29 @@ class PlayerViewModel @Inject constructor(
 
     /**
      * 底部音质入口短标签（64K/132K/192K/杜比/Hi-Res）。
-     * 显示**实际生效档**：解析直链时登记的选中档（偏好 Hi-Res 但视频只有 192K 时，
-     * 显示 192K 才是诚实的）；登记缺失（还没解析过直链）才回落到偏好值。
+     * 显示**实际生效档**：解析直链时登记的选中档。
+     *
+     * 拿不到实测档时显示 [UNKNOWN_QUALITY_LABEL]，**不回落偏好值**。
+     * 历史教训：以前回落 `prefs.audioQuality`，于是「偏好 Hi-Res、实际在放杜比」
+     * 时标签写 Hi-Res（2026-11 实测 BV1kX4y197P4，直链是 -1-30250.m4s）。
+     * 偏好是「用户想要什么」，不是「实际放了什么」，后者未知只能诚实说未知。
      */
     val audioQualityLabel: StateFlow<String> = combine(
         player.state,
-        prefs.audioQuality,
         // 注册表写入后版本号递增，驱动这里重组刷新标签（map 本身不是响应式的）
         cn.debubu.tingbili.core.media.AudioBitrateRegistry.version,
-    ) { s, prefer, _ ->
+    ) { s, _ ->
         val effective = s.currentTrack?.let {
             // 目标档优先（暂停态切换后立即反馈），否则实际生效档
             cn.debubu.tingbili.core.media.AudioBitrateRegistry.displayCodeOf(it.bvid, it.cid)
         }
-        AudioQuality.fromCode(effective ?: prefer).shortDesc
+        // 无在播曲目时也没有档位可言
+        if (effective == null || effective <= 0) UNKNOWN_QUALITY_LABEL
+        else AudioQuality.fromCode(effective).shortDesc
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        AudioQuality.fromCode(AudioQuality.DEFAULT_CODE).shortDesc,
+        UNKNOWN_QUALITY_LABEL,
     )
 
     /** 音质面板行：canonical 全档位 × 服务端可用性 × 当前有效选择。 */

@@ -41,9 +41,12 @@ object ServicePlayerModule {
         cache: SimpleCache,
         prefs: cn.debubu.tingbili.core.data.datastore.PreferencesRepository,
         audioUrls: AudioUrlResolver,
+        qualityRecords: cn.debubu.tingbili.core.data.db.AudioQualityRecordDao,
         @Named("biliUserAgent") userAgent: String,
         @Named("biliReferer") referer: String,
     ): Player {
+        // 档位长期记录尽早接上：底部音质标签要显示「实际生效档」，缓存直放时只能靠它
+        AudioBitrateRegistry.attachPersistent(qualityRecords)
         // 音频 CDN 要求带 Referer/UA，否则 403
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)

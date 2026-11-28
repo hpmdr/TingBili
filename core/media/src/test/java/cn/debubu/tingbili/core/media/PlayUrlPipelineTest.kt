@@ -21,6 +21,20 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PlayUrlPipelineTest {
 
+    class FakeQualityRecordDao : cn.debubu.tingbili.core.data.db.AudioQualityRecordDao {
+        val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>()
+        override suspend fun get(key: String) = map[key]
+        override suspend fun putAll(rows: List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>) {
+            rows.forEach { map[it.key] = it }
+        }
+        override suspend fun pruneOverflow(keep: Int) {
+            map.values.sortedByDescending { it.updatedAt }.drop(keep).map { it.key }.forEach { map.remove(it) }
+        }
+        override suspend fun clear() {
+            map.clear()
+        }
+    }
+
     class FakeCache : PlayUrlCacheDao {
         val map = mutableMapOf<String, PlayUrlCacheEntity>()
         var pruneExpiredCalls = 0
@@ -65,7 +79,7 @@ class PlayUrlPipelineTest {
         cache = FakeCache()
         resolvers = FakeResolvers()
         pipeline = PlayUrlPipeline(resolvers, resolvers)
-        audioUrls = AudioUrlResolver(resolvers, cache)
+        audioUrls = AudioUrlResolver(resolvers, cache, FakeQualityRecordDao())
     }
 
     private fun track(cid: Long = 1L) =

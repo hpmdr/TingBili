@@ -1,9 +1,17 @@
 package cn.debubu.tingbili.core.media
 
+import cn.debubu.tingbili.core.data.db.AudioQualityRecordDao
+import cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * 实际选中音频档的登记（解析直链时顺手记录）：播放信息页的「码率」兜底 + 播放页底部
@@ -13,12 +21,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * - Hi-Res 的 FLAC-in-MP4 容器头不写码率，`Format.bitrate` 是 LENGTH_UNSET；
  * - 底部标签若直接读偏好，用户设了 Hi-Res 但视频只有 192K 时会显示错误的档位。
  *
- * 进程内小表，只做诊断展示；键与媒体缓存一致用 `bvid:cid`。
+ * ## 三层来源，按可信度从高到低
+ * 1. **目标档**（[setPending]）：用户在播放页点了切换但还没真正加载，标签要立即反馈；
+ * 2. **本次进程实测**（[put]）：解析出直链后登记，代表「当前在播的」；
+ * 3. **历史实测**（[attachPersistent]/[restore]）：从 [AudioQualityRecordDao] 读回上次这一集
+ *    真实用的档。播放命中音频字节缓存时不会走直链解析（[put] 不执行），这一层是唯一依据。
  *
- * 两个概念：
- * - **实际生效档**（[put]/[codeOf]）：真正解析出直链后登记，代表「当前在播的」；
- * - **目标档**（[pendingQuality]）：用户在播放页点了切换但还没重新加载时暂存，
- *   标签优先显示它（暂停态切换要立即反馈），等真正加载后清零。
+ * 三者都没有时返回 null —— **调用方必须诚实显示「未知」，不得回落偏好值**。
+ * 历史上这里回落偏好，导致「偏好 Hi-Res、实际在放杜比」时标签写 Hi-Res（2026-11 实测）。
  *
  * [version] 是变更计数：任一写入后标签必须立即刷新，但 map 本身不是响应式的，
  * 故用版本号驱动下游 Flow 重组（见 PlayerViewModel.audioQualityLabel）。
@@ -38,14 +48,63 @@ object AudioBitrateRegistry {
     /** 每次写入递增；下游据此刷新标签（map 非响应式，不能直接收集） */
     val version: StateFlow<Int> = _version.asStateFlow()
 
+    /** 持久记录（由 DI 在启动时注入一次）；为空时退回纯内存行为，不影响单测。 */
+    @Volatile
+    private var records: AudioQualityRecordDao? = null
+
+    /** 落盘协程只起一次 */
+    private val flushStarted = AtomicBoolean(false)
+
+    private val flushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** 待落盘的档位（bvid:cid → 记录）；写入内存表后由 flush 协程异步消费。 */
+    private val dirty = MutableStateFlow<Map<String, AudioQualityRecordEntity>>(emptyMap())
+
+    fun attachPersistent(dao: AudioQualityRecordDao?) {
+        records = dao
+        if (dao == null) return
+        // 落盘协程只起一次：put() 在播放线程上被调用，不能同步等 IO。
+        // 协程里每次读 records 字段而不是捕获参数，重新 attach 后自动跟随新 DAO。
+        if (flushStarted.compareAndSet(false, true)) {
+            flushScope.launch {
+                dirty.collect { pending ->
+                    if (pending.isEmpty()) return@collect
+                    val target = records ?: return@collect
+                    val rows = drainDirty()
+                    if (rows.isEmpty()) return@collect
+                    runCatching {
+                        target.putAll(rows)
+                        target.pruneOverflow(AudioQualityRecordEntity.MAX_ENTRIES)
+                    }
+                }
+            }
+        }
+    }
+
     /** [bandwidthBps] <= 0 时只记档位不记码率（如 durl 兜底轨）。 */
     fun put(bvid: String, cid: Long, bandwidthBps: Int, audioCode: Int) {
         if (map.size > MAX_ENTRIES) map.clear()
-        map[key(bvid, cid)] = Entry(
-            bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: 0,
-            audioCode = audioCode,
-        )
-        pending.remove(key(bvid, cid)) // 已真正加载，目标档完成使命
+        val key = key(bvid, cid)
+        // 档位 0（durl 兜底轨 / 认不出的编码）不覆盖已有档位：它没有信息量，
+        // 覆盖只会把「已知的杜比」抹成「未知」。码率同理只在 >0 时更新。
+        val prev = map[key]
+        if (audioCode > 0) {
+            map[key] = Entry(
+                bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: prev?.bandwidthKbps ?: 0,
+                audioCode = audioCode,
+            )
+        } else if (prev != null) {
+            map[key] = prev
+        } else {
+            map[key] = Entry(
+                bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: 0,
+                audioCode = 0,
+            )
+        }
+        pending.remove(key) // 已真正加载，目标档完成使命
+        if (audioCode > 0) {
+            dirty.update { it + (key to AudioQualityRecordEntity(key, audioCode, bandwidthBps, System.currentTimeMillis())) }
+        }
         _version.value += 1
     }
 
@@ -56,8 +115,44 @@ object AudioBitrateRegistry {
     }
 
     /**
+     * 冷启动/缓存直放时用历史实测档填充内存表（**不覆盖**已有值：内存是本轮最新结果）。
+     * 只填充 `audioCode > 0` 的记录。
+     */
+    fun restore(bvid: String, cid: Long, audioCode: Int, bandwidthBps: Int = 0) {
+        if (audioCode <= 0) return
+        val key = key(bvid, cid)
+        if (map.containsKey(key)) return
+        map[key] = Entry(
+            bandwidthKbps = bandwidthBps.takeIf { it > 0 }?.div(1000) ?: 0,
+            audioCode = audioCode,
+        )
+        _version.value += 1
+    }
+
+    /** flushWorker 取待落盘项（并原子清空）。 */
+    internal fun drainDirty(): List<AudioQualityRecordEntity> {
+        val cur = dirty.value
+        if (cur.isEmpty()) return emptyList()
+        dirty.compareAndSet(cur, emptyMap())
+        return cur.values.toList()
+    }
+
+    /**
+     * 同步落盘一次（单测用；生产走 [attachPersistent] 里起的后台协程）。
+     * 返回是否真的写了东西。
+     */
+    internal suspend fun flushNow(): Boolean {
+        val target = records ?: return false
+        val rows = drainDirty()
+        if (rows.isEmpty()) return false
+        target.putAll(rows)
+        target.pruneOverflow(AudioQualityRecordEntity.MAX_ENTRIES)
+        return true
+    }
+
+    /**
      * 标签用的生效档：目标档优先（用户刚切完、还没加载），否则实际生效档。
-     * 两者都空返回 null，由调用方回落偏好。
+     * 两者都空返回 null —— 调用方据此显示「未知」，**不得回落偏好**。
      */
     fun displayCodeOf(bvid: String, cid: Long): Int? =
         pending[key(bvid, cid)] ?: codeOf(bvid, cid)
@@ -68,8 +163,12 @@ object AudioBitrateRegistry {
 
     fun codeOf(bvid: String, cid: Long): Int? = entryOf(bvid, cid)?.audioCode?.takeIf { it > 0 }
 
-    /** 单测用：清空登记表 */
-    fun clear() { map.clear(); pending.clear() }
+    /** 单测用：清空登记表（含待落盘队列，避免测试间串味） */
+    fun clear() {
+        map.clear()
+        pending.clear()
+        dirty.value = emptyMap()
+    }
 
     private fun key(bvid: String, cid: Long) = "$bvid:$cid"
 }

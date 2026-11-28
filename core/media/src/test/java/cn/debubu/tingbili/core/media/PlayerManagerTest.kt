@@ -140,6 +140,20 @@ class PlayerManagerTest {
     }
 
 
+    class FakeQualityRecordDao : cn.debubu.tingbili.core.data.db.AudioQualityRecordDao {
+        val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>()
+        override suspend fun get(key: String): cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity? = map[key]
+        override suspend fun putAll(rows: List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>) {
+            rows.forEach { map[it.key] = it }
+        }
+        override suspend fun pruneOverflow(keep: Int) {
+            map.values.sortedByDescending { it.updatedAt }.drop(keep).map { it.key }.forEach { map.remove(it) }
+        }
+        override suspend fun clear() {
+            map.clear()
+        }
+    }
+
     class FakePlayQueueDao : cn.debubu.tingbili.core.data.db.PlayQueueDao {
         var snapshot: cn.debubu.tingbili.core.data.db.PlayQueueSnapshotEntity? = null
         override suspend fun get(): cn.debubu.tingbili.core.data.db.PlayQueueSnapshotEntity? = snapshot
@@ -204,6 +218,7 @@ class PlayerManagerTest {
     private lateinit var prefs: PreferencesRepository
     private lateinit var fakeResolvers: FakeMediaResolvers
     private lateinit var fakeCache: FakePlayUrlCacheDao
+    private lateinit var fakeQualityRecords: FakeQualityRecordDao
     private lateinit var playerManager: PlayerManager
 
     @Before
@@ -223,7 +238,8 @@ class PlayerManagerTest {
         fakeResolvers = FakeMediaResolvers()
         fakeNetwork = FakeNetworkMonitor()
         fakeCache = FakePlayUrlCacheDao()
-        playerManager = PlayerManager(fakePlayer, fakeHistory, prefs, fakeResolvers, fakeResolvers, fakeResolvers, fakeCache, fakePlayQueue, context, fakeNetwork)
+        fakeQualityRecords = FakeQualityRecordDao()
+        playerManager = PlayerManager(fakePlayer, fakeHistory, prefs, fakeResolvers, fakeResolvers, fakeResolvers, fakeCache, fakeQualityRecords, fakePlayQueue, context, fakeNetwork)
         AudioPipelineMonitor.onOffloadSleepingChanged(false)
     }
 
@@ -321,6 +337,52 @@ class PlayerManagerTest {
         )
         playerManager.prewarmAudioCode(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
         assertEquals(30280, AudioBitrateRegistry.codeOf("BV1", 1))
+        AudioBitrateRegistry.clear()
+        playerManager.release()
+    }
+
+    /**
+     * 长期记录优先于直链缓存：直链缓存 90 分钟就过期，档位不该跟着丢。
+     * 场景＝缓存直放（不走直链解析），此时只有记录表能给出真实档位。
+     */
+    @Test
+    fun `prewarm prefers long lived quality record over url cache`() = runTest {
+        AudioBitrateRegistry.clear()
+        fakeQualityRecords.putAll(
+            listOf(
+                cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity(
+                    "BV1:1", audioCode = 30250, bandwidthBps = 448000, updatedAt = System.currentTimeMillis()
+                )
+            )
+        )
+        // 直链缓存里是一条更旧的、不同档的记录，不得覆盖记录表
+        fakeCache.putAll(
+            listOf(
+                cn.debubu.tingbili.core.data.db.PlayUrlCacheEntity(
+                    "BV1:1", "http://example.com/old.m4s", System.currentTimeMillis(), 64000, 30216
+                )
+            )
+        )
+        playerManager.prewarmAudioCode(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        assertEquals(30250, AudioBitrateRegistry.codeOf("BV1", 1))
+        AudioBitrateRegistry.clear()
+        playerManager.release()
+    }
+
+    /** 升级前只有直链缓存数据：预热时顺手迁进长期记录，下次不再依赖 90 分钟 TTL。 */
+    @Test
+    fun `prewarm migrates legacy url cache row into quality record`() = runTest {
+        AudioBitrateRegistry.clear()
+        fakeCache.putAll(
+            listOf(
+                cn.debubu.tingbili.core.data.db.PlayUrlCacheEntity(
+                    "BV1:1", "http://example.com/a192.m4s", System.currentTimeMillis(), 85000, 30280
+                )
+            )
+        )
+        playerManager.prewarmAudioCode(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        assertEquals(30280, AudioBitrateRegistry.codeOf("BV1", 1))
+        assertEquals(30280, fakeQualityRecords.map["BV1:1"]?.audioCode)
         AudioBitrateRegistry.clear()
         playerManager.release()
     }

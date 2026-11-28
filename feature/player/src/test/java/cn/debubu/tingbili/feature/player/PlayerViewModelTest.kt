@@ -109,6 +109,22 @@ class PlayerViewModelTest {
         override fun release() {}
     }
 
+    class FakeAudioQualityRecordDao : cn.debubu.tingbili.core.data.db.AudioQualityRecordDao {
+        val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>()
+        override suspend fun get(key: String): cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity? =
+            map[key]
+        override suspend fun putAll(rows: List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>) {
+            rows.forEach { map[it.key] = it }
+        }
+        override suspend fun pruneOverflow(keep: Int) {
+            map.values.sortedByDescending { it.updatedAt }.drop(keep).map { it.key }
+                .forEach { map.remove(it) }
+        }
+        override suspend fun clear() {
+            map.clear()
+        }
+    }
+
     class FakePlayUrlCacheDao : cn.debubu.tingbili.core.data.db.PlayUrlCacheDao {
         val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.PlayUrlCacheEntity>()
         override suspend fun get(key: String): cn.debubu.tingbili.core.data.db.PlayUrlCacheEntity? = map[key]
@@ -217,7 +233,7 @@ class PlayerViewModelTest {
         )
         val resolvers = cn.debubu.tingbili.data.bilibili.BiliMediaResolvers(repo, prefs)
         fakePlayQueue = FakePlayQueueDao()
-        player = PlayerManager(FakePlayerHandle(), FakeHistoryDao(), prefs, resolvers, resolvers, resolvers, FakePlayUrlCacheDao(), fakePlayQueue, context)
+        player = PlayerManager(FakePlayerHandle(), FakeHistoryDao(), prefs, resolvers, resolvers, resolvers, FakePlayUrlCacheDao(), FakeAudioQualityRecordDao(), fakePlayQueue, context)
         authStore = FakeAuthStore()
         auth = AuthRepository(testJson, authStore)
     }
@@ -470,7 +486,7 @@ class PlayerViewModelTest {
         val halPlayer = PlayerManager(
             halHandle, FakeHistoryDao(), prefs,
             resolvers, resolvers, resolvers,
-            FakePlayUrlCacheDao(), fakePlayQueue,
+            FakePlayUrlCacheDao(), FakeAudioQualityRecordDao(), fakePlayQueue,
             ApplicationProvider.getApplicationContext(),
         )
         prefs.setAudioOffload(true)

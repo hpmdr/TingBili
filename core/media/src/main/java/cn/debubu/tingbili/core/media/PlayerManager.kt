@@ -60,6 +60,7 @@ class PlayerManager @Inject constructor(
     private val catalog: CatalogResolver,
     private val artwork: ArtworkResolver,
     private val playUrlCache: PlayUrlCacheDao,
+    private val audioQualityRecords: cn.debubu.tingbili.core.data.db.AudioQualityRecordDao,
     private val playQueue: PlayQueueDao,
     @ApplicationContext private val appContext: Context,
     private val networkMonitor: NetworkMonitor = AlwaysOnlineNetworkMonitor,
@@ -343,12 +344,12 @@ class PlayerManager @Inject constructor(
             restoreLastPlayback()
             restoreSleepTimer()
         }
-        // B 修复：磁盘直链缓存预热内存登记表。
+        // B 修复：切集时补回「这一集实际用的档位」，让底部音质标签说真话。
         // 背景：CacheDataSource 命中 SimpleCache 时根本不走 ResolvingDataSource，
-        // resolveBlocking 不被调用，AudioBitrateRegistry 永远是空，底部音质标签只能
-        // 回落到偏好（偏好 Hi-Res 但本集只有 192K 时就撒谎显示 Hi-Res）。
-        // 这里跟随 currentTrack，用磁盘里上次的实际选中档预热，缓存直放也有实际档可显示。
-        // 内存已有本轮解析结果时不覆盖（磁盘是旧的，内存是最新的）。
+        // resolveBlocking 不被调用，AudioBitrateRegistry 永远是空，标签只能回落到偏好
+        // （偏好 Hi-Res 但本集只有 192K / 实为杜比时就撒谎）。
+        // 现在优先读不过期的 AudioQualityRecordEntity（上次真实用过的档），
+        // 没有记录才退回直链缓存（旧路径，兼容升级前的数据）。
         scope.launch {
             var lastKey: String? = null
             state.collect { st ->
@@ -395,17 +396,41 @@ class PlayerManager @Inject constructor(
     }
 
     /**
-     * 用磁盘直链缓存预热内存登记表（见 init 注释）。
-     * 即使过期也用：展示用的是 audioCode（实际选中档），直链本身过期不影响档位诚实性；
-     * bandwidth 兜底同理。单测可直接调。
+     * 用历史实测档预热内存登记表（见 init 注释）。
+     * 先查长期记录表（不过期，缓存直放场景的唯一依据），没有再退回直链缓存（旧数据兼容）。
+     * 内存已有本轮解析结果时不覆盖（那是更新的真相）。单测可直接调。
      */
     internal suspend fun prewarmAudioCode(track: Track) {
         if (AudioBitrateRegistry.codeOf(track.bvid, track.cid) != null) return
         try {
+            val recorded = withContext(Dispatchers.IO) {
+                audioQualityRecords.get("${track.bvid}:${track.cid}")
+            }
+            if (recorded != null && recorded.audioCode > 0) {
+                AudioBitrateRegistry.restore(track.bvid, track.cid, recorded.audioCode, recorded.bandwidthBps)
+                return
+            }
             val cached = withContext(Dispatchers.IO) { playUrlCache.get("${track.bvid}:${track.cid}") }
                 ?: return
             if (cached.audioCode > 0 || cached.bandwidthBps > 0) {
-                AudioBitrateRegistry.put(track.bvid, track.cid, cached.bandwidthBps, cached.audioCode)
+                AudioBitrateRegistry.restore(track.bvid, track.cid, cached.audioCode, cached.bandwidthBps)
+                // 直链缓存里的旧数据顺手迁进长期记录表，下次不依赖 90 分钟 TTL
+                if (cached.audioCode > 0) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            audioQualityRecords.putAll(
+                                listOf(
+                                    cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity(
+                                        key = "${track.bvid}:${track.cid}",
+                                        audioCode = cached.audioCode,
+                                        bandwidthBps = cached.bandwidthBps,
+                                        updatedAt = System.currentTimeMillis(),
+                                    )
+                                )
+                            )
+                        }
+                    }
+                }
             }
         } catch (_: Exception) {
         }

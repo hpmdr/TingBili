@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
         HomeSnapshotEntity::class,
         SubtitleDiskEntity::class,
         PlayUrlCacheEntity::class,
+        AudioQualityRecordEntity::class,
         PlayQueueSnapshotEntity::class,
     ],
     // v16：HistoryEntity 补 bvid/updatedAt 索引、FavoriteTrackEntity 补 (bvid,cid) 索引（REVIEW_REPORT E-07）。
@@ -21,7 +22,9 @@ import androidx.room.RoomDatabase
     //      简单加列，写手写迁移避免破坏性升级清掉收藏/历史。
     // v19：PlayQueueSnapshotEntity 补 shuffleOrderJson 列（洗牌顺序 App 自持，杀进程恢复接着走）。
     // v20：收藏的分 P 补 firstFrame/pageCount 列（首帧封面只影响播放展示，原 BV 封面保持不变）。
-    version = 20,
+    // v21：新增 AudioQualityRecordEntity（实际音频档的长期记录，与 90 分钟即过期的直链缓存分开）。
+    //      纯新建表，写手写迁移而不是破坏性升级，收藏/历史/队列原样保留。
+    version = 21,
     exportSchema = false,
 )
 abstract class TingBiliDatabase : RoomDatabase() {
@@ -30,5 +33,6 @@ abstract class TingBiliDatabase : RoomDatabase() {
     abstract fun homeSnapshotDao(): HomeSnapshotDao
     abstract fun subtitleDiskDao(): SubtitleDiskDao
     abstract fun playUrlCacheDao(): PlayUrlCacheDao
+    abstract fun audioQualityRecordDao(): AudioQualityRecordDao
     abstract fun playQueueDao(): PlayQueueDao
 }
