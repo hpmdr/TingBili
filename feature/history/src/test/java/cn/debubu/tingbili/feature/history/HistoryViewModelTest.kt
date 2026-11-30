@@ -91,6 +91,24 @@ class HistoryViewModelTest {
         override fun release() {}
     }
 
+    class FakeAudioQualityRecordDao : cn.debubu.tingbili.core.data.db.AudioQualityRecordDao {
+        val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>()
+        override suspend fun get(key: String): cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity? =
+            map[key]
+        override suspend fun getAll(): List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity> =
+            map.values.toList()
+        override suspend fun putAll(rows: List<cn.debubu.tingbili.core.data.db.AudioQualityRecordEntity>) {
+            rows.forEach { map[it.key] = it }
+        }
+        override suspend fun pruneOverflow(keep: Int) {
+            map.values.sortedByDescending { it.updatedAt }.drop(keep).map { it.key }
+                .forEach { map.remove(it) }
+        }
+        override suspend fun clear() {
+            map.clear()
+        }
+    }
+
     class FakePlayUrlCacheDao : cn.debubu.tingbili.core.data.db.PlayUrlCacheDao {
         val map = mutableMapOf<String, cn.debubu.tingbili.core.data.db.PlayUrlCacheEntity>()
         override suspend fun get(key: String): cn.debubu.tingbili.core.data.db.PlayUrlCacheEntity? = map[key]
@@ -255,7 +273,7 @@ class HistoryViewModelTest {
         )
         prefs = PreferencesRepository(dataStore)
         val resolvers = cn.debubu.tingbili.data.bilibili.BiliMediaResolvers(repo, prefs)
-        playerManager = PlayerManager(fakePlayer, fakeDao, prefs, resolvers, resolvers, resolvers, FakePlayUrlCacheDao(), FakePlayQueueDao(), context)
+        playerManager = PlayerManager(fakePlayer, fakeDao, prefs, resolvers, resolvers, resolvers, FakePlayUrlCacheDao(), FakeAudioQualityRecordDao(), FakePlayQueueDao(), context)
     }
 
     @After
