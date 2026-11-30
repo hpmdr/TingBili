@@ -471,7 +471,7 @@ class PlayerViewModelTest {
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
         runCurrent()
         val vm = PlayerViewModel(player, SubtitleCache(repo, FakeSubtitleDiskDao()), auth, prefs, repo, FakeFavoritesRepository(), dispatcher)
-        vm.cycleSpeed()
+        vm.setSpeed(1.25f)
         runCurrent()
         advanceTimeBy(600)
         assertEquals("本机 DSP 播放不支持调速，可在设置里关闭 DSP 省电", vm.message.value)
@@ -495,12 +495,25 @@ class PlayerViewModelTest {
         AudioPipelineMonitor.onOffloadSleepingChanged(true)
         runCurrent()
         val vm = PlayerViewModel(halPlayer, SubtitleCache(repo, FakeSubtitleDiskDao()), auth, prefs, repo, FakeFavoritesRepository(), dispatcher)
-        vm.cycleSpeed()
+        vm.setSpeed(1.25f)
         runCurrent()
         advanceTimeBy(600)
         assertEquals(null, vm.message.value)
         assertEquals(1.25f, halPlayer.state.value.speed, 0.001f)
         AudioPipelineMonitor.onOffloadSleepingChanged(false)
+    }
+
+    @Test
+    fun `setSpeed applies and persists to prefs`() = runTest(dispatcher) {
+        // 清掉其它用例遗留的「DSP 已接管」粘性标记，确保走常规变速路径
+        AudioPipelineMonitor.onDecoderInitialized("c2.android.aac.decoder")
+        // 未接管 DSP 的常规路径：变速直接生效并落盘
+        val vm = PlayerViewModel(player, SubtitleCache(repo, FakeSubtitleDiskDao()), auth, prefs, repo, FakeFavoritesRepository(), dispatcher)
+        vm.setSpeed(1.5f)
+        runCurrent()
+        advanceTimeBy(600)
+        assertEquals(1.5f, player.state.value.speed, 0.001f)
+        assertEquals(1.5f, prefs.speed.first(), 0.001f)
     }
 
     @Test

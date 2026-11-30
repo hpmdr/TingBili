@@ -41,7 +41,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 播放失败弹窗门控（纯函数，便于单测）：
@@ -630,6 +634,9 @@ class PlayerViewModel @Inject constructor(
         _message.value = null
     }
 
+    /** 倍速提交串行化：滑杆松手/预设/± 连点时避免 DataStore 写入与播放器状态竞态 */
+    private val speedMutex = Mutex()
+
     /**
      * 刷新当前 BV：分 P 增减/改名不断播对齐 + 字幕缓存作废重拉。
      * 失败绝不清空旧队列（Toast 报“已保留旧数据”）。
@@ -679,16 +686,18 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    /** 倍速循环切换：1.0 → 1.25 → 1.5 → 2.0；本机 DSP 不吃变速时弹 Toast（字幕上方内联提示用户注意不到）。 */
-    fun cycleSpeed() {
-        val steps = listOf(1.0f, 1.25f, 1.5f, 2.0f)
-        val cur = player.state.value.speed
-        val next = steps.firstOrNull { it > cur + 0.01f } ?: steps.first()
-        viewModelScope.launch {
-            // 先真发一次再回读验证：DSP 接受了就正常变速；不接受才提示（避免误伤支持 offload 变速的机型）
-            if (!player.setSpeed(next)) {
+    /**
+     * 倍速提交（面板松手/预设/± 按钮统一入口）。
+     * 先真发一次再回读验证：DSP 接受了就正常变速；不接受才提示（避免误伤支持 offload 变速的机型）。
+     * 返回 false 表示本机 DSP 不吃变速，调用方据此把界面草稿回落到实际速度。
+     */
+    fun setSpeed(speed: Float): Deferred<Boolean> = viewModelScope.async {
+        speedMutex.withLock {
+            val applied = player.setSpeed(speed)
+            if (!applied) {
                 _message.value = "本机 DSP 播放不支持调速，可在设置里关闭 DSP 省电"
             }
+            applied
         }
     }
     // ---------- 音质（播放页底部第四入口；档位定义见 data:bilibili AudioQuality，对标 PiliPlus） ----------

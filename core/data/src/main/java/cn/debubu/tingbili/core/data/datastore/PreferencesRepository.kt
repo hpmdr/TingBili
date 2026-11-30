@@ -85,7 +85,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val randomPlayMode: Flow<RandomPlayMode> = ds.data.map {
         RandomPlayMode.fromCode(it[RANDOM_PLAY_MODE] ?: RandomPlayMode.SHUFFLE.code)
     }
-    // 倍速读侧钳制：UI 只提供 1.0~2.0，但异常值（NaN/负数/10x）会直接喂给 ExoPlayer。coerceIn 对 NaN 无效，先判空区间
+    // 倍速读侧钳制：面板提供 0.5~3.0，但异常值（NaN/负数/10x）会直接喂给 ExoPlayer。coerceIn 对 NaN 无效，先判空区间
     val speed: Flow<Float> = ds.data.map { p ->
         val raw = p[SPEED] ?: 1f
         if (raw.isNaN() || raw.isInfinite()) 1f else raw.coerceIn(MIN_SPEED, MAX_SPEED)

@@ -211,6 +211,7 @@ fun PlayerScreen(
     var showInfoSheet by remember { mutableStateOf(false) }
     var infoReturnToMore by remember { mutableStateOf(false) }
     var showQualitySheet by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
     var showFavoriteSheet by remember { mutableStateOf(false) }
 
     // 歌词行跳转的撤销提示：误触跳走时 4s 内可一键回到原位置
@@ -432,7 +433,7 @@ fun PlayerScreen(
             onTimerClick = { showTimerSheet = true },
             onChapterClick = { showChapterSheet = true },
             onQualityClick = { vm.loadAudioOptions(); showQualitySheet = true },
-            onSpeedClick = vm::cycleSpeed,
+            onSpeedClick = { showSpeedSheet = true },
             onInfoClick = { infoReturnToMore = false; showInfoSheet = true },
         )
 
@@ -580,6 +581,13 @@ fun PlayerScreen(
             onDismiss = { showQualitySheet = false },
             showLoginHint = !loggedIn,
             onLoginClick = { showQualitySheet = false; onLoginClick() },
+        )
+    }
+    if (showSpeedSheet) {
+        SpeedSheet(
+            currentSpeed = trackUi.speed,
+            onCommit = vm::setSpeed,
+            onDismiss = { showSpeedSheet = false },
         )
     }
 }
