@@ -105,14 +105,23 @@ jobs:
             echo "Release $TAG 已存在：先去 Releases 页删除再重打" >&2
             exit 1
           fi
-          # 中文更新说明：上一个 tag 以来的提交（去 conventional 前缀）。
-          PREV="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
-          if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
-          {
-            echo "## 更新内容"
-            echo ""
-            git log "$RANGE" --pretty=format:'- %s' --reverse | sed -E 's/^- (feat|fix|docs|test|refactor|chore)(\([^)]*\))?: /- /'
-          } > /tmp/notes.md
+          # 中文更新说明：优先读仓库里的手动稿 docs/releases/<tag>.md
+          # （随代码一起提交、打 tag 前就能审到最终文案，且写给用户看而非提交碎片）；
+          # 没有对应稿子才回落自动生成：上一个 tag 以来的提交（去 conventional 前缀）。
+          NOTES_FILE="docs/releases/${TAG}.md"
+          if [ -f "$NOTES_FILE" ]; then
+            echo "更新说明来源：$NOTES_FILE（手动稿）"
+            cp "$NOTES_FILE" /tmp/notes.md
+          else
+            echo "更新说明来源：自动生成（git log）"
+            PREV="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+            if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
+            {
+              echo "## 更新内容"
+              echo ""
+              git log "$RANGE" --pretty=format:'- %s' --reverse | sed -E 's/^- (feat|fix|docs|test|refactor|chore)(\([^)]*\))?: /- /'
+            } > /tmp/notes.md
+          fi
           cat /tmp/notes.md
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             gh release create "$TAG" --target "${{ github.sha }}" --title "$TAG" --notes-file /tmp/notes.md "$APK" "$APK.sha256"
