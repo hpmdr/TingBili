@@ -81,6 +81,7 @@ class PlayerManager @Inject constructor(
                     sourceTitle = sourceTitle,
                     sourceFolderId = queueManager.sourceFolderId,
                     playOrder = queueManager.playOrder,
+                    playbackMode = queueManager.playbackMode,
                     shuffleEnabled = queueManager.shuffleEnabled,
                 )
             }
@@ -368,14 +369,10 @@ class PlayerManager @Inject constructor(
                 if (queueManager.shuffleEnabled) applyShuffleToTransport()
             }
         }
-        // 循环方式改了立刻下发（设置页只写偏好，不直接碰 transport）。
-        // 走 applyShuffleToTransport 而不是只设 repeatMode：纯随机需要「永远的下一首」，
-        // 由它统一决定实际下发的模式，避免设置页直接写 transport 把纯随机废掉。
+        // 「列表播完后循环」改了立刻下发（设置页只写偏好，不直接碰 transport）。
+        // 统一走 applyShuffleToTransport：纯随机优先级更高，恒为列表循环，开关不生效。
         scope.launch {
-            prefs.repeatMode.collect { mode ->
-                _state.update { it.copy(repeatMode = mode) }
-                applyShuffleToTransport()
-            }
+            prefs.loopAfterListEnd.collect { applyShuffleToTransport() }
         }
         // 把「随机开关」同步到进程级单例，供拿不到 PlayerManager 的模块只读消费
         // （播放设置页据此说明循环方式为何被动失效）。订阅 state 而不是在各处手写，
@@ -559,6 +556,7 @@ class PlayerManager @Inject constructor(
                 sourceTitle = r.sourceTitle,
                 sourceFolderId = r.sourceFolderId,
                 playOrder = r.playOrder,
+                playbackMode = r.playbackMode,
                 shuffleEnabled = r.shuffleEnabled,
                 positionMs = r.positionMs,
                 durationMs = track.durationMs,
@@ -886,6 +884,7 @@ class PlayerManager @Inject constructor(
                 sourceTitle = null,
                 sourceFolderId = null,
                 playOrder = PlayOrder.FORWARD,
+                playbackMode = PlaybackMode.SEQUENTIAL,
                 shuffleEnabled = false,
                 isPlaying = false,
                 isLoading = false,
@@ -912,17 +911,20 @@ class PlayerManager @Inject constructor(
         rebuildTransport(queueManager.currentIndex, pos, playing)
     }
 
-    /** 当前播放列表的随机开关（方式由播放设置决定，开关只属于这条队列）。 */
-    suspend fun setShuffleEnabled(enabled: Boolean) = playMutex.withLock {
+    /** 互斥播放模式（顺序/随机/单曲循环），只属于这条队列。 */
+    suspend fun setPlaybackMode(mode: PlaybackMode) = playMutex.withLock {
         randomMode = prefs.randomPlayMode.first()
-        queueManager.setShuffleEnabled(enabled)
-        if (enabled && randomMode == RandomPlayMode.SHUFFLE) {
+        queueManager.setPlaybackMode(mode)
+        if (mode == PlaybackMode.SHUFFLE && randomMode == RandomPlayMode.SHUFFLE) {
             // 洗牌顺序 App 自持并落盘：当前项恒为第一位，恢复后沿同一套顺序接着播
             queueManager.setShuffleOrder(buildShuffleOrder(queue.size, currentIndex))
         }
         applyShuffleToTransport()
-        _state.update { it.copy(shuffleEnabled = enabled) }
     }
+
+    /** 兼容旧的随机开关入口（测试/历史调用）：等价于切到或切出随机模式。 */
+    suspend fun setShuffleEnabled(enabled: Boolean) =
+        setPlaybackMode(if (enabled) PlaybackMode.SHUFFLE else PlaybackMode.SEQUENTIAL)
 
     /**
      * 本轮有效的洗牌顺序（queue 下标排列）；空/损坏 = 需要开新一轮。
@@ -988,13 +990,22 @@ class PlayerManager @Inject constructor(
      */
     private suspend fun applyShuffleToTransport() {
         transport.shuffleModeEnabled = false
-        val prefRepeat = prefs.repeatMode.first()
+        val mode = queueManager.playbackMode
+        val loop = prefs.loopAfterListEnd.first()
         transport.repeatMode = when {
-            // 纯随机需要「永远有下一首」：交给 repeat all，再由 auto 回调改跳随机项
-            queueManager.shuffleEnabled && randomMode == RandomPlayMode.PURE_RANDOM -> Player.REPEAT_MODE_ALL
-            prefRepeat == PlaybackState.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ONE
-            prefRepeat == PlaybackState.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ALL
+            // 单曲循环与随机互斥：选它时随机已关闭
+            mode == PlaybackMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
+            // 纯随机需要「永远有下一首」，优先级高于全局循环开关（开关在纯随机下不生效）
+            mode == PlaybackMode.SHUFFLE && randomMode == RandomPlayMode.PURE_RANDOM -> Player.REPEAT_MODE_ALL
+            loop -> Player.REPEAT_MODE_ALL
             else -> Player.REPEAT_MODE_OFF
+        }
+        _state.update {
+            it.copy(
+                repeatMode = transport.repeatMode,
+                playbackMode = mode,
+                shuffleEnabled = queueManager.shuffleEnabled,
+            )
         }
     }
 
@@ -1134,6 +1145,7 @@ class PlayerManager @Inject constructor(
                     sourceTitle = resolvedSourceTitle,
                     sourceFolderId = sourceFolderId,
                     playOrder = PlayOrder.FORWARD,
+                    playbackMode = PlaybackMode.SEQUENTIAL,
                     shuffleEnabled = false,
                     isPlaying = false,
                     positionMs = startPositionMs?.coerceAtLeast(0L) ?: 0L,
@@ -1163,7 +1175,7 @@ class PlayerManager @Inject constructor(
                 resolvedSourceTitle,
                 sourceFolderId,
                 playOrder = PlayOrder.FORWARD,
-                shuffleEnabled = false,
+                playbackMode = PlaybackMode.SEQUENTIAL,
             )
             persistPosition(resolvedStartPosition)
             // 新队列：顺序模式默认正序、随机开关默认关；把 transport 的旧随机状态清掉
@@ -1179,18 +1191,13 @@ class PlayerManager @Inject constructor(
             transport.play()
 
             // Restore preferences: speed（经 AudioPipelinePolicy 判定本机能否变速；不支持时只在内存回退，
-            // 盘上偏好保留，播到支持变速的格式会自动恢复）、repeatMode
+            // 盘上偏好保留，播到支持变速的格式会自动恢复）；repeat 由模式 + 全局开关统一推导。
             val speed = when (val r = audioPolicy.requestSpeed(prefs.speed.first())) {
                 is AudioPipelinePolicy.SpeedResult.Applied -> r.speed
                 is AudioPipelinePolicy.SpeedResult.UnsupportedByOffload -> r.actualSpeed
             }
-            val repeat = prefs.repeatMode.first()
             if (speed != 1f) transport.setPlaybackSpeed(speed)
-            transport.repeatMode = when (repeat) {
-                PlaybackState.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ONE
-                PlaybackState.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ALL
-                else -> Player.REPEAT_MODE_OFF
-            }
+            applyShuffleToTransport()
 
             _state.update {
                 it.copy(
@@ -1200,13 +1207,13 @@ class PlayerManager @Inject constructor(
                     sourceTitle = resolvedSourceTitle,
                     sourceFolderId = sourceFolderId,
                     playOrder = PlayOrder.FORWARD,
+                    playbackMode = PlaybackMode.SEQUENTIAL,
                     shuffleEnabled = false,
                     isPlaying = true,
                     isLoading = false,
                     positionMs = resolvedStartPosition,
                     bufferedPositionMs = 0L,
                     durationMs = playableTracks[startIndex].durationMs,
-                    repeatMode = repeat,
                     speed = speed,
                 )
             }
@@ -1443,17 +1450,6 @@ class PlayerManager @Inject constructor(
                 false
             }
         }
-    }
-
-    suspend fun setRepeatMode(mode: Int) {
-        val clamped = mode.coerceIn(PlaybackState.REPEAT_MODE_OFF, PlaybackState.REPEAT_MODE_ALL)
-        prefs.setRepeatMode(clamped)
-        transport.repeatMode = when (clamped) {
-            PlaybackState.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ONE
-            PlaybackState.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ALL
-            else -> Player.REPEAT_MODE_OFF
-        }
-        _state.update { it.copy(repeatMode = clamped) }
     }
 
     fun next() {

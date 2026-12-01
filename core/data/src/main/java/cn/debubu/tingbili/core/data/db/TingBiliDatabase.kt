@@ -25,7 +25,7 @@ import androidx.room.RoomDatabase
     // v21：新增 AudioQualityRecordEntity（实际音频档的长期记录，与 90 分钟即过期的直链缓存分开）。
     // v22：AudioQualityRecordEntity 补 availableCodes 列（存「这一集有哪几档」，
     //      缓存键才能离线算出来，不必先联网解析）。老行的列表为空，下次播放自然补齐。
-    version = 22,
+    version = 23,
     exportSchema = false,
 )
 abstract class TingBiliDatabase : RoomDatabase() {

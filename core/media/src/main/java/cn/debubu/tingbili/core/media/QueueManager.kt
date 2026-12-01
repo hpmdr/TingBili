@@ -35,6 +35,7 @@ class QueueManager(
         val sourceTitle: String?,
         val sourceFolderId: Long?,
         val playOrder: PlayOrder,
+        val playbackMode: PlaybackMode,
         val shuffleEnabled: Boolean,
         /** 洗牌顺序（queue 下标排列，当前项第一位）；空 = 未洗牌/纯随机 */
         val shuffleOrder: List<Int>,
@@ -60,7 +61,11 @@ class QueueManager(
     var playOrder: PlayOrder = PlayOrder.FORWARD
         private set
 
-    /** 当前播放列表的随机开关；随机方式在播放设置里选。 */
+    /** 当前播放列表的播放模式（顺序/随机/单曲循环），互斥；只属于这条队列。 */
+    var playbackMode: PlaybackMode = PlaybackMode.SEQUENTIAL
+        private set
+
+    /** 由 playbackMode 推导出的随机开关；随机方式在播放设置里选。 */
     var shuffleEnabled: Boolean = false
         private set
 
@@ -100,14 +105,15 @@ class QueueManager(
         sourceTitle: String?,
         sourceFolderId: Long? = null,
         playOrder: PlayOrder = PlayOrder.FORWARD,
-        shuffleEnabled: Boolean = false,
+        playbackMode: PlaybackMode = PlaybackMode.SEQUENTIAL,
     ) {
         queue = tracks
         currentIndex = index
         this.sourceTitle = sourceTitle?.takeIf { it.isNotBlank() }
         this.sourceFolderId = sourceFolderId
         this.playOrder = playOrder
-        this.shuffleEnabled = shuffleEnabled
+        this.playbackMode = playbackMode
+        this.shuffleEnabled = playbackMode == PlaybackMode.SHUFFLE
         // 新队列的顺序由调用方（开随机时）随后确立，这里先清空避免旧顺序串台
         this.shuffleOrder = emptyList()
         notifyChanged()
@@ -166,14 +172,19 @@ class QueueManager(
         persistSnapshot()
     }
 
-    /** 当前播放列表的随机开关（随机方式由播放设置决定）。 */
-    fun setShuffleEnabled(enabled: Boolean) {
-        if (enabled == shuffleEnabled) return
-        shuffleEnabled = enabled
-        if (!enabled) shuffleOrder = emptyList()
+    /** 切换互斥播放模式；随机开关随模式推导，不需要两处分别设置。 */
+    fun setPlaybackMode(mode: PlaybackMode) {
+        if (mode == playbackMode && (mode == PlaybackMode.SHUFFLE) == shuffleEnabled) return
+        playbackMode = mode
+        shuffleEnabled = mode == PlaybackMode.SHUFFLE
+        if (!shuffleEnabled) shuffleOrder = emptyList()
         notifyChanged()
         persistSnapshot()
     }
+
+    /** 兼容旧的随机开关调用（测试与历史入口）：等价于切到/切出随机模式。 */
+    fun setShuffleEnabled(enabled: Boolean) =
+        setPlaybackMode(if (enabled) PlaybackMode.SHUFFLE else PlaybackMode.SEQUENTIAL)
 
     /**
      * 确立本轮洗牌顺序：必须是当前队列下标的排列，否则忽略（损坏快照/串台时自愈为空）。
@@ -204,6 +215,7 @@ class QueueManager(
         sourceTitle = null
         sourceFolderId = null
         playOrder = PlayOrder.FORWARD
+        playbackMode = PlaybackMode.SEQUENTIAL
         shuffleEnabled = false
         shuffleOrder = emptyList()
         notifyChanged()
@@ -221,10 +233,11 @@ class QueueManager(
         val title = sourceTitle
         val folderId = sourceFolderId
         val order = playOrder
+        val mode = playbackMode
         val shuffle = shuffleEnabled
         val shuffleOrder = sanitizeOrder(shuffleOrder, q.size)
         if (q.isEmpty() || idx !in q.indices) return
-        scope?.launch { saveSnapshot(q, idx, title, folderId, order, shuffle, shuffleOrder) }
+        scope?.launch { saveSnapshot(q, idx, title, folderId, order, mode, shuffle, shuffleOrder) }
     }
 
     private suspend fun saveSnapshot(
@@ -233,6 +246,7 @@ class QueueManager(
         sourceTitle: String?,
         sourceFolderId: Long?,
         playOrder: PlayOrder,
+        playbackMode: PlaybackMode,
         shuffleEnabled: Boolean,
         shuffleOrder: List<Int>,
     ) {
@@ -250,6 +264,7 @@ class QueueManager(
             sourceTitle = sourceTitle?.takeIf { it.isNotBlank() },
             sourceFolderId = sourceFolderId,
             playOrder = playOrder.code,
+            playbackMode = playbackMode.code,
             shuffleEnabled = shuffleEnabled,
             // 超长截断后下标会整体错位：截断时直接丢掉本轮顺序（调用方开新一轮）
             shuffleOrderJson = PlayQueueJson.encodeOrder(
@@ -306,7 +321,13 @@ class QueueManager(
             sourceTitle = snapshot?.sourceTitle
             sourceFolderId = snapshot?.sourceFolderId
             playOrder = PlayOrder.fromCode(snapshot?.playOrder ?: PlayOrder.FORWARD.code)
+            // v23 之前没有 playbackMode 列（迁移默认 0）：旧快照开着随机就归到随机模式
             shuffleEnabled = snapshot?.shuffleEnabled ?: false
+            playbackMode = if ((snapshot?.playbackMode ?: 0) == 0 && shuffleEnabled) {
+                PlaybackMode.SHUFFLE
+            } else {
+                PlaybackMode.fromCode(snapshot?.playbackMode ?: 0)
+            }
             // 恢复同一套牌序：损坏/对不上（夹内容变了）则清空，调用方开新一轮
             shuffleOrder = sanitizeOrder(
                 snapshot?.shuffleOrderJson?.let { PlayQueueJson.decodeOrder(it) }.orEmpty(),
@@ -332,6 +353,7 @@ class QueueManager(
                 sourceTitle = sourceTitle,
                 sourceFolderId = sourceFolderId,
                 playOrder = playOrder,
+                playbackMode = playbackMode,
                 shuffleEnabled = shuffleEnabled,
                 shuffleOrder = shuffleOrder,
             )

@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.CoverDisplayMode
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
-import cn.debubu.tingbili.core.media.PlaybackState
 import cn.debubu.tingbili.data.bilibili.dto.AudioQuality
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -34,17 +33,16 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * 循环方式（落盘的偏好）。读 prefs 而不是 player.state：
-     * 设置页可能在没播放时打开，那时 state 里的 repeatMode 只是默认值。
-     * 落盘后由 PlayerManager 订阅 prefs.repeatMode 自动下发到 transport，
-     * 这里不直接碰播放器，所以设置页不依赖 core:media 的播放器实例。
+     * 顺序模式播完队尾是否回头（App 级偏好）。只写 prefs，由 PlayerManager 订阅后
+     * 与当前队列的播放模式一起下发，设置页不依赖播放器实例。
+     * 纯随机下此开关不生效（纯随机本身就是无限循环，优先级更高）。
      */
-    val repeatMode: StateFlow<Int> = prefs.repeatMode.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), PlaybackState.REPEAT_MODE_OFF
+    val loopAfterListEnd: StateFlow<Boolean> = prefs.loopAfterListEnd.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), false
     )
 
-    fun setRepeatMode(mode: Int) {
-        viewModelScope.launch { prefs.setRepeatMode(mode) }
+    fun setLoopAfterListEnd(enabled: Boolean) {
+        viewModelScope.launch { prefs.setLoopAfterListEnd(enabled) }
     }
 
     /** 字幕字号四档（相对系数，跟随系统缩放；0.85 小 / 1.0 标准 / 1.15 大 / 1.3 特大） */

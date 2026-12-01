@@ -2,6 +2,7 @@ package cn.debubu.tingbili.core.data.datastore
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -81,6 +82,14 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     // 直接作用于「快进秒数 / 倍速 / 循环模式 / 音质 code」会造成诡异的播放行为，读时收敛到合法区间。
     val stepSec: Flow<Int> = ds.data.map { (it[STEP_SEC] ?: 15).coerceIn(MIN_STEP_SEC, MAX_STEP_SEC) }
     val repeatMode: Flow<Int> = ds.data.map { (it[REPEAT_MODE] ?: 0).coerceIn(0, 2) }
+    /**
+     * 顺序模式播完队尾是否回头。旧安装没有新 key 时从旧 repeatMode==列表循环 推导，
+     * 兼容覆盖安装；纯随机下此开关不生效（纯随机本身就是无限循环）。
+     */
+    val loopAfterListEnd: Flow<Boolean> = ds.data.map { p ->
+        if (p.contains(LOOP_AFTER_LIST_END)) p[LOOP_AFTER_LIST_END] == true
+        else (p[REPEAT_MODE] ?: 0) == 2
+    }
     /** 随机播放方式（洗牌 / 纯随机；只管方式，开关属于当前播放列表） */
     val randomPlayMode: Flow<RandomPlayMode> = ds.data.map {
         RandomPlayMode.fromCode(it[RANDOM_PLAY_MODE] ?: RandomPlayMode.SHUFFLE.code)
@@ -187,6 +196,14 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
 
     suspend fun setRepeatMode(v: Int) {
         ds.edit { it[REPEAT_MODE] = v }
+    }
+
+    suspend fun setLoopAfterListEnd(v: Boolean) {
+        ds.edit {
+            it[LOOP_AFTER_LIST_END] = v
+            // 旧 key 同步成一致值：老安装/旧备份导入后读侧兜底仍能得到正确结果
+            it[REPEAT_MODE] = if (v) 2 else 0
+        }
     }
 
     suspend fun setRandomPlayMode(mode: RandomPlayMode) {
@@ -433,6 +450,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         return SettingsBackup(
             stepSec = p[STEP_SEC],
             repeatMode = p[REPEAT_MODE],
+            loopAfterListEnd = if (p.contains(LOOP_AFTER_LIST_END)) p[LOOP_AFTER_LIST_END] else p[REPEAT_MODE] == 2,
             randomPlayMode = p[RANDOM_PLAY_MODE],
             speed = p[SPEED],
             subtitleScale = p[SUBTITLE_SCALE],
@@ -461,6 +479,11 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         ds.edit { p ->
             s.stepSec?.let { p[STEP_SEC] = it.coerceIn(MIN_STEP_SEC, MAX_STEP_SEC) }
             s.repeatMode?.let { p[REPEAT_MODE] = it.coerceIn(0, 2) }
+            // 新备份优先；旧备份只有 repeatMode 时按「列表循环=开」兜底
+            (s.loopAfterListEnd ?: s.repeatMode?.let { it == 2 })?.let { loop ->
+                p[LOOP_AFTER_LIST_END] = loop
+                p[REPEAT_MODE] = if (loop) 2 else 0
+            }
             s.randomPlayMode?.let { p[RANDOM_PLAY_MODE] = it }
             s.speed?.let { if (it.isFinite()) p[SPEED] = it.coerceIn(MIN_SPEED, MAX_SPEED) }
             s.subtitleScale?.let { p[SUBTITLE_SCALE] = it.coerceIn(0.85f, 1.3f) }
@@ -512,6 +535,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     companion object {
         val STEP_SEC = intPreferencesKey("step_sec")
         val REPEAT_MODE = intPreferencesKey("repeat_mode")
+        val LOOP_AFTER_LIST_END = booleanPreferencesKey("loop_after_list_end")
         val RANDOM_PLAY_MODE = intPreferencesKey("random_play_mode")
         val SPEED = floatPreferencesKey("speed")
         val SUBTITLE_SCALE = floatPreferencesKey("subtitle_scale")

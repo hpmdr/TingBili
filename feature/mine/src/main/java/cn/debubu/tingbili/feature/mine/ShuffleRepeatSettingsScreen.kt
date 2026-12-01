@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,10 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
-import cn.debubu.tingbili.core.media.PlaybackState
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
+import cn.debubu.tingbili.core.ui.component.SettingSwitchRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
 import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -33,11 +35,9 @@ import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 /**
  * 二级页：随机与循环（播放设置 → 随机与循环进入，唯一入口）。
  *
- * 这里是 **App 级偏好**：随机方式与循环方式各是一条全局设置，对所有列表生效。
- * 因此本页只放这两项，不放「当前列表是否随机」——那是队列自己的开关，
- * 入口在播放列表弹层和学习进度一起，放这里会让人误以为它也是全局的。
- *
- * 两者合到一页是因为它们会互相影响（见下方说明段），而不是因为它们同一层级。
+ * 这里是 **App 级偏好**：随机方式与「列表播完后是否循环」各是一条全局设置，对所有列表生效。
+ * 播放模式（顺序/随机/单曲循环）与正序/倒序都是队列自己的状态，入口在播放页播放列表弹层，
+ * 放这里会让人误以为它也是全局的。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,7 +46,7 @@ fun ShuffleRepeatSettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
 ) {
     val randomPlayMode by vm.randomPlayMode.collectAsStateWithLifecycle()
-    val repeatMode by vm.repeatMode.collectAsStateWithLifecycle()
+    val loopAfterListEnd by vm.loopAfterListEnd.collectAsStateWithLifecycle()
 
     TingBiliScaffold(
         topBar = {
@@ -87,39 +87,26 @@ fun ShuffleRepeatSettingsScreen(
                     )
                 }
                 Footnote(
-                    "决定在播放列表里打开「随机」后，下一首怎么挑。" +
-                        "开关本身属于每条列表，在播放页的播放列表里切换。",
+                    "决定在播放列表里选择「随机」后，下一首怎么挑。" +
+                        "模式本身属于每条列表，在播放页的播放列表里切换。",
                 )
             }
 
             Column {
-                SettingSectionLabel("循环方式")
-                SettingsGroup(modifier = Modifier.selectableGroup()) {
-                    SettingRadioRow(
-                        title = "不循环",
-                        subtitle = "播完最后一集就停下来，队列保持不动",
-                        selected = repeatMode == PlaybackState.REPEAT_MODE_OFF,
-                        onClick = { vm.setRepeatMode(PlaybackState.REPEAT_MODE_OFF) },
-                    )
-                    SettingDivider()
-                    SettingRadioRow(
-                        title = "单曲循环",
-                        subtitle = "一直重复播当前这一集，手动切下一集才离开",
-                        selected = repeatMode == PlaybackState.REPEAT_MODE_ONE,
-                        onClick = { vm.setRepeatMode(PlaybackState.REPEAT_MODE_ONE) },
-                    )
-                    SettingDivider()
-                    SettingRadioRow(
-                        title = "列表循环",
-                        subtitle = "播完最后一集回到第一集，整个队列不断循环",
-                        selected = repeatMode == PlaybackState.REPEAT_MODE_ALL,
-                        onClick = { vm.setRepeatMode(PlaybackState.REPEAT_MODE_ALL) },
+                SettingSectionLabel("播完怎么办")
+                SettingsGroup {
+                    SettingSwitchRow(
+                        icon = Icons.Filled.Refresh,
+                        accent = SettingAccent.BLUE,
+                        title = "列表播放完后循环",
+                        subtitle = "顺序播放到最后一集后回到第一集；随机模式下播完一轮重洗续播",
+                        checked = loopAfterListEnd,
+                        onCheckedChange = { vm.setLoopAfterListEnd(it) },
                     )
                 }
                 Footnote(
-                    "决定播完最后一集之后怎么办。注意：列表开着随机且方式为「纯随机」时，" +
-                        "为保证下一首永远存在，实际会按列表循环走，此时这里的「不循环／单曲循环」不生效；" +
-                        "改成「洗牌播放」或关掉那条列表的随机即可恢复。",
+                    "只决定「播完一轮后是否继续」。单曲循环、顺序、随机三种模式在播放页的播放列表里互斥选择；" +
+                        "纯随机下一次总有下一首，本身就是无限循环，不受本开关影响。",
                 )
             }
         }

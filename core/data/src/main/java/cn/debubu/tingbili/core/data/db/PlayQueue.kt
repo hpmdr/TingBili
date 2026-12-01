@@ -33,7 +33,9 @@ data class PlayQueueSnapshotEntity(
     val sourceFolderId: Long? = null,
     /** 当前播放列表的顺序（0=正序，1=倒序）；只属于这条队列 */
     val playOrder: Int = 0,
-    /** 当前播放列表的随机开关（只管开关，随机方式在播放设置里） */
+    /** 当前播放模式（0=顺序，1=随机，2=单曲循环）；只属于这条队列 */
+    val playbackMode: Int = 0,
+    /** 当前播放列表的随机开关（由 playbackMode 推导，保留供洗牌序逻辑读取） */
     val shuffleEnabled: Boolean = false,
     /** 洗牌顺序：queue 下标排列，当前项为第一位；空 = 未洗牌/纯随机 */
     val shuffleOrderJson: String = "[]",

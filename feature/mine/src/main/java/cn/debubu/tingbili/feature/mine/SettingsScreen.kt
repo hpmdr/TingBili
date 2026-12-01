@@ -52,7 +52,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.media.OffloadProbe
-import cn.debubu.tingbili.core.media.PlaybackState
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -89,7 +88,7 @@ fun SettingsScreen(
     val decoderName by vm.currentDecoderName.collectAsStateWithLifecycle()
     val audioQuality by vm.audioQuality.collectAsStateWithLifecycle()
     val randomPlayMode by vm.randomPlayMode.collectAsStateWithLifecycle()
-    val repeatMode by vm.repeatMode.collectAsStateWithLifecycle()
+    val loopAfterListEnd by vm.loopAfterListEnd.collectAsStateWithLifecycle()
     val sleepFinishChapter by vm.sleepFinishChapter.collectAsStateWithLifecycle()
     // 本机 DSP 卸载能力（运行时实测，不预设机型）
     val offloadCaps by OffloadProbe.capability.collectAsStateWithLifecycle()
@@ -161,8 +160,8 @@ fun SettingsScreen(
                         icon = Icons.Filled.Shuffle,
                         accent = SettingAccent.BLUE,
                         title = "随机与循环",
-                        subtitle = "随机决定下一首怎么挑，循环决定播完怎么办",
-                        value = "${randomModeShort(randomPlayMode)} · ${repeatModeLabel(repeatMode)}",
+                        subtitle = "随机决定下一首怎么挑，播完是否回头单独设置",
+                        value = "${randomModeShort(randomPlayMode)} · ${if (loopAfterListEnd) "播完循环" else "播完停止"}",
                         onClick = onOpenShuffleRepeat,
                     )
                     SettingDivider()
@@ -288,13 +287,6 @@ fun SettingsScreen(
 private fun coverDisplayModeLabel(mode: CoverDisplayMode): String = when (mode) {
     CoverDisplayMode.BV_COVER -> "BV 封面"
     CoverDisplayMode.FIRST_FRAME -> "BV 首帧"
-}
-
-/** 循环方式三档（与 PlaybackState.REPEAT_MODE_* 一一对应；未知值按不循环兜底） */
-internal fun repeatModeLabel(mode: Int): String = when (mode) {
-    PlaybackState.REPEAT_MODE_ONE -> "单曲循环"
-    PlaybackState.REPEAT_MODE_ALL -> "列表循环"
-    else -> "不循环"
 }
 
 /** 随机方式简称（播放设置行内值用；完整说明在「随机与循环」子页） */

@@ -1312,42 +1312,52 @@ class PlayerManagerTest {
 
 
     @Test
-    fun `setRepeatMode updates player and state`() = runTest {
+    fun `repeat one mode wins over loop preference`() = runTest {
         playerManager.testScope = this
         playerManager.clock = { testScheduler.currentTime }
-        playerManager.setRepeatMode(PlaybackState.REPEAT_MODE_ONE)
+        prefs.setLoopAfterListEnd(false)
+        playerManager.setPlaybackMode(PlaybackMode.REPEAT_ONE)
         assertEquals(Player.REPEAT_MODE_ONE, fakePlayer.repeatMode)
-        assertEquals(PlaybackState.REPEAT_MODE_ONE, playerManager.state.value.repeatMode)
+        assertEquals(PlaybackMode.REPEAT_ONE, playerManager.state.value.playbackMode)
+        assertEquals(Player.REPEAT_MODE_ONE, playerManager.state.value.repeatMode)
         playerManager.release()
     }
 
-    /**
-     * 设置页只写偏好（不直接碰播放器），所以「改循环方式」必须由 PlayerManager 订阅 prefs 下发。
-     * 三档都要真的到 transport，否则用户选了「不循环」却还在循环。
-     */
+    /** 设置页只写偏好，必须经 PlayerManager 订阅后下发，否则「播完停止」却还在循环。 */
     @Test
-    fun `repeat preference change reaches transport`() = runTest {
+    fun `loop preference change reaches transport in sequential mode`() = runTest {
         playerManager.testScope = this
         playerManager.clock = { testScheduler.currentTime }
-        listOf(
-            PlaybackState.REPEAT_MODE_OFF to Player.REPEAT_MODE_OFF,
-            PlaybackState.REPEAT_MODE_ONE to Player.REPEAT_MODE_ONE,
-            PlaybackState.REPEAT_MODE_ALL to Player.REPEAT_MODE_ALL,
-        ).forEach { (pref, transportMode) ->
-            prefs.setRepeatMode(pref)
+        listOf(false to Player.REPEAT_MODE_OFF, true to Player.REPEAT_MODE_ALL).forEach { (loop, transportMode) ->
+            prefs.setLoopAfterListEnd(loop)
             runCurrent()
             assertEquals(transportMode, fakePlayer.repeatMode)
-            assertEquals(pref, playerManager.state.value.repeatMode)
+            assertEquals(transportMode, playerManager.state.value.repeatMode)
         }
         playerManager.release()
     }
 
+    /** 单曲循环与随机互斥：切过去时随机必须关掉，状态与进程级单例同步。 */
+    @Test
+    fun `repeat one mode disables shuffle`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        playerManager.setPlaybackMode(PlaybackMode.SHUFFLE)
+        runCurrent()
+        assertEquals(true, playerManager.state.value.shuffleEnabled)
+        playerManager.setPlaybackMode(PlaybackMode.REPEAT_ONE)
+        runCurrent()
+        assertFalse(playerManager.state.value.shuffleEnabled)
+        assertFalse(AudioPipelineMonitor.shuffleEnabled.value)
+        playerManager.release()
+    }
+
     /**
-     * 纯随机需要「永远有下一首」，会强制列表循环：此时即使偏好是不循环，transport 仍是 ALL。
-     * 设置页据此把循环方式置灰并说明，避免「设了不循环却还在循环」。
+     * 纯随机需要「永远有下一首」，优先级高于全局循环开关：即使关掉循环，transport 仍是 ALL。
+     * 设置页脚注明示「纯随机下该开关不生效」，不再置灰。
      */
     @Test
-    fun `pure random overrides repeat preference`() = runTest {
+    fun `pure random ignores loop preference`() = runTest {
         playerManager.testScope = this
         playerManager.clock = { testScheduler.currentTime }
         val tracks = listOf(
@@ -1355,12 +1365,11 @@ class PlayerManagerTest {
             Track("BV1", 2, "p2", "a", "", durationMs = 10_000, subtitleUrl = null),
         )
         playerManager.play(tracks, 0)
-        prefs.setRepeatMode(PlaybackState.REPEAT_MODE_OFF)
+        prefs.setLoopAfterListEnd(false)
         prefs.setRandomPlayMode(cn.debubu.tingbili.core.data.model.RandomPlayMode.PURE_RANDOM)
-        playerManager.setShuffleEnabled(true)
+        playerManager.setPlaybackMode(PlaybackMode.SHUFFLE)
         runCurrent()
         assertEquals(Player.REPEAT_MODE_ALL, fakePlayer.repeatMode)
-        // 随机开关同步到进程级单例，设置页据此置灰
         assertEquals(true, AudioPipelineMonitor.shuffleEnabled.value)
         playerManager.release()
     }

@@ -9,6 +9,7 @@ import cn.debubu.tingbili.core.data.network.NetworkMonitor
 import cn.debubu.tingbili.core.data.network.isConnectivityErrorText
 import cn.debubu.tingbili.core.data.db.DEFAULT_FOLDER_ID
 import cn.debubu.tingbili.core.data.repository.FavoritesRepository
+import cn.debubu.tingbili.core.media.PlaybackMode
 import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.data.bilibili.BiliRepository
 import cn.debubu.tingbili.data.bilibili.SubtitleCache
@@ -383,7 +384,8 @@ class PlayerViewModel @Inject constructor(
         val isOfflineError: Boolean = false,
         val sourceTitle: String? = null,
         val speed: Float = 1f,
-        val repeatMode: Int = 0,
+        /** 当前队列的互斥播放模式（顺序/随机/单曲循环） */
+        val playbackMode: PlaybackMode = PlaybackMode.SEQUENTIAL,
         val stepSec: Int = 15,
         /** 当前播放列表的正/倒序（只属于这条队列） */
         val playOrder: cn.debubu.tingbili.core.media.PlayOrder = cn.debubu.tingbili.core.media.PlayOrder.FORWARD,
@@ -413,7 +415,7 @@ class PlayerViewModel @Inject constructor(
             isOfflineError = !online && connectivityError,
             sourceTitle = p.sourceTitle,
             speed = p.speed,
-            repeatMode = p.repeatMode,
+            playbackMode = p.playbackMode,
             stepSec = stepSec,
             playOrder = p.playOrder,
             shuffleEnabled = p.shuffleEnabled,
@@ -593,10 +595,14 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { player.setPlayOrder(order) }
     }
 
-    /** 当前播放列表的随机开关（随机方式在播放设置里选）。 */
-    fun setShuffleEnabled(enabled: Boolean) {
-        viewModelScope.launch { player.setShuffleEnabled(enabled) }
+    /** 切换当前队列的互斥播放模式（顺序/随机/单曲循环）。 */
+    fun setPlaybackMode(mode: PlaybackMode) {
+        viewModelScope.launch { player.setPlaybackMode(mode) }
     }
+
+    /** 兼容旧的随机开关调用：等价于切到/切出随机模式。 */
+    fun setShuffleEnabled(enabled: Boolean) =
+        setPlaybackMode(if (enabled) PlaybackMode.SHUFFLE else PlaybackMode.SEQUENTIAL)
 
     /** “到点后播完本章再停”默认开关（持久化，下次弹窗沿用） */
     val sleepFinishDefault: StateFlow<Boolean> = prefs.sleepFinishChapter

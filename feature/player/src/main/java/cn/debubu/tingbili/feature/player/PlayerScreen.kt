@@ -1,5 +1,19 @@
 package cn.debubu.tingbili.feature.player
 
+import androidx.compose.runtime.derivedStateOf
+
+import androidx.compose.animation.core.animateFloat
+
+import androidx.compose.material.icons.filled.History
+
+import androidx.compose.ui.graphics.Brush
+
+import androidx.compose.animation.core.rememberInfiniteTransition
+
+import androidx.compose.animation.core.infiniteRepeatable
+
+import androidx.compose.animation.core.RepeatMode
+
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -32,9 +46,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.ImeAction
@@ -43,6 +54,7 @@ import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Speed
@@ -428,6 +440,7 @@ fun PlayerScreen(
         // 底部辅助栏固定 5 项：定时 / 章节 / 倍速 / 音质 / 信息（字幕切换在字幕卡头部，避免条目增减导致整排跳动）
         PlayerAuxBarSection(
             vm = vm,
+            playbackMode = trackUi.playbackMode,
             speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
             qualityLabel = qualityLabel,
             onTimerClick = { showTimerSheet = true },
@@ -470,9 +483,9 @@ fun PlayerScreen(
             currentIndex = trackUi.currentIndex,
             sourceTitle = trackUi.sourceTitle,
             playOrder = trackUi.playOrder,
-            shuffleEnabled = trackUi.shuffleEnabled,
+            playbackMode = trackUi.playbackMode,
             onPlayOrderChange = vm::setPlayOrder,
-            onShuffleChange = vm::setShuffleEnabled,
+            onPlaybackModeChange = vm::setPlaybackMode,
             onSelect = {
                 vm.playAt(it)
                 showChapterSheet = false
@@ -788,6 +801,15 @@ private fun PlaybackInfoSheet(
                 // 参数已就绪：暂停、播完都照常展示（值不会失效，只是不再变化）。
                 PlaybackInfoStage.Ready -> PlaybackInfoTechnicalRows(info)
             }
+            Spacer(Modifier.height(8.dp))
+            // 固定科普：三级解码的功耗顺序 + SoC 侧实测通说，不随本机探测结果变化。
+            Text(
+                text = "解码功耗：DSP 卸载最低，硬件解码次之，CPU 软件解码最高。" +
+                    "DSP 卸载由低功耗芯片解码、主芯片可休眠，比硬解更省电；硬解又比 CPU 软解省电。" +
+                    "真机实测：高通旗舰 SoC 一般支持 DSP 卸载和音频硬解；联发科 SoC 一般只支持软解。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
         }
     }
 }
@@ -795,9 +817,6 @@ private fun PlaybackInfoSheet(
 /** 技术行（音频 / 播放两组）：只在管线参数已就绪时出现，暂停时同样有效。 */
 @Composable
 private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.PipelineInfo) {
-    // 必须在顶部无条件订阅：放到 if 分支里就是条件调用 composable，会破坏组合结构
-    val capsSnapshot = cn.debubu.tingbili.core.media.AudioCapability.state
-        .collectAsStateWithLifecycle().value
     MoreGroupTitle("音频")
     PlaybackInfoRow("封装/编码", info.mimeType ?: "读取中…")
     info.codecs?.let { PlaybackInfoRow("编码参数", it) }
@@ -841,70 +860,6 @@ private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.Pipeli
         },
     )
     PlaybackInfoRow("倍速", "${info.speed}x")
-    if (!info.offloadEnabled) return
-    Spacer(Modifier.height(4.dp))
-    Text(
-        text = when {
-            info.offloadActive && info.offloadSpeedChangeSupported == true ->
-                "本机 DSP 支持变速，省电与倍速可同时生效。"
-            info.offloadActive && info.offloadSpeedChangeSupported == false ->
-                "本机 DSP 不支持变速，倍速已保持 1.0x；关掉「DSP 卸载」即可变速。"
-            info.offloadActive ->
-                "DSP 生效中，尚未测过本机是否支持变速；点一次倍速即可测出。"
-            else ->
-                "当前已自动回落到 CPU 解码，倍速可用。"
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary,
-    )
-    // 本机能力清单：运行时探测（OffloadProbe），不预设机型
-    val caps = info.offloadCapability
-    if (caps.isNotEmpty()) {
-        Spacer(Modifier.height(4.dp))
-        val supported = caps.filterValues { it }.keys
-        val unsupported = caps.filterValues { !it }.keys
-        Text(
-            text = buildString {
-                append("本机 DSP 卸载实测：")
-                if (supported.isEmpty()) {
-                    append("所有常见音频格式都不支持，只能系统解码。")
-                } else {
-                    append("支持 ${supported.joinToString("、")}")
-                    if (unsupported.isNotEmpty()) {
-                        append("；不支持 ${unsupported.joinToString("、")}")
-                    }
-                    append("。")
-                }
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-    }
-    // 硬解路径（与 offload 独立）：当前格式在本机有没有硬解可选。
-    // 注意区分"未知"：系统未标 hw-accelerated 也不代表就是软解
-    // （实例 c2.dolby.eac3.decoder.eac3 两者都是 0）。
-    val currentMime = info.mimeType
-    val forFormat = capsSnapshot?.decoders?.filter { it.mimeType == currentMime }.orEmpty()
-    if (forFormat.isNotEmpty()) {
-        val hw = forFormat.filter { it.hardwareAccelerated && !it.softwareOnly }
-        val sw = forFormat.filter { it.softwareOnly }
-        val unknown = forFormat.size - hw.size - sw.size
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = when {
-                hw.isNotEmpty() ->
-                    "本机对此格式有硬解：${hw.joinToString("、") { it.name }}。" +
-                        if (sw.isNotEmpty()) "另有 ${sw.size} 个软解可选。" else ""
-                sw.size == forFormat.size ->
-                    "本机对此格式只有软解（${forFormat.size} 个解码器，系统均标记为软解）。"
-                else ->
-                    "本机对此格式有 ${forFormat.size} 个解码器：" +
-                        "${sw.size} 个软解，${unknown} 个系统未标记硬解/软解（厂商实现）。"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-    }
 }
 
 /** 开关与偏好行：无在播曲目 / 参数未就绪时展示，参数就绪后由技术行接替。 */
@@ -916,22 +871,6 @@ private fun PlaybackInfoPreferenceRows(info: cn.debubu.tingbili.core.media.Pipel
         else "已开启，播放时条件满足会自动接管",
     )
     PlaybackInfoRow("倍速", "${info.speed}x")
-    if (!info.offloadEnabled) return
-    val caps = info.offloadCapability
-    Text(
-        text = if (caps.isEmpty()) {
-            "正在探测本机 DSP 卸载能力…"
-        } else {
-            val supported = caps.filterValues { it }.keys
-            if (supported.isEmpty()) {
-                "本机 DSP 卸载实测：所有常见音频格式都不支持，只能系统解码。"
-            } else {
-                "本机 DSP 卸载实测支持：${supported.joinToString("、")}。"
-            }
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary,
-    )
 }
 
 @Composable
@@ -1394,6 +1333,7 @@ private fun ProgressBarSection(vm: PlayerViewModel, enabled: Boolean) {
 @Composable
 private fun PlayerAuxBarSection(
     vm: PlayerViewModel,
+    playbackMode: cn.debubu.tingbili.core.media.PlaybackMode,
     speedLabel: String,
     qualityLabel: String,
     onTimerClick: () -> Unit,
@@ -1404,6 +1344,7 @@ private fun PlayerAuxBarSection(
 ) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     PlayerAuxBar(
+        playbackMode = playbackMode,
         sleepLabel = sleepLabel(progUi.sleepRemainSec, progUi.sleepEndOfChapter),
         sleepActive = progUi.sleepRemainSec != null || progUi.sleepEndOfChapter,
         speedLabel = speedLabel,
@@ -1581,6 +1522,7 @@ private fun sleepLabel(remainSec: Int?, endOfChapter: Boolean): String = when {
 
 @Composable
 private fun PlayerAuxBar(
+    playbackMode: cn.debubu.tingbili.core.media.PlaybackMode,
     sleepLabel: String,
     sleepActive: Boolean,
     speedLabel: String,
@@ -1611,9 +1553,13 @@ private fun PlayerAuxBar(
                 onClick = onTimerClick,
             )
             AuxItem(
-                icon = Icons.AutoMirrored.Filled.List,
+                icon = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) {
+                    Icons.AutoMirrored.Filled.List
+                } else {
+                    playbackModeIcon(playbackMode)
+                },
                 label = "章节",
-                tint = idleColor,
+                tint = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) idleColor else activeColor,
                 contentDescription = "章节目录",
                 onClick = onChapterClick,
             )
@@ -2216,6 +2162,22 @@ internal fun sleepEndClockLabel(min: Int, now: LocalTime = LocalTime.now()): Str
     return "%02d:%02d".format(t.hour, t.minute)
 }
 
+/** 模式分段按钮文案；与 [cn.debubu.tingbili.core.media.PlaybackMode] 一一对应，错位会让显示和实际行为相反。 */
+internal fun playbackModeLabel(mode: cn.debubu.tingbili.core.media.PlaybackMode): String = when (mode) {
+    cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL -> "顺序播放"
+    cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE -> "随机播放"
+    cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE -> "单曲循环"
+}
+
+/** 模式图标：与章节按钮共用，非顺序模式在辅助栏用突出色强调。 */
+internal fun playbackModeIcon(mode: cn.debubu.tingbili.core.media.PlaybackMode): androidx.compose.ui.graphics.vector.ImageVector = when (mode) {
+    cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL -> Icons.AutoMirrored.Filled.List
+    cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE -> Icons.Filled.Shuffle
+    cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE -> Icons.Filled.RepeatOne
+}
+
+private val ChapterPink = Color(0xFFFB7299)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChapterSheet(
@@ -2223,112 +2185,275 @@ private fun ChapterSheet(
     currentIndex: Int,
     sourceTitle: String?,
     playOrder: cn.debubu.tingbili.core.media.PlayOrder,
-    shuffleEnabled: Boolean,
+    playbackMode: cn.debubu.tingbili.core.media.PlaybackMode,
     onPlayOrderChange: (cn.debubu.tingbili.core.media.PlayOrder) -> Unit,
-    onShuffleChange: (Boolean) -> Unit,
+    onPlaybackModeChange: (cn.debubu.tingbili.core.media.PlaybackMode) -> Unit,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 只开放 Hidden/Expanded：等价于旧 API 的 skipPartiallyExpanded=true。
-    // 若保留 PartiallyExpanded 锚点，show() 会停在半屏，且返回键先收半屏再关闭（要点两次）。
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     val listState = rememberLazyListState()
-    // 打开时、切顺序、随机跳到新集都定位到当前项（上方留两条上下文）
+    // 当前项完整可见时不显示「定位当前」；滚出可视区后才出现
+    val currentItemVisible by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+            item != null && item.offset >= info.viewportStartOffset &&
+                item.offset + item.size <= info.viewportEndOffset
+        }
+    }
+    val scope = rememberCoroutineScope()
+    // 打开时、切顺序、跳到新集都定位到当前项（上方留两条上下文）
     LaunchedEffect(currentIndex, playOrder) {
         if (currentIndex in queue.indices) {
             listState.scrollToItem((currentIndex - 2).coerceAtLeast(0))
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Text(
-                text = "播放列表（${queue.size}）",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            sourceTitle?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "来自「$it」",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                // 头部：标题 + 数量胶囊 + 来源胶囊 + 一行紧凑控制栏
+                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "播放列表",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = queue.size.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        sourceTitle?.takeIf { it.isNotBlank() }?.let { src ->
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "来自「" + src + "」",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // 左：正序 / 倒序紧凑胶囊
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(4.dp),
+                        ) {
+                            OrderChip(
+                                label = "正序",
+                                icon = Icons.Filled.ArrowUpward,
+                                selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.FORWARD,
+                                onClick = {
+                                    onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.FORWARD)
+                                    TingBiliMessageBus.show("列表已按正序排列")
+                                },
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            OrderChip(
+                                label = "倒序",
+                                icon = Icons.Filled.ArrowDownward,
+                                selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.REVERSE,
+                                onClick = {
+                                    onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.REVERSE)
+                                    TingBiliMessageBus.show("列表已按倒序排列")
+                                },
+                            )
+                        }
+                        // 右：播放模式一键循环（顺序 → 随机 → 单曲循环）
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                                    RoundedCornerShape(12.dp),
+                                )
+                                .clickable {
+                                    val next = when (playbackMode) {
+                                        cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL ->
+                                            cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE
+                                        cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE ->
+                                            cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE
+                                        else -> cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL
+                                    }
+                                    onPlaybackModeChange(next)
+                                    TingBiliMessageBus.show("已切换为：" + playbackModeLabel(next))
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = playbackModeIcon(playbackMode),
+                                contentDescription = null,
+                                tint = ChapterPink,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = playbackModeLabel(playbackMode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "点击切换",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 64.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    itemsIndexed(items = queue, key = { _, track -> track.bvid + ":" + track.cid }) { idx, track ->
+                        ChapterRow(
+                            index = idx,
+                            track = track,
+                            selected = idx == currentIndex,
+                            onClick = { onSelect(idx) },
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                SingleChoiceSegmentedButtonRow {
-                    SegmentedButton(
-                        selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.FORWARD,
-                        onClick = { onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.FORWARD) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = {
-                            Icon(
-                                Icons.Filled.ArrowUpward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        label = { Text("正序") },
+            // 悬浮定位按钮：当前项滚出屏幕时才显示，一键回到正在播放
+            if (!currentItemVisible) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 20.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable {
+                            scope.launch {
+                                if (currentIndex in queue.indices) {
+                                    listState.animateScrollToItem(currentIndex)
+                                }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Spacer(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(ChapterPink),
                     )
-                    SegmentedButton(
-                        selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.REVERSE,
-                        onClick = { onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.REVERSE) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = {
-                            Icon(
-                                Icons.Filled.ArrowDownward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        label = { Text("倒序") },
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "定位当前",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                FilterChip(
-                    selected = shuffleEnabled,
-                    onClick = { onShuffleChange(!shuffleEnabled) },
-                    label = { Text("随机播放") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Filled.Shuffle,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                )
-            }
-        }
-        androidx.compose.foundation.lazy.LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 420.dp)
-                .padding(bottom = 32.dp),
-        ) {
-            itemsIndexed(items = queue, key = { _, track -> "${track.bvid}:${track.cid}" }) { idx, track ->
-                ChapterRow(
-                    index = idx,
-                    track = track,
-                    selected = idx == currentIndex,
-                    onClick = { onSelect(idx) },
-                )
             }
         }
     }
 }
 
+/** 正序/倒序小胶囊：选中态用 B 站粉强调。 */
+@Composable
+private fun OrderChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) ChapterPink.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) ChapterPink else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) ChapterPink else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 正在播放的三段音波动画。 */
+@Composable
+private fun PlayingEqBars(color: Color) {
+    val transition = rememberInfiniteTransition(label = "chapter-eq")
+    val h1 by transition.animateFloat(4f, 14f, infiniteRepeatable(tween(400), RepeatMode.Reverse), label = "eq1")
+    val h2 by transition.animateFloat(12f, 5f, infiniteRepeatable(tween(300), RepeatMode.Reverse), label = "eq2")
+    val h3 by transition.animateFloat(6f, 15f, infiniteRepeatable(tween(450), RepeatMode.Reverse), label = "eq3")
+    Row(
+        modifier = Modifier.width(28.dp).height(16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        listOf(h1, h2, h3).forEach { h ->
+            Spacer(
+                Modifier
+                    .width(3.dp)
+                    .height(h.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(color),
+            )
+        }
+    }
+}
+
 /**
- * 播放列表行：与收藏夹列表（`FavoriteTrackRow`）同一套信息层级，
- * 序号 / 主标题 / `P{n} · BV 标题` / 时长，正在播的一行高亮。
+ * 播放列表行：普通态是干净的文字行；正在播放用 B 站粉渐变卡片 + 音波动画 + 「播放中」标签。
  */
 @Composable
 private fun ChapterRow(
@@ -2337,54 +2462,70 @@ private fun ChapterRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(16.dp)
+    val highlight = if (selected) {
+        Modifier
+            .background(
+                brush = Brush.horizontalGradient(
+                    listOf(ChapterPink.copy(alpha = 0.16f), ChapterPink.copy(alpha = 0.05f)),
+                ),
+                shape = shape,
+            )
+            .border(BorderStroke(1.dp, ChapterPink.copy(alpha = 0.3f)), shape)
+    } else Modifier
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                else androidx.compose.ui.graphics.Color.Transparent
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .then(highlight)
+            .clip(shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = String.format(java.util.Locale.ROOT, "%02d", index + 1),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.width(32.dp),
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp),
-        ) {
-            Text(
-                text = track.title.ifBlank { track.bvid },
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            )
+        Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+            if (selected) {
+                PlayingEqBars(ChapterPink)
+            } else {
+                Text(
+                    text = (index + 1).toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = track.title.ifBlank { track.bvid },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) ChapterPink else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (selected) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "播放中",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChapterPink,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(ChapterPink.copy(alpha = 0.2f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
             trackMetaLabel(track.title, track.videoTitle, track.pageIndex)?.let { meta ->
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected) ChapterPink.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (selected) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "正在播放",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -2392,7 +2533,7 @@ private fun ChapterRow(
             Text(
                 text = formatDurationMs(durationMs),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) ChapterPink.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
             )

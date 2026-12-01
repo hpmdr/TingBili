@@ -98,6 +98,8 @@ data class HistoryBackup(
 data class SettingsBackup(
     val stepSec: Int? = null,
     val repeatMode: Int? = null,
+    /** 列表播完后是否循环（新偏好；旧备份没有此字段时用 repeatMode==ALL 兜底） */
+    val loopAfterListEnd: Boolean? = null,
     val randomPlayMode: Int? = null,
     val speed: Float? = null,
     val subtitleScale: Float? = null,

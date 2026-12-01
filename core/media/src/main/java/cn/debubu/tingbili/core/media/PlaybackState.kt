@@ -22,7 +22,9 @@ data class PlaybackState(
     val sourceFolderId: Long? = null,
     /** 当前播放列表的播放顺序（只属于这条队列） */
     val playOrder: PlayOrder = PlayOrder.FORWARD,
-    /** 当前播放列表的随机开关（随机方式在播放设置里选） */
+    /** 当前播放列表的播放模式（顺序/随机/单曲循环，互斥；只属于这条队列） */
+    val playbackMode: PlaybackMode = PlaybackMode.SEQUENTIAL,
+    /** 由播放模式推导出的随机开关（场景：洗牌顺序、纯随机跳转、状态同步） */
     val shuffleEnabled: Boolean = false,
     val positionMs: Long = 0L,
     /** 当前音源已缓存/已缓冲到的位置，用于播放页进度条底层展示。 */
