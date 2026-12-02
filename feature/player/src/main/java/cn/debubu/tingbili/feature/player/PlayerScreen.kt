@@ -1253,6 +1253,9 @@ private fun FavoriteHeartButton(
     LaunchedEffect(isFavorite) {
         if (prevFavorite == isFavorite) return@LaunchedEffect
         prevFavorite = isFavorite
+        // 连点会取消上一次动画并把 Animatable 停在中间值（圆环/缩放残留），先复位静止态。
+        ringProgress.snapTo(0f)
+        popScale.snapTo(1f)
         coroutineScope {
             launch {
                 popScale.snapTo(0.86f)
