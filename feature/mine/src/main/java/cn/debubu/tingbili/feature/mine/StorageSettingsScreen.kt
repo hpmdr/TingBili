@@ -229,6 +229,23 @@ private fun CacheLimitSheet(
     )
 }
 
+/**
+ * 用量条填充比例：分母 = 音频上限 + 图片上限（图片按音频 1/4 派生），字幕不参与配额。
+ * 超限（evictor 回收有滞后）时夹到 1，避免颜色溢出条宽。
+ */
+internal fun cacheUsageRatio(
+    audioBytes: Long,
+    imageBytes: Long,
+    subtitleBytes: Long,
+    cacheMaxMb: Int,
+): Float {
+    val capBytes =
+        (cacheMaxMb.toLong() + PreferencesRepository.imageCacheMaxMb(cacheMaxMb).toLong()) * 1024L * 1024L
+    if (capBytes <= 0L) return 0f
+    val used = audioBytes + imageBytes + subtitleBytes
+    return (used.toFloat() / capBytes.toFloat()).coerceIn(0f, 1f)
+}
+
 @Composable
 private fun CacheUsageCard(
     audioBytes: Long,
@@ -237,9 +254,10 @@ private fun CacheUsageCard(
     cacheMaxMb: Int,
 ) {
     val total = audioBytes + imageBytes + subtitleBytes
-    val audioColor = SettingAccent.PINK.colors().tint
-    val imageColor = SettingAccent.CYAN.colors().tint
-    val subtitleColor = SettingAccent.AMBER.colors().tint
+    // 三段跟随自定义主题（primary/secondary/tertiary 均由 seed 派生），仍保持三种颜色可区分。
+    val audioColor = MaterialTheme.colorScheme.primary
+    val imageColor = MaterialTheme.colorScheme.secondary
+    val subtitleColor = MaterialTheme.colorScheme.tertiary
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -252,7 +270,7 @@ private fun CacheUsageCard(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
             )
             Text(
-                "音频 ${StorageSettingsViewModel.limitLabel(cacheMaxMb)} · 图片 ${StorageSettingsViewModel.limitLabel(PreferencesRepository.imageCacheMaxMb(cacheMaxMb))}",
+                "上限 音频 ${StorageSettingsViewModel.limitLabel(cacheMaxMb)} · 图片 ${StorageSettingsViewModel.limitLabel(PreferencesRepository.imageCacheMaxMb(cacheMaxMb))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -265,14 +283,17 @@ private fun CacheUsageCard(
                 .clip(RoundedCornerShape(99.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
-            if (audioBytes > 0L) {
-                Box(Modifier.weight(audioBytes.toFloat()).height(8.dp).background(audioColor))
-            }
-            if (imageBytes > 0L) {
-                Box(Modifier.weight(imageBytes.toFloat()).height(8.dp).background(imageColor))
-            }
-            if (subtitleBytes > 0L) {
-                Box(Modifier.weight(subtitleBytes.toFloat()).height(8.dp).background(subtitleColor))
+            // 外层只占「用量 / 上限」这一段；内层再按三类字节数分色，不能用 weight 直接铺满整条。
+            Row(modifier = Modifier.fillMaxWidth(cacheUsageRatio(audioBytes, imageBytes, subtitleBytes, cacheMaxMb))) {
+                if (audioBytes > 0L) {
+                    Box(Modifier.weight(audioBytes.toFloat()).height(8.dp).background(audioColor))
+                }
+                if (imageBytes > 0L) {
+                    Box(Modifier.weight(imageBytes.toFloat()).height(8.dp).background(imageColor))
+                }
+                if (subtitleBytes > 0L) {
+                    Box(Modifier.weight(subtitleBytes.toFloat()).height(8.dp).background(subtitleColor))
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
