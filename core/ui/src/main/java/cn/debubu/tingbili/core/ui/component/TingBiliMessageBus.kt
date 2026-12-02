@@ -1,8 +1,8 @@
 package cn.debubu.tingbili.core.ui.component
 
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /**
  * 全局一次性提示总线。
@@ -14,13 +14,14 @@ import kotlinx.coroutines.flow.asSharedFlow
  * 且提示的显示时机/顺序逐页各自为政。发消息方只依赖本对象，不关心谁渲染。
  */
 object TingBiliMessageBus {
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    // CONFLATED 容量 1：高频发送只留最新一条待播，避免连点攒出几十条提示排队播。
+    private val requests = Channel<String>(Channel.CONFLATED)
 
-    /** 只给全局宿主订阅；replay=0 避免新订阅者收到历史提示。 */
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    /** 只给全局宿主订阅（单订阅者，receiveAsFlow 不支持多消费者并发收集）。 */
+    val messages: Flow<String> = requests.receiveAsFlow()
 
-    /** 发一条提示。多条按发送顺序排队，前一条消失后才显示下一条。 */
+    /** 发一条提示；宿主用 collectLatest，新消息会取消并替换当前这条。 */
     fun show(message: String) {
-        _messages.tryEmit(message)
+        requests.trySend(message)
     }
 }

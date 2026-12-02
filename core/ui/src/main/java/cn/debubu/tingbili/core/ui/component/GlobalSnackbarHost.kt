@@ -6,18 +6,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * 全局 Snackbar 宿主：整个 App 只挂一次（MainActivity 壳层）。
  *
- * 串行队列：单个协程 collect + showSnackbar（挂起到自动消失），
- * 后一条必须等前一条消失才显示，天然"按顺序弹出"，不需要额外队列。
+ * 单持有者 + collectLatest：新消息取消上一条 showSnackbar（连显示带队列一起清），
+ * 再配合总线的 CONFLATED Channel，连点只会显示最终状态，不会攒队列逐条播放。
  */
 @Composable
 fun GlobalSnackbarHost(modifier: Modifier = Modifier) {
     val hostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
-        TingBiliMessageBus.messages.collect { hostState.showSnackbar(it) }
+        TingBiliMessageBus.messages.collectLatest { message ->
+            hostState.showSnackbar(message)
+        }
     }
     TingBiliSnackbarHost(hostState = hostState, modifier = modifier)
 }
