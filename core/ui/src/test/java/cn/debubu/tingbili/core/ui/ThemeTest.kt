@@ -16,6 +16,15 @@ class ThemeTest {
     }
 
     @Test
+    fun `brand pink primary uses dark content for readable contrast`() {
+        val light = brandedColorScheme(Color(0xFFFF6699), dark = false)
+        assertEquals(Color.Black, light.onPrimary)
+
+        val dark = brandedColorScheme(Color(0xFFFF6699), dark = true)
+        assertEquals(Color.Black, dark.onPrimary)
+    }
+
+    @Test
     fun `custom theme uses custom seed as primary`() {
         val custom = Color(0xFF00A1D6)
         val scheme = brandedColorScheme(custom, dark = false)

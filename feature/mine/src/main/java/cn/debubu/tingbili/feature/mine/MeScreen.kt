@@ -79,11 +79,6 @@ import cn.debubu.tingbili.data.bilibili.dto.AudioQuality
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 
-// 品牌色（B 站粉），暗色头部渐变按参考设计走深邃低饱和色
-private val BiliPink = Color(0xFFFB7299)
-private val BiliPinkLight = Color(0xFFFF69B4)
-private val BiliBlue = Color(0xFF00A1D6)
-
 /**
  * 「我的」Tab（B 站风格）：
  * 沉浸式渐变头部 → 悬浮四宫格数据卡 → 设置入口（外观 / 播放 / 存储 / 其他）→ 登录按钮 + 关于。
@@ -218,12 +213,12 @@ fun MeScreen(
                     },
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (darkTheme) Color(0xFF2A1218) else Color(0xFFFFF1F4)
+                    containerColor = if (darkTheme) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.primaryContainer
                 )
             ) {
                 Text(
                     text = if (session != null) "退出登录（${session?.userName?.ifBlank { "UID " + session?.uid }})" else "登录哔哩哔哩账号",
-                    color = if (session != null) MaterialTheme.colorScheme.error else BiliPink,
+                    color = if (session != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
@@ -260,17 +255,14 @@ private fun MeHeader(
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
 ) {
-    val darkAmoled = LocalDarkAmoled.current
+    val colors = MaterialTheme.colorScheme
+    // 头部渐变同样由全局主题派生：浅色走主色容器→主色→次色，深色走表面层级
     val gradient = if (darkTheme) {
-        if (darkAmoled) {
-            Brush.verticalGradient(listOf(Color(0xFF1A0F14), Color.Black, Color.Black))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFF251A20), Color(0xFF1E1E1E), Color(0xFF1A1A1A)))
-        }
+        Brush.verticalGradient(listOf(colors.surfaceContainerHigh, colors.surfaceContainer, colors.surface))
     } else {
-        Brush.linearGradient(listOf(BiliPinkLight, BiliPink, Color(0xFFF45C8A)))
+        Brush.linearGradient(listOf(colors.primaryContainer, colors.primary, colors.secondary))
     }
-    val onHeaderColor = if (darkTheme) Color(0xFFE5E5E5) else Color.White
+    val onHeaderColor = colors.onSurface
 
     Column(
         modifier = Modifier
@@ -334,14 +326,17 @@ private fun MeHeader(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(if (darkTheme) BiliPink.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.9f))
+                        .background(
+                            if (darkTheme) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                            else Color.White.copy(alpha = 0.9f)
+                        )
                         .border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Filled.Person,
                         contentDescription = "未登录头像",
-                        tint = BiliPink,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(38.dp)
                     )
                 }
@@ -370,9 +365,10 @@ private fun MeHeader(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(8.dp))
-                // 第三行：整行跟头部主题色，数字用主题 primary 加粗强调（不再写死黄色/白色）
+                // 第三行：数字同样从主题取色，但头部本身是 primary 派生的渐变，
+                // 用 primary 会粉底粉字看不见；改用 onPrimaryContainer 保证深浅色都可读
                 // 和昵称/UID 同一起点 x，不套 pill、不加图标，三行文字严格左对齐
-                val numberColor = MaterialTheme.colorScheme.primary
+                val numberColor = MaterialTheme.colorScheme.onPrimaryContainer
                 val listenText = remember(totalListenMs, onHeaderColor, numberColor) {
                     if (totalListenMs <= 0L) {
                         AnnotatedString("开始收听，积累你的收听时长")
@@ -426,7 +422,7 @@ private fun HeaderIconButton(icon: ImageVector, darkTheme: Boolean, onClick: () 
                 icon,
                 // 读屏必须能说出这个按钮干什么（原来 contentDescription = null，TalkBack 读作无名按钮）
                 contentDescription = if (darkTheme) "切换到浅色模式" else "切换到深色模式",
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(17.dp),
             )
         }
@@ -461,13 +457,13 @@ private fun DashboardGrid(
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
             GridItem(
-                icon = Icons.Filled.Star, tint = BiliPink,
-                bg = if (darkTheme) Color(0xFF3B1220) else Color(0xFFFFF0F5),
+                icon = Icons.Filled.Star, tint = MaterialTheme.colorScheme.primary,
+                bg = MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.22f else 0.08f),
                 title = "B站收藏", value = biliValue, onClick = onBiliFav, weight = 1f
             )
             GridItem(
-                icon = Icons.Filled.History, tint = BiliBlue,
-                bg = if (darkTheme) Color(0xFF0A2933) else Color(0xFFE5F6FB),
+                icon = Icons.Filled.History, tint = MaterialTheme.colorScheme.secondary,
+                bg = MaterialTheme.colorScheme.secondary.copy(alpha = if (darkTheme) 0.22f else 0.08f),
                 title = "B站历史", value = biliValue, onClick = onBiliHistory, weight = 1f
             )
             GridItem(

@@ -407,7 +407,7 @@
 
 ### [P2][H-03] 品牌主色上的白字对比度 2.76:1（深色 2.48:1）
 位置：`core/ui/.../theme/Theme.kt:56-57`、`:109-111`；`core/data/.../PreferencesRepository.kt:308`；示例 `feature/mine/.../SettingsScreen.kt:252`
-证据：DEFAULT_THEME_COLOR=#FF6699，相对亮度 0.3306；`contentColor()` 以 luminance>0.5 选黑/白→选白，实算对比度 2.76:1（深色 primary #FF78A5 白字 2.48:1）。
+证据：DEFAULT_THEME_COLOR=#FF6699，相对亮度 0.3306；原 `contentColor()` 以 luminance>0.5 选黑/白→选白，实算对比度 2.76:1（深色 primary #FF78A5 白字 2.48:1）。落地修正：`contentColor()` 已改为按 WCAG 对比度取黑/白，默认粉与深色粉均改用深字，需再用 Accessibility Scanner 复核。
 规范：S10（对比度 4.5:1/3:1）、S1 Visual_Contrast
 影响：默认粉色主题下所有 filled Button 标签（"应用""清理"等）对比度不足，低视力/强光下难读；不是纯理论值，是默认观感。
 建议：把阈值从 0.5 降到 0.4 左右改配深色文本（黑字在同色 7.61:1），或对 primary 用 0.3 白混合再选色；改完用 Accessibility Scanner 复核。
@@ -658,7 +658,7 @@
 | G13 | 违规 | `TingBiliPlaybackService.kt:96` 仅 `MediaSession.Builder(this, player).build()`；全仓 `setSessionActivity`/`MediaSession.Callback` 0 命中；`PlaybackConnection.kt` 0 处 onDisconnected；无 onPlaybackResumption | Media3 默认通知 `.setContentIntent(mediaSession.getSessionActivity())`，未设置时返回 null→点通知/锁屏无跳转；系统媒体恢复器也无法续播 |
 | H1 | 部分合规 | 125 处 contentDescription（其中 68 处 = null 装饰图，合理）；`MeScreen.kt:384-394` HeaderIconButton：34dp clickable Box + Icon(contentDescription=null)，节点无任何标签 | 唯一确认的无标签可交互控件（Me 页明暗切换），TalkBack 读作无名"按钮"；其余 IconButton 均有 label |
 | H2 | 违规 | `PlayerScreen.kt:1009-1012` 自绘进度条触控高 22dp（注释自认）；`MeScreen.kt:387` 34dp clickable；`HomeScreen.kt:534-536` IconButton size 28dp（搜索历史删除）；`MiniPlayerBar.kt:288-291` FilledTonalIconButton 40dp | 均 <48dp。M3 IconButton 的 minimumInteractiveComponentSize 被外层 size() 先行约束，兜不住。进度条是播放页最高频控件，影响最大 |
-| H3 | 部分合规 | `Theme.kt:56-57,109-111`：onPrimary=白色判据 luminance≤0.5；默认种子 #FF6699（`PreferencesRepository.kt:308`）亮度 0.331→白字对比度 2.76:1；深色 primary 白字 2.48:1（本次按 WCAG 公式实算） | 低于 4.5:1（普通文本）且低于 3:1（大字/图形）；影响所有默认填充 Button（如 `SettingsScreen.kt:252`）。其余组合逐页扫描见 PART3 |
+| H3 | 已修复（静态） | `Theme.kt` 的 `contentColor()` 改为按 WCAG 对比度选黑/白，默认粉 #FF6699 与深色粉 #FF78A5 均改用深字（7.6:1 / 9.4:1） | 仍需用 Accessibility Scanner 真机复核；其余组合逐页扫描见 PART3 |
 | H4 | 部分合规 | `PlayerScreen.kt:934-954`：Box combinedClickable 同时给 onClickLabel"收藏到我的最爱/取消收藏…"与 Icon contentDescription"已收藏到我的最爱"，同节点双语义；全仓 `mergeDescendants/clearAndSetSemantics` 0 处（框架 clickable 自动合并） | 会重复/冲突朗读；整页遍历顺序需真机（PART3） |
 | H5 | 部分合规 | 固定 dp 高 + sp 文本：`MiniPlayerBar.kt:232` 行高 60dp 装标题+副标题+时间；`DetailScreen.kt:632-639` 68dp 高 Column + maxLines=2 标题；`LoginScreen.kt:397,648` 52dp 按钮；`SpaceScreen.kt:591` 72dp 行 | 2.0x 下两行 bodyMedium 约需 80dp（20sp 行高×2×2）→ 截断/挤压；播放页歌词已按 fontScale 调行数（`PlayerScreen.kt:1202-1209`），属局部达标 |
 | H6 | 部分合规 | `app/src/main/res/values/strings.xml:3` 仅 app_name 1 条；主源码中文字面量 792 处 / 138 文件；`stringResource`/`R.string` 0 处；≥9 处 String.format 未带 Locale（MeScreen:499-500、StorageSettings:324、Player:1095/1097/1104、Appearance:285、WbiSigner:139/147） | 中文单语为已拍板决策（计划 §2.2 非目标），不计缺陷；残留是 DefaultLocale 隐患与文案不可校对。需把结论落文档并补 Locale |

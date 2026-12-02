@@ -108,7 +108,11 @@ internal fun applyAmoledBlack(scheme: ColorScheme): ColorScheme {
 }
 
 private fun contentColor(background: Color): Color {
-    return if (background.luminance() > 0.5f) Color.Black else Color.White
+    // 按 WCAG 对比度在黑/白中取更高的一个：中间亮度的品牌粉配白字只有 2.76:1（H3）。
+    val luminance = background.luminance()
+    val contrastWithWhite = 1.05f / (luminance + 0.05f)
+    val contrastWithBlack = (luminance + 0.05f) / 0.05f
+    return if (contrastWithWhite >= contrastWithBlack) Color.White else Color.Black
 }
 
 private fun blend(from: Color, to: Color, fraction: Float): Color {

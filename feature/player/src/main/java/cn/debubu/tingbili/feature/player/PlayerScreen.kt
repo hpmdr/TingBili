@@ -2176,8 +2176,6 @@ internal fun playbackModeIcon(mode: cn.debubu.tingbili.core.media.PlaybackMode):
     cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE -> Icons.Filled.RepeatOne
 }
 
-private val ChapterPink = Color(0xFFFB7299)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChapterSheet(
@@ -2324,7 +2322,7 @@ private fun ChapterSheet(
                             Icon(
                                 imageVector = playbackModeIcon(playbackMode),
                                 contentDescription = null,
-                                tint = ChapterPink,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(8.dp))
@@ -2383,7 +2381,7 @@ private fun ChapterSheet(
                         Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(ChapterPink),
+                            .background(MaterialTheme.colorScheme.primary),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -2408,7 +2406,7 @@ private fun OrderChip(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) ChapterPink.copy(alpha = 0.18f) else Color.Transparent)
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2416,14 +2414,14 @@ private fun OrderChip(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) ChapterPink else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) ChapterPink else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -2467,11 +2465,11 @@ private fun ChapterRow(
         Modifier
             .background(
                 brush = Brush.horizontalGradient(
-                    listOf(ChapterPink.copy(alpha = 0.16f), ChapterPink.copy(alpha = 0.05f)),
+                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)),
                 ),
                 shape = shape,
             )
-            .border(BorderStroke(1.dp, ChapterPink.copy(alpha = 0.3f)), shape)
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)), shape)
     } else Modifier
     Row(
         modifier = Modifier
@@ -2484,7 +2482,7 @@ private fun ChapterRow(
     ) {
         Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.Center) {
             if (selected) {
-                PlayingEqBars(ChapterPink)
+                PlayingEqBars(MaterialTheme.colorScheme.primary)
             } else {
                 Text(
                     text = (index + 1).toString(),
@@ -2500,7 +2498,7 @@ private fun ChapterRow(
                     text = track.title.ifBlank { track.bvid },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) ChapterPink else MaterialTheme.colorScheme.onSurface,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -2510,10 +2508,10 @@ private fun ChapterRow(
                     Text(
                         text = "播放中",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChapterPink,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(ChapterPink.copy(alpha = 0.2f))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -2523,7 +2521,7 @@ private fun ChapterRow(
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) ChapterPink.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2533,7 +2531,7 @@ private fun ChapterRow(
             Text(
                 text = formatDurationMs(durationMs),
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) ChapterPink.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
             )
