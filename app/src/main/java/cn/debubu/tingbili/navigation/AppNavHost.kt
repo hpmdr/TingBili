@@ -264,6 +264,9 @@ fun AppRootNavHost(
                 onDetailClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                 onUpClick = { mid -> navController.navigate(UpSpaceRoute(mid)) },
                 onSettingsClick = { navController.navigate(SettingsRoute) },
+                onSubtitleSettingsClick = { navController.navigate(SubtitleSettingsRoute) },
+                onCoverSettingsClick = { navController.navigate(CoverSettingsRoute) },
+                onShuffleRepeatSettingsClick = { navController.navigate(ShuffleRepeatSettingsRoute) },
             )
             }
         }

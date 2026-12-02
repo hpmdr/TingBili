@@ -51,7 +51,7 @@ fun ShuffleRepeatSettingsScreen(
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
-                title = "随机与循环",
+                title = "随机循环方式",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")

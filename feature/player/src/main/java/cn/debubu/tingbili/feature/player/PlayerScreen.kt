@@ -184,6 +184,9 @@ fun PlayerScreen(
     onDetailClick: (String) -> Unit = {},
     onUpClick: (Long) -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    onSubtitleSettingsClick: () -> Unit = {},
+    onCoverSettingsClick: () -> Unit = {},
+    onShuffleRepeatSettingsClick: () -> Unit = {},
     vm: PlayerViewModel = hiltViewModel()
 ) {
     val imageFormat = LocalImageFormat.current
@@ -221,7 +224,6 @@ fun PlayerScreen(
     var showSubtitleSheet by remember { mutableStateOf(false) }
     var showMoreSheet by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
-    var infoReturnToMore by remember { mutableStateOf(false) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showFavoriteSheet by remember { mutableStateOf(false) }
@@ -447,7 +449,7 @@ fun PlayerScreen(
             onChapterClick = { showChapterSheet = true },
             onQualityClick = { vm.loadAudioOptions(); showQualitySheet = true },
             onSpeedClick = { showSpeedSheet = true },
-            onInfoClick = { infoReturnToMore = false; showInfoSheet = true },
+            onInfoClick = { showInfoSheet = true },
         )
 
         Spacer(Modifier.height(8.dp))
@@ -546,11 +548,6 @@ fun PlayerScreen(
             bv = trackUi.track?.bvid?.takeIf { it.isNotBlank() },
             refreshing = isRefreshing,
             onRefresh = { vm.refreshBv() },
-            onInfo = {
-                infoReturnToMore = true
-                showMoreSheet = false
-                showInfoSheet = true
-            },
             onDetail = {
                 trackUi.track?.bvid?.takeIf { it.isNotBlank() }?.let(onDetailClick)
                 showMoreSheet = false
@@ -558,6 +555,18 @@ fun PlayerScreen(
             onCopyBv = {
                 onCopyBv()
                 showMoreSheet = false
+            },
+            onSubtitleSettings = {
+                showMoreSheet = false
+                onSubtitleSettingsClick()
+            },
+            onCoverSettings = {
+                showMoreSheet = false
+                onCoverSettingsClick()
+            },
+            onShuffleRepeat = {
+                showMoreSheet = false
+                onShuffleRepeatSettingsClick()
             },
             onSettings = {
                 showMoreSheet = false
@@ -575,11 +584,6 @@ fun PlayerScreen(
                 isLoading = trackUi.isLoading,
                 isPlaying = trackUi.isPlaying,
             ),
-            showBack = infoReturnToMore,
-            onBack = {
-                showInfoSheet = false
-                showMoreSheet = true
-            },
             onDismiss = { showInfoSheet = false },
         )
     }
@@ -612,9 +616,11 @@ private fun PlayerMoreSheet(
     bv: String?,
     refreshing: Boolean,
     onRefresh: () -> Unit,
-    onInfo: () -> Unit,
     onDetail: () -> Unit,
     onCopyBv: () -> Unit,
+    onSubtitleSettings: () -> Unit,
+    onCoverSettings: () -> Unit,
+    onShuffleRepeat: () -> Unit,
     onSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -663,14 +669,26 @@ private fun PlayerMoreSheet(
             )
             MoreGroupTitle("播放")
             MoreBareRow(
-                title = "播放信息",
-                subtitle = "只看：解码 · 声道 · 倍速 · DSP 状态",
-                onClick = onInfo,
+                title = "字幕字号",
+                subtitle = "全屏与迷你字幕同步缩放",
+                onClick = onSubtitleSettings,
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
             MoreBareRow(
-                title = "播放设置",
-                subtitle = "可改：步进秒数 · 定时默认 · 字幕字号",
+                title = "播放封面",
+                subtitle = "播放页、迷你播放器与系统媒体封面",
+                onClick = onCoverSettings,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+            MoreBareRow(
+                title = "随机循环方式",
+                subtitle = "随机决定下一首怎么挑，播完是否回头单独设置",
+                onClick = onShuffleRepeat,
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+            MoreBareRow(
+                title = "全部播放设置",
+                subtitle = "可改：步进秒数 · 定时默认 · 睡眠偏好 · 默认音质",
                 onClick = onSettings,
             )
         }
@@ -740,8 +758,6 @@ private fun PlaybackInfoSheet(
     info: cn.debubu.tingbili.core.media.PipelineInfo,
     hasTrack: Boolean,
     statusText: String,
-    showBack: Boolean = true,
-    onBack: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val stage = playbackInfoStage(hasTrack, info.hasParameters)
@@ -760,17 +776,6 @@ private fun PlaybackInfoSheet(
                 .padding(bottom = 32.dp),
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                if (showBack) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.align(Alignment.CenterStart),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回更多操作",
-                        )
-                    }
-                }
                 Text(
                     text = "播放信息",
                     style = MaterialTheme.typography.titleMedium,
@@ -778,8 +783,7 @@ private fun PlaybackInfoSheet(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .fillMaxWidth()
-                        .padding(horizontal = if (showBack) 56.dp else 0.dp),
+                        .fillMaxWidth(),
                 )
             }
             // 当前状态永远第一行：暂停/播完都是"当前这一曲"的状态，不是"没有信息"
