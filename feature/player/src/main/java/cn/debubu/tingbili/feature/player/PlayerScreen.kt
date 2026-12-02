@@ -53,7 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MoreVert
@@ -1558,7 +1558,7 @@ private fun PlayerAuxBar(
                 } else {
                     playbackModeIcon(playbackMode)
                 },
-                label = "章节",
+                label = playbackModeShortLabel(playbackMode),
                 tint = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) idleColor else activeColor,
                 contentDescription = "章节目录",
                 onClick = onChapterClick,
@@ -2169,10 +2169,17 @@ internal fun playbackModeLabel(mode: cn.debubu.tingbili.core.media.PlaybackMode)
     cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE -> "单曲循环"
 }
 
+/** 播放页辅助栏短标签：顺序态仍显示章节入口，非顺序态直接显示当前模式。 */
+internal fun playbackModeShortLabel(mode: cn.debubu.tingbili.core.media.PlaybackMode): String = when (mode) {
+    cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL -> "章节"
+    cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE -> "随机"
+    cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE -> "单曲"
+}
+
 /** 模式图标：与章节按钮共用，非顺序模式在辅助栏用突出色强调。 */
 internal fun playbackModeIcon(mode: cn.debubu.tingbili.core.media.PlaybackMode): androidx.compose.ui.graphics.vector.ImageVector = when (mode) {
     cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL -> Icons.AutoMirrored.Filled.List
-    cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE -> Icons.Filled.Shuffle
+    cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE -> Icons.Rounded.Shuffle
     cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE -> Icons.Filled.RepeatOne
 }
 

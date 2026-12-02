@@ -14,6 +14,13 @@ class PlaybackModeLabelTest {
     }
 
     @Test
+    fun `short labels match each mode`() {
+        assertEquals("章节", playbackModeShortLabel(PlaybackMode.SEQUENTIAL))
+        assertEquals("随机", playbackModeShortLabel(PlaybackMode.SHUFFLE))
+        assertEquals("单曲", playbackModeShortLabel(PlaybackMode.REPEAT_ONE))
+    }
+
+    @Test
     fun `codes round trip`() {
         PlaybackMode.entries.forEach { assertEquals(it, PlaybackMode.fromCode(it.code)) }
         assertEquals(PlaybackMode.SEQUENTIAL, PlaybackMode.fromCode(-1))
