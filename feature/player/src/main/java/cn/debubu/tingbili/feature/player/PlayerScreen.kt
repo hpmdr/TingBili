@@ -143,6 +143,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -173,6 +174,8 @@ import cn.debubu.tingbili.core.ui.component.SettingRadioRow
 import cn.debubu.tingbili.core.ui.component.TingBiliBottomSheet
 import cn.debubu.tingbili.core.ui.formatDurationMs
 import cn.debubu.tingbili.core.ui.trackMetaLabel
+import cn.debubu.tingbili.core.ui.util.BiliOpenResult
+import cn.debubu.tingbili.core.ui.util.openInBiliApp
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import coil3.compose.AsyncImage
@@ -193,6 +196,7 @@ fun PlayerScreen(
     val coverDisplayMode = LocalCoverDisplayMode.current
     val singlePartUsesBvCover = LocalSinglePartUsesBvCover.current
     val clipboard = LocalClipboard.current
+    val context = LocalContext.current
     val trackUi by vm.trackUi.collectAsStateWithLifecycle()
     // 注意：进度流（1Hz）不在这里订阅——它只被「进度条 / 辅助栏 / 定时弹层」用，
     // 顶层订阅会让整个播放页 body 每秒重跑一次（REVIEW_REPORT B-03）。
@@ -240,6 +244,17 @@ fun PlayerScreen(
             undoScope.launch {
                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("BV号", bv)))
                 TingBiliMessageBus.show("已复制 BV：$bv")
+            }
+        }
+    }
+
+    // 「复制 BV」行长按：拉起官方 B 站客户端看这一集；没装就回退浏览器
+    val onOpenInBili: () -> Unit = {
+        trackUi.track?.bvid?.takeIf { it.isNotBlank() }?.let { bv ->
+            when (openInBiliApp(context, bv)) {
+                BiliOpenResult.APP -> Unit
+                BiliOpenResult.BROWSER -> TingBiliMessageBus.show("B 站未安装，已在浏览器打开")
+                BiliOpenResult.FAILED -> TingBiliMessageBus.show("无法打开 B 站或浏览器")
             }
         }
     }
@@ -556,6 +571,10 @@ fun PlayerScreen(
                 onCopyBv()
                 showMoreSheet = false
             },
+            onOpenInBili = {
+                onOpenInBili()
+                showMoreSheet = false
+            },
             onSubtitleSettings = {
                 showMoreSheet = false
                 onSubtitleSettingsClick()
@@ -618,6 +637,7 @@ private fun PlayerMoreSheet(
     onRefresh: () -> Unit,
     onDetail: () -> Unit,
     onCopyBv: () -> Unit,
+    onOpenInBili: () -> Unit,
     onSubtitleSettings: () -> Unit,
     onCoverSettings: () -> Unit,
     onShuffleRepeat: () -> Unit,
@@ -663,8 +683,9 @@ private fun PlayerMoreSheet(
             HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
             MoreBareRow(
                 title = "复制 BV",
-                subtitle = bv ?: "当前没有 BV",
+                subtitle = if (bv != null) "$bv · 长按在 B 站打开" else "当前没有 BV",
                 onClick = onCopyBv,
+                onLongClick = onOpenInBili,
                 enabled = bv != null,
             )
             MoreGroupTitle("播放")
@@ -706,11 +727,13 @@ private fun MoreGroupTitle(text: String) {
 }
 
 /** A4 极简行：无图标，左标题 + 副标题，右 › / 转圈，行间细分割线。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MoreBareRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     busy: Boolean = false,
     enabled: Boolean = true,
 ) {
@@ -718,7 +741,11 @@ private fun MoreBareRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
