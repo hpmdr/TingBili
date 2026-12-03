@@ -250,8 +250,9 @@ fun PlayerScreen(
 
     // 「复制 BV」行长按：拉起官方 B 站客户端看这一集；没装就回退浏览器
     val onOpenInBili: () -> Unit = {
-        trackUi.track?.bvid?.takeIf { it.isNotBlank() }?.let { bv ->
-            when (openInBiliApp(context, bv)) {
+        val track = trackUi.track
+        track?.bvid?.takeIf { it.isNotBlank() }?.let { bv ->
+            when (openInBiliApp(context, bv, track.cid, track.pageIndex)) {
                 BiliOpenResult.APP -> Unit
                 BiliOpenResult.BROWSER -> TingBiliMessageBus.show("B 站未安装，已在浏览器打开")
                 BiliOpenResult.FAILED -> TingBiliMessageBus.show("无法打开 B 站或浏览器")
@@ -683,7 +684,7 @@ private fun PlayerMoreSheet(
             HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
             MoreBareRow(
                 title = "复制 BV",
-                subtitle = if (bv != null) "$bv · 长按在 B 站打开" else "当前没有 BV",
+                subtitle = if (bv != null) "$bv · 长按在 B 站打开当前分 P" else "当前没有 BV",
                 onClick = onCopyBv,
                 onLongClick = onOpenInBili,
                 enabled = bv != null,
