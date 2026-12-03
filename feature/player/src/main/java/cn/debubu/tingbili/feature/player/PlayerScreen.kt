@@ -248,7 +248,7 @@ fun PlayerScreen(
         }
     }
 
-    // 「复制 BV」行点击：拉起官方 B 站客户端看当前分 P；没装就回退浏览器（长按才是复制）
+    // 「在 Bilibili 打开」行：点击拉起官方客户端看当前分 P；长按才是复制 BV
     val onOpenInBili: () -> Unit = {
         val track = trackUi.track
         track?.bvid?.takeIf { it.isNotBlank() }?.let { bv ->
@@ -683,8 +683,8 @@ private fun PlayerMoreSheet(
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
             MoreBareRow(
-                title = "复制 BV",
-                subtitle = if (bv != null) "$bv · 点击在 B 站打开当前分 P · 长按复制" else "当前没有 BV",
+                title = "在 Bilibili 打开",
+                subtitle = if (bv != null) "长按可复制 BV" else "当前没有 BV",
                 onClick = onOpenInBili,
                 onLongClick = onCopyBv,
                 enabled = bv != null,
