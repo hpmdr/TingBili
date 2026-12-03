@@ -19,10 +19,14 @@
 
 ## 2. 正序 / 倒序
 
-- 实现：`QueueManager.setPlayOrder()` 原地反转当前队列，并按 `bvid:cid` 重新定位在播项；
-  `PlayerManager.setPlayOrder()` 用反转后的队列重建 transport，回到原进度/播放态。
-- 当前在播的那一集不打断，只是它在下标里的位置变了；下一首跟着新顺序走。
-- 收藏夹实时同步时，`syncFolderQueue` 会按当前顺序对齐新内容（倒序时先反转收藏夹顺序再合并）。
+- 实现：`QueueManager.setPlayOrder()` 原地反转当前队列，并按 `bvid:cid` 重新定位在播项。
+  **transport 恒按来源顺序（正序）装载，不随正/倒序重建**：`PlayerManager` 用 `toTransportIndex`
+  / `toLogicalIndex` 做「展示下标 ↔ 播放列表下标」镜像换算，倒序时 `transport 下标 = size-1-逻辑下标`。
+- 当前在播的那一集不打断，**不重新打开音源、不重新缓冲**，只是它在下标里的位置变了；
+  下一首/自动连播跟着新顺序走（倒序时 transport 自动前进一格会落到「上一首」，
+  `onTransition` 立即改跳到展示顺序的下一首）。
+- 收藏夹实时同步时，`syncFolderQueue` 会在 transport（来源顺序）下标空间做增量对齐，
+  再换回展示顺序落库；倒序时先反转收藏夹顺序再合并。
 - 章节弹窗的列表就是反转后的队列，当前项照常自动定位/高亮。
 
 ## 3. 随机播放

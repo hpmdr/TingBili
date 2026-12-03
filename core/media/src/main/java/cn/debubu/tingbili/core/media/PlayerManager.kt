@@ -91,6 +91,19 @@ class PlayerManager @Inject constructor(
     private val queue: List<Track> get() = queueManager.queue
     private val currentIndex: Int get() = queueManager.currentIndex
 
+    /**
+     * transport 恒按来源顺序（正序）装载，与队列正/倒序解耦：倒序时 transport 下标是逻辑下标的镜像。
+     * 切正/倒序只换队列口径、不重建播放源，正在播的那一集零中断。
+     */
+    private val queueReversed: Boolean get() = queueManager.playOrder == PlayOrder.REVERSE
+    private fun toTransportIndex(logicalIndex: Int): Int =
+        if (queueReversed && queue.size > 1) queue.size - 1 - logicalIndex else logicalIndex
+    private fun toLogicalIndex(transportIndex: Int): Int =
+        if (queueReversed && queue.size > 1) queue.size - 1 - transportIndex else transportIndex
+    /** 队列（展示）顺序 ↔ transport（来源）顺序：倒序时互为镜像，正序时相同。 */
+    private fun List<Track>.asTransportOrder(): List<Track> = if (queueReversed) reversed() else this
+    private fun List<Track>.asLogicalOrder(): List<Track> = if (queueReversed) reversed() else this
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     /** Test hook — inject TestScope to control virtual time for throttle tests. */
     internal var testScope: CoroutineScope? = null
@@ -519,20 +532,25 @@ class PlayerManager @Inject constructor(
         lastCoverSettings = settings
         coverSettings = settings
         val count = transport.mediaItemCount
-        if (count == 0) return
+        if (count == 0 || count != queue.size) return
         val current = _state.value.currentTrack ?: return
-        val index = currentIndex
-        if (index !in 0 until count || index !in queue.indices) return
+        val currentTransportIndex = toTransportIndex(currentIndex)
+        if (currentTransportIndex !in 0 until count || currentIndex !in queue.indices) return
         var replaced = false
         for (i in 0 until count) {
-            val track = if (i == index) current else queue.getOrNull(i) ?: continue
+            // i 是 transport（来源顺序）下标；标题序号与高亮都要按逻辑队列口径
+            val logicalIndex = toLogicalIndex(i)
+            val track = if (i == currentTransportIndex) current else queue.getOrNull(logicalIndex) ?: continue
             val item = runCatching { transport.getMediaItemAt(i) }.getOrNull() ?: continue
             val artworkUri = artwork.artwork(
                 track.playbackCover(settings.mode, settings.singlePartUsesBvCover),
                 settings.imageFormat,
             )
-            val title = if (i in queue.indices) track.queueLabel(i, settings.showQueueNumber)
-            else track.episodeLabel()
+            val title = if (logicalIndex in queue.indices) {
+                track.queueLabel(logicalIndex, settings.showQueueNumber)
+            } else {
+                track.episodeLabel()
+            }
             if (item.mediaMetadata.artworkUri == artworkUri && item.mediaMetadata.title == title) continue
             val metadata = item.mediaMetadata.buildUpon()
                 .setArtworkUri(artworkUri)
@@ -654,7 +672,9 @@ class PlayerManager @Inject constructor(
         val q = queue
         // 起播准备中 state 是乐观值，transport 还没跟上，别反向覆盖
         if (q.isEmpty() || _state.value.isLoading || transport.mediaItemCount == 0) return
-        val idx = transport.currentMediaItemIndex
+        val transportIndex = transport.currentMediaItemIndex
+        if (transportIndex !in q.indices) return
+        val idx = toLogicalIndex(transportIndex)
         if (idx !in q.indices) return
         val s = _state.value
         if (idx != s.currentIndex) {
@@ -701,8 +721,8 @@ class PlayerManager @Inject constructor(
         playMutex.withLock {
             if (newTracks.isEmpty()) return QueueRefreshResult(0, 0, 0)
             val title = sourceTitle?.takeIf { it.isNotBlank() }
-            // 当前列表是倒序时，新内容也要按倒序参与对齐/落库
-            val ordered = if (queueManager.playOrder == PlayOrder.REVERSE) newTracks.reversed() else newTracks
+            // 当前列表是倒序时，新内容也要按倒序参与落库；transport 侧始终按来源顺序对齐
+            val ordered = newTracks.asLogicalOrder()
             val old = queue
             if (old.isEmpty() || currentIndex !in old.indices) {
                 // 无有效队列：收下新列表等用户点（本来也没在播，不碰 transport）
@@ -718,7 +738,12 @@ class PlayerManager @Inject constructor(
                 }
                 return QueueRefreshResult(0, 0, 0)
             }
-            val plan = QueueRefreshPlanner.compute(old, currentIndex, ordered)
+            // 增量手术在 transport 的下标空间做：plan.base/final/deletions 都是来源顺序
+            val plan = QueueRefreshPlanner.compute(
+                old.asTransportOrder(),
+                toTransportIndex(currentIndex),
+                ordered.asTransportOrder(),
+            )
             val transportOk = try {
                 transport.mediaItemCount == old.size
             } catch (_: Exception) {
@@ -737,10 +762,15 @@ class PlayerManager @Inject constructor(
                 // 万一重排，对不上就停手：UI 照新，transport 不再动，绝不插出重复项）
                 val imageFormat = prefs.imageFormat.first()
                 val audioQuality = prefs.audioQuality.first()
-                added = spliceTransport(plan, imageFormat, audioQuality)
+                added = spliceTransport(plan, imageFormat, audioQuality, queueReversed)
             }
-            // 队列真相唯一在 QueueManager（同步经 listener）；added 按新增 key 数报数，保持旧语义
-            queueManager.applyRefresh(plan.final, plan.playingFinalIdx, title, sourceFolderId)
+            // 队列真相唯一在 QueueManager（同步经 listener）：transport 计划换回展示顺序
+            queueManager.applyRefresh(
+                plan.final.asLogicalOrder(),
+                if (queueReversed) plan.final.lastIndex - plan.playingFinalIdx else plan.playingFinalIdx,
+                title,
+                sourceFolderId,
+            )
             return QueueRefreshResult(
                 if (transportOk) added else plan.addedIfNoTransport,
                 plan.removed,
@@ -758,11 +788,14 @@ class PlayerManager @Inject constructor(
         plan: RefreshPlan,
         imageFormat: ImageFormat,
         audioQuality: Int,
+        reversed: Boolean,
     ): Int {
         val expected = plan.base.toMutableList()
         var playIdx = plan.playingTransportIdx
         var added = 0
         for ((i, item) in plan.final.withIndex()) {
+            // i 是 transport（来源顺序）下标；通知标题的序号要按展示顺序给
+            val labelIndex = if (reversed) plan.final.lastIndex - i else i
             val m = expected.getOrNull(i)
             if (m != null && m.queueKey() == item.queueKey()) {
                 if (i != playIdx) {
@@ -770,7 +803,7 @@ class PlayerManager @Inject constructor(
                     // 在播项不动（换 uri 会打断当前播放），它的通知标题最多滞后到切歌。
                     // 元数据变了但直链要等真正开播才解析，直接换惰性 item 即可
                     try {
-                        transport.replaceMediaItem(i, buildItem(item, i, imageFormat, audioQuality))
+                        transport.replaceMediaItem(i, buildItem(item, labelIndex, imageFormat, audioQuality))
                     } catch (_: Exception) {
                     }
                 }
@@ -778,7 +811,7 @@ class PlayerManager @Inject constructor(
             }
             if (expected.any { it.queueKey() == item.queueKey() }) break // 重排：停手保平安
             try {
-                transport.addMediaItem(i, buildItem(item, i, imageFormat, audioQuality))
+                transport.addMediaItem(i, buildItem(item, labelIndex, imageFormat, audioQuality))
             } catch (_: Exception) {
                 continue
             }
@@ -810,8 +843,8 @@ class PlayerManager @Inject constructor(
         val old = queue
         if (currentIndex !in old.indices) return false
         val title = folderName?.takeIf { it.isNotBlank() } ?: _state.value.sourceTitle
-        // 当前列表倒序时，收藏夹的新内容也按倒序对齐
-        val ordered = if (queueManager.playOrder == PlayOrder.REVERSE) newTracks.reversed() else newTracks
+        // 当前列表倒序时，收藏夹的新内容也按倒序落库
+        val ordered = newTracks.asLogicalOrder()
         if (old.size == ordered.size && old.zip(ordered).all { (a, b) -> a == b }) {
             // 内容/顺序没变，只有夹名可能改了：只更新来源名，不动 transport
             if (title != _state.value.sourceTitle) {
@@ -827,7 +860,12 @@ class PlayerManager @Inject constructor(
             }
             return true
         }
-        val plan = QueueRefreshPlanner.compute(old, currentIndex, ordered)
+        // 计划按 transport（来源顺序）下标算，最终再换回展示顺序应用
+        val plan = QueueRefreshPlanner.compute(
+            old.asTransportOrder(),
+            toTransportIndex(currentIndex),
+            ordered.asTransportOrder(),
+        )
         val baseKeys = plan.base.map { it.queueKey() }
         val finalSurvivorKeys = plan.final.map { it.queueKey() }.filter { it in baseKeys }
         val reordered = finalSurvivorKeys != baseKeys
@@ -835,7 +873,7 @@ class PlayerManager @Inject constructor(
             refreshQueue(newTracks, title, folderId)
             return true
         }
-        // 重排：transport 里的旧顺序已经和收藏夹对不上了，直接按最终顺序重建
+        // 重排：transport 里的旧顺序已经和收藏夹对不上了，按来源顺序重建
         playMutex.withLock {
             // 等待锁期间来源/队列可能已被别的 play 换掉：放弃这次，等下一次夹变更再对齐
             if (queueManager.sourceFolderId != folderId || queue != old) return false
@@ -843,12 +881,18 @@ class PlayerManager @Inject constructor(
             val wasPlaying = _state.value.isPlaying
             val imageFormat = prefs.imageFormat.first()
             val audioQuality = prefs.audioQuality.first()
-            queueManager.applyRefresh(plan.final, plan.playingFinalIdx, title, folderId)
+            queueManager.applyRefresh(
+                plan.final.asLogicalOrder(),
+                if (queueReversed) plan.final.lastIndex - plan.playingFinalIdx else plan.playingFinalIdx,
+                title,
+                folderId,
+            )
             _state.update { it.copy(isPlaying = wasPlaying, positionMs = pos) }
             try {
                 transport.setMediaItems(
                     plan.final.mapIndexed { i, track ->
-                        buildItem(track, i, imageFormat, audioQuality)
+                        val labelIndex = if (queueReversed) plan.final.lastIndex - i else i
+                        buildItem(track, labelIndex, imageFormat, audioQuality)
                     },
                     plan.playingFinalIdx,
                     pos,
@@ -898,17 +942,13 @@ class PlayerManager @Inject constructor(
 
     /**
      * 切换当前播放列表的正/倒序：只反转这条队列，当前在播项与进度保持不变。
+     * transport 始终按来源顺序装载，这里只换队列口径与下标映射，**不重建播放源**，声音零中断。
      * 收藏夹/BV 的来源顺序不受影响。
      */
     suspend fun setPlayOrder(order: PlayOrder) = playMutex.withLock {
         if (order == queueManager.playOrder) return@withLock
-        // 切顺序前先对表，避免用 500ms 前的缓存位置重建
         syncPositionFromPlayer(force = true)
-        val pos = _state.value.positionMs
-        val playing = _state.value.isPlaying
         queueManager.setPlayOrder(order)
-        if (queue.isEmpty()) return@withLock
-        rebuildTransport(queueManager.currentIndex, pos, playing)
     }
 
     /** 互斥播放模式（顺序/随机/单曲循环），只属于这条队列。 */
@@ -966,7 +1006,7 @@ class PlayerManager @Inject constructor(
             index != currentIndex &&
             transport.mediaItemCount == queue.size
         if (!reshuffleOnPick && transport.mediaItemCount == queue.size) {
-            transport.seekTo(index, 0L)
+            transport.seekTo(toTransportIndex(index), 0L)
             transport.play()
             return
         }
@@ -1010,8 +1050,8 @@ class PlayerManager @Inject constructor(
     }
 
     /**
-     * 用当前队列（已是正/倒序后的顺序）重建 transport，保持当前项与进度。
-     * 用于冷恢复、切正/倒序、章节点播等不能重置队列状态的场景。
+     * 重建 transport：始终按来源顺序装载，startIndex 是展示队列的逻辑下标。
+     * 用于冷恢复、洗牌重开一轮、transport 与队列对不上等场景；切正/倒序不走这里。
      */
     private suspend fun rebuildTransport(
         startIndex: Int = currentIndex,
@@ -1031,9 +1071,12 @@ class PlayerManager @Inject constructor(
         randomMode = prefs.randomPlayMode.first()
         val imageFormat = prefs.imageFormat.first()
         val audioQuality = prefs.audioQuality.first()
+        val base = q.asTransportOrder()
         transport.setMediaItems(
-            q.mapIndexed { i, track -> buildItem(track, i, imageFormat, audioQuality) },
-            safe,
+            base.mapIndexed { i, track ->
+                buildItem(track, toLogicalIndex(i), imageFormat, audioQuality)
+            },
+            toTransportIndex(safe),
             pos,
         )
         applyShuffleToTransport()
@@ -1066,7 +1109,7 @@ class PlayerManager @Inject constructor(
         if (candidates.isEmpty()) return
         val target = candidates.random()
         if (transport.mediaItemCount == q.size) {
-            transport.seekTo(target, 0L)
+            transport.seekTo(toTransportIndex(target), 0L)
             transport.play()
         } else {
             effectiveScope().launch {
@@ -1452,26 +1495,45 @@ class PlayerManager @Inject constructor(
         }
     }
 
+    /**
+     * 展示顺序的下一首/上一首：正/倒序都按当前队列下标 ±1（倒序已体现在队列本身），
+     * transport 下标的镜像转换交给 [toTransportIndex]。到边界仅 repeat all 回卷。
+     */
+    private fun nextLogicalIndex(): Int? {
+        val size = queue.size
+        if (size == 0) return null
+        val next = currentIndex + 1
+        if (next in 0 until size) return next
+        return if (transport.repeatMode == Player.REPEAT_MODE_ALL) 0 else null
+    }
+
+    private fun previousLogicalIndex(): Int? {
+        val size = queue.size
+        if (size == 0) return null
+        val prev = currentIndex - 1
+        if (prev in 0 until size) return prev
+        return if (transport.repeatMode == Player.REPEAT_MODE_ALL) size - 1 else null
+    }
+
     fun next() {
         if (queue.isEmpty()) return
         if (queueManager.shuffleEnabled && randomMode == RandomPlayMode.PURE_RANDOM) {
             jumpToRandom(excludeCurrent = true)
             return
         }
-        // 洗牌：沿本轮顺序走；走完开新一轮（transport 常年是逻辑顺序，不靠 Exo 洗）
+        // 洗牌：沿本轮顺序走；走完开新一轮（transport 恒是来源顺序，不靠 Exo 洗）
         if (queueManager.shuffleEnabled && randomMode == RandomPlayMode.SHUFFLE) {
             nextShuffled()
             return
         }
-        // 顺序模式走到逻辑队尾：回卷到头（repeat off 到队尾才 ended，由回调接管）
+        val nextIdx = nextLogicalIndex() ?: return
         if (transport.mediaItemCount != queue.size) {
-            val nextIdx = (currentIndex + 1) % queue.size
             effectiveScope().launch {
                 playMutex.withLock { rebuildTransport(nextIdx, 0L, startPlaying = true) }
             }
             return
         }
-        transport.seekToNextMediaItem()
+        transport.seekTo(toTransportIndex(nextIdx), 0L)
         transport.play()
     }
 
@@ -1486,7 +1548,7 @@ class PlayerManager @Inject constructor(
         if (pos in 0 until order.lastIndex) {
             val target = order[pos + 1]
             if (transport.mediaItemCount == queue.size) {
-                transport.seekTo(target, 0L)
+                transport.seekTo(toTransportIndex(target), 0L)
                 transport.play()
             } else {
                 effectiveScope().launch {
@@ -1500,23 +1562,25 @@ class PlayerManager @Inject constructor(
 
     fun previous() {
         if (queue.isEmpty()) return
+        val prevIdx = previousLogicalIndex()
         if (transport.mediaItemCount != queue.size) {
-            val prevIdx = if (currentIndex - 1 < 0) queue.lastIndex else currentIndex - 1
+            if (prevIdx == null) return
             effectiveScope().launch {
                 playMutex.withLock { rebuildTransport(prevIdx, 0L, startPlaying = true) }
             }
             return
         }
-        // 洗牌：沿本轮顺序回退；已在轮首则从头播当前（transport 是逻辑顺序，不靠 Exo 洗）
+        // 洗牌：沿本轮顺序回退；已在轮首则从头播当前（transport 是来源顺序，不靠 Exo 洗）
         if (queueManager.shuffleEnabled && randomMode == RandomPlayMode.SHUFFLE) {
             val order = validShuffleOrder()
             val pos = order.indexOf(currentIndex)
             val target = if (pos > 0) order[pos - 1] else currentIndex.coerceIn(queue.indices)
-            transport.seekTo(target, 0L)
+            transport.seekTo(toTransportIndex(target), 0L)
             transport.play()
             return
         }
-        transport.seekToPreviousMediaItem()
+        if (prevIdx == null) return
+        transport.seekTo(toTransportIndex(prevIdx), 0L)
         transport.play()
     }
 
@@ -1537,7 +1601,31 @@ class PlayerManager @Inject constructor(
     private val eventListener = object : PlaybackEventHandler.Listener {
         override fun queueSnapshot(): List<Track> = queueManager.queue
         override fun onTransition(index: Int, reason: Int) {
-            // 纯随机：自动连播先落到顺序下一首，立即改跳随机项（手动下一首走 next()）
+            // 参数 index 是 transport（来源顺序）下标；UI/队列用展示顺序，先换算
+            val logical = toLogicalIndex(index)
+            if (logical !in queue.indices) return
+            // 倒序 + 顺序模式：transport 按来源顺序自动前进一格，落到的是展示顺序的「上一首」。
+            // 立刻改跳到展示顺序的下一首，让自动连播跟着列表方向走（洗牌/纯随机各自另有改跳）。
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                queueReversed &&
+                !queueManager.shuffleEnabled &&
+                queue.size > 1 &&
+                !_state.value.sleepEndOfChapter
+            ) {
+                val desired = nextLogicalIndex()
+                if (desired != null) {
+                    val target = toTransportIndex(desired)
+                    if (target != index) {
+                        // 先把上一集在章尾的进度落到历史，再改跳
+                        effectiveScope().launch { runCatching { historyTracker.flush() } }
+                        transport.pause()
+                        transport.seekTo(target, 0L)
+                        transport.play()
+                        return
+                    }
+                }
+            }
+            // 纯随机：自动连播先落到来源顺序下一首，立即改跳随机项（手动下一首走 next()）
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                 randomRedirectTarget == -1 &&
                 queueManager.shuffleEnabled &&
@@ -1545,20 +1633,20 @@ class PlayerManager @Inject constructor(
                 queue.size > 1 &&
                 !_state.value.sleepEndOfChapter
             ) {
-                val target = queue.indices.filter { it != index }.random()
-                if (target != index) {
+                val target = queue.indices.filter { it != logical }.random()
+                if (target != logical) {
                     // 先把上一集在章尾的进度落到历史，再改跳
                     effectiveScope().launch { runCatching { historyTracker.flush() } }
                     randomRedirectTarget = target
                     transport.pause()
-                    transport.seekTo(target, 0L)
+                    transport.seekTo(toTransportIndex(target), 0L)
                     transport.play()
                     return
                 }
             }
             randomRedirectTarget = -1
             lastCoverSettings?.let(::refreshNotificationArtwork)
-            // 洗牌：transport 永远是逻辑顺序，自动连播会先落到逻辑下一首；
+            // 洗牌：transport 恒是来源顺序，自动连播会先落到来源下一首；
             // 不是本轮顺序的下一位就改跳过去，保证“每轮每集一次”。手动点播（SEEK）不干预。
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                 queueManager.shuffleEnabled &&
@@ -1570,15 +1658,15 @@ class PlayerManager @Inject constructor(
                 if (order.isNotEmpty()) {
                     val oldPos = order.indexOf(_state.value.currentIndex)
                     val expected = if (oldPos in 0 until order.lastIndex) order[oldPos + 1] else -1
-                    if (expected != -1 && expected != index) {
+                    if (expected != -1 && expected != logical) {
                         // 先把上一集在章尾的进度落到历史，再改跳
                         effectiveScope().launch { runCatching { historyTracker.flush() } }
                         transport.pause()
-                        transport.seekTo(expected, 0L)
+                        transport.seekTo(toTransportIndex(expected), 0L)
                         transport.play()
                         return
                     }
-                    if (expected == -1 && index != _state.value.currentIndex) {
+                    if (expected == -1 && logical != _state.value.currentIndex) {
                         // 本轮刚好走完但逻辑上还有下一首：直接开新一轮
                         effectiveScope().launch { runCatching { historyTracker.flush() } }
                         startNewShuffleRound()
@@ -1586,14 +1674,14 @@ class PlayerManager @Inject constructor(
                     }
                 }
             }
-            queueManager.moveCurrentTo(index)
+            queueManager.moveCurrentTo(logical)
             _state.update {
                 it.copy(
-                    currentIndex = index,
-                    currentTrack = queue[index],
+                    currentIndex = logical,
+                    currentTrack = queue[logical],
                     positionMs = transport.currentPosition,
                     bufferedPositionMs = transport.bufferedPosition,
-                    durationMs = queue[index].durationMs,
+                    durationMs = queue[logical].durationMs,
                 )
             }
             // 切歌即时刷一次历史：节流 10s 下，播完一切就落盘，不用等下一 tick
@@ -1639,7 +1727,7 @@ class PlayerManager @Inject constructor(
             val pos = order.indexOf(_state.value.currentIndex)
             if (pos in 0 until order.lastIndex) {
                 val target = order[pos + 1]
-                transport.seekTo(target, 0L)
+                transport.seekTo(toTransportIndex(target), 0L)
                 transport.play()
             } else {
                 startNewShuffleRound()
@@ -1670,7 +1758,10 @@ class PlayerManager @Inject constructor(
             val imageFormat = prefs.imageFormat.first()
             val audioQuality = prefs.audioQuality.first()
             runCatching { playUrlCache.delete("${track.bvid}:${track.cid}") }
-            transport.replaceMediaItem(idx, buildItem(track, idx, imageFormat, audioQuality))
+            transport.replaceMediaItem(
+                toTransportIndex(idx),
+                buildItem(track, idx, imageFormat, audioQuality),
+            )
             transport.prepare()
             transport.seekTo(pos)
             transport.play()
@@ -1698,7 +1789,7 @@ class PlayerManager @Inject constructor(
         if (!_state.value.isPlaying) return true
         val pos = _state.value.positionMs.coerceAtLeast(transport.currentPosition)
         transport.replaceMediaItem(
-            idx,
+            toTransportIndex(idx),
             buildItem(track, idx, prefs.imageFormat.first(), audioQuality),
         )
         transport.prepare()

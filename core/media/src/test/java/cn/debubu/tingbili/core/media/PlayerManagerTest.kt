@@ -44,6 +44,7 @@ class PlayerManagerTest {
     class FakePlayerHandle : PlayerHandle {
         var mediaItems: List<MediaItem> = emptyList()
         var startIndex: Int = -1
+        var setMediaItemsCalls: Int = 0
         var seekToPos: Long? = null
         var seekDelta: Long = 0L
         var capturedSpeed: Float = 1f
@@ -65,6 +66,7 @@ class PlayerManagerTest {
         override fun setMediaItems(items: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
             if (failSetMediaItems) throw IllegalStateException(failErrorMessage)
             mediaItems = items; this.startIndex = startIndex; _currentIdx = startIndex; _pos = startPositionMs
+            setMediaItemsCalls++
         }
         var failSetMediaItems = false
         var replaceCalls = 0
@@ -436,6 +438,7 @@ class PlayerManagerTest {
         )
         playerManager.play(tracks, 1, "收藏夹", sourceFolderId = 7L)
         playerManager.seekTo(1234L)
+        val rebuilds = fakePlayer.setMediaItemsCalls
 
         playerManager.setPlayOrder(cn.debubu.tingbili.core.media.PlayOrder.REVERSE)
 
@@ -444,12 +447,74 @@ class PlayerManagerTest {
         assertEquals(2, playerManager.state.value.currentIndex)
         assertEquals(2L, playerManager.state.value.currentTrack?.cid)
         assertEquals(1234L, playerManager.state.value.positionMs)
-        assertEquals(2, fakePlayer.startIndex)
+        // 关键回归：切顺序不能重建 transport（重建会重新打开音源、造成短暂中断）
+        assertEquals(rebuilds, fakePlayer.setMediaItemsCalls)
+        assertEquals(1, fakePlayer.startIndex)
+        assertEquals(listOf(1L, 2L, 3L, 4L), fakePlayer.mediaItems.map { it.mediaId?.substringAfter(':')?.toLong() })
 
         playerManager.setPlayOrder(cn.debubu.tingbili.core.media.PlayOrder.FORWARD)
+        assertEquals(rebuilds, fakePlayer.setMediaItemsCalls)
         assertEquals(listOf(1L, 2L, 3L, 4L), playerManager.state.value.queue.map { it.cid })
         assertEquals(1, playerManager.state.value.currentIndex)
         assertEquals(2L, playerManager.state.value.currentTrack?.cid)
+        playerManager.release()
+    }
+
+    @Test
+    fun `reverse order next and previous follow displayed direction without rebuild`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        val tracks = listOf(
+            Track("BV1", 1, "p1", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 2, "p2", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 3, "p3", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 4, "p4", "a", "", durationMs = 10_000, subtitleUrl = null),
+        )
+        playerManager.play(tracks, 1)
+        val rebuilds = fakePlayer.setMediaItemsCalls
+        playerManager.setPlayOrder(cn.debubu.tingbili.core.media.PlayOrder.REVERSE)
+
+        // 展示 [p4,p3,p2,p1]，当前 p2（逻辑 2 / transport 1）；下一首应是 p1（transport 0）
+        playerManager.next()
+        assertEquals(3, playerManager.state.value.currentIndex)
+        assertEquals(1L, playerManager.state.value.currentTrack?.cid)
+        assertEquals(0, fakePlayer.currentMediaItemIndex)
+        // 上一首回到 p2（transport 1），不重建播放源
+        playerManager.previous()
+        assertEquals(2, playerManager.state.value.currentIndex)
+        assertEquals(2L, playerManager.state.value.currentTrack?.cid)
+        assertEquals(1, fakePlayer.currentMediaItemIndex)
+        assertEquals(rebuilds, fakePlayer.setMediaItemsCalls)
+        assertEquals(listOf(1L, 2L, 3L, 4L), fakePlayer.mediaItems.map { it.mediaId?.substringAfter(':')?.toLong() })
+        playerManager.release()
+    }
+
+    @Test
+    fun `reverse auto advance follows displayed direction`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        val tracks = listOf(
+            Track("BV1", 1, "p1", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 2, "p2", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 3, "p3", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 4, "p4", "a", "", durationMs = 10_000, subtitleUrl = null),
+        )
+        playerManager.play(tracks, 1)
+        val rebuilds = fakePlayer.setMediaItemsCalls
+        playerManager.setPlayOrder(cn.debubu.tingbili.core.media.PlayOrder.REVERSE)
+
+        // transport 自动从 p2 前进到 p3（来源顺序），倒序里那是「上一首」，应改跳到 p1
+        fakePlayer.moveTo(2)
+        fakePlayer.storedListener?.onMediaItemTransition(
+            fakePlayer.mediaItems[2],
+            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+        )
+        runCurrent()
+        assertEquals(3, playerManager.state.value.currentIndex)
+        assertEquals(1L, playerManager.state.value.currentTrack?.cid)
+        assertEquals(0, fakePlayer.currentMediaItemIndex)
+        assertEquals(rebuilds, fakePlayer.setMediaItemsCalls)
+        assertTrue(playerManager.state.value.isPlaying)
         playerManager.release()
     }
 
@@ -858,6 +923,9 @@ class PlayerManagerTest {
         assertEquals(listOf(3L, 2L, 1L), playerManager.state.value.queue.map { it.cid })
         assertEquals(1L, playerManager.state.value.currentTrack?.cid)
         assertEquals(2, playerManager.state.value.currentIndex)
+        // transport 仍按来源顺序增量插入；当前 p1（逻辑 2）镜像到 transport 下标 0
+        assertEquals(listOf(1L, 2L, 3L), fakePlayer.mediaItems.map { it.mediaId?.substringAfter(':')?.toLong() })
+        assertEquals(0, fakePlayer.currentMediaItemIndex)
         playerManager.release()
     }
 
