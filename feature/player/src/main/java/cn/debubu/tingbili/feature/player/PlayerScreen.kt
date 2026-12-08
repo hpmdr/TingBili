@@ -1802,7 +1802,11 @@ private fun MiniLyricCard(
                         currentIndex = currentIndex,
                         navigationGeneration = navigationGeneration,
                         mode = scrollMode,
-                        anchorRatio = MINI_LYRIC_ANCHOR_RATIO,
+                        // 锚点随字号等比放大：字号越大行越高，保持上方始终约两行完整上下文
+                        anchorRatio = (MINI_LYRIC_ANCHOR_RATIO * fontScale).coerceAtMost(0.4f),
+                        // 小卡锚点按视口比例，行高随字号/两行省略变化，边缘难免切在半行上；
+                        // 和全屏一样用 DstIn 渐隐收边，截断就不会像被硬裁一刀。
+                        fadeFraction = MINI_LYRIC_FADE_FRACTION,
                         key = { idx, line -> line.timeMs * 100 + idx },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) { _, line, tone ->
@@ -1937,8 +1941,10 @@ private data class JumpUndo(val fromMs: Long, val toLabel: String, val token: Lo
  * 行距只给 4dp：每行自带 6dp 上下内边距（点击热区），两者叠加才是行间空白（4+6+6=16dp）。
  * 原先 12dp 叠加后达 24dp，比迷你卡（2dp）松 4 倍，已按视觉稿收紧。
  */
-/** 小卡顶边锚点：20% ≈ 原窗口“上 2 下 7”的 2/10，字号放大后上下文仍按顶边保留 */
-private const val MINI_LYRIC_ANCHOR_RATIO = 0.2f
+/** 小卡顶边锚点：27%，让当前行上方完整露出两行（20% 时上一行会被切在半行上） */
+private const val MINI_LYRIC_ANCHOR_RATIO = 0.27f
+/** 小卡上下各渐隐 10%：兜住字号放大/两行文本时边缘的半行截断 */
+private const val MINI_LYRIC_FADE_FRACTION = 0.1f
 
 private const val FULLSCREEN_FADE_FRACTION = 0.11f
 private val FULLSCREEN_LINE_SPACING = 4.dp
