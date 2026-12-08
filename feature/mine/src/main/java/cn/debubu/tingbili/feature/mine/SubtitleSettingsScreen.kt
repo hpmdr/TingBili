@@ -32,18 +32,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.SubtitleTypography
+import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
+import cn.debubu.tingbili.core.ui.component.SettingSwitchRow
 import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 
 /**
- * 二级页：字幕字号（播放设置 → 字幕字号进入，唯一入口）。
+ * 二级页：字幕（播放设置 → 字幕进入，唯一入口：字号四档 + 滚动方式）。
  *
  * 顶部预览卡与播放页全屏字幕共用 [SubtitleTypography] 公式，切档即实时变化；
- * 档位点选即时落盘（无「应用」按钮），与播放封面子页面同款交互。
+ * 档位与滚动开关点选即时落盘（无「应用」按钮），与播放封面子页面同款交互。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -52,11 +54,12 @@ fun SubtitleSettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
 ) {
     val subtitleScale by vm.subtitleScale.collectAsStateWithLifecycle()
+    val smoothLyricScroll by vm.smoothLyricScroll.collectAsStateWithLifecycle()
 
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
-                title = "字幕字号",
+                title = "字幕",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -91,6 +94,20 @@ fun SubtitleSettingsScreen(
                             onClick = { vm.setSubtitleScale(scale) },
                         )
                     }
+                }
+            }
+
+            Column {
+                SettingSectionLabel("滚动")
+                SettingsGroup {
+                    SettingSwitchRow(
+                        icon = Icons.Filled.ClosedCaption,
+                        accent = SettingAccent.PURPLE,
+                        title = "平滑滚动",
+                        subtitle = "歌词逐行滑动；关闭则整行闪现，更稳更省电",
+                        checked = smoothLyricScroll,
+                        onCheckedChange = { vm.setSmoothLyricScroll(it) },
+                    )
                 }
             }
 

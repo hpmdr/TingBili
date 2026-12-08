@@ -101,6 +101,8 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     }
     /** 字幕字号缩放（全屏+迷你一起跟，默认 1.0，落盘钳制防极端值） */
     val subtitleScale: Flow<Float> = ds.data.map { (it[SUBTITLE_SCALE] ?: 1f).coerceIn(0.85f, 1.3f) }
+    /** 字幕逐行推进是否平滑滚动（默认开；关闭为当帧闪现，更稳更省电） */
+    val smoothLyricScroll: Flow<Boolean> = ds.data.map { it[SMOOTH_LYRIC_SCROLL] ?: true }
     /** 音频优先硬解（设置页开关，默认开；开则硬解优先、失败自动回落软解） */
     val audioHwDecode: Flow<Boolean> = ds.data.map { it[AUDIO_HW_DECODE] ?: true }
     /** DSP 音频卸载（设置页开关，默认开；开后条件满足时整条管线交 DSP，AP 休眠） */
@@ -216,6 +218,10 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
 
     suspend fun setSubtitleScale(v: Float) {
         ds.edit { it[SUBTITLE_SCALE] = v.coerceIn(0.85f, 1.3f) }
+    }
+
+    suspend fun setSmoothLyricScroll(enabled: Boolean) {
+        ds.edit { it[SMOOTH_LYRIC_SCROLL] = enabled }
     }
 
     suspend fun setSleepFinishChapter(v: Boolean) {
@@ -454,6 +460,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             randomPlayMode = p[RANDOM_PLAY_MODE],
             speed = p[SPEED],
             subtitleScale = p[SUBTITLE_SCALE],
+            smoothLyricScroll = p[SMOOTH_LYRIC_SCROLL],
             audioHwDecode = p[AUDIO_HW_DECODE],
             audioOffload = p[AUDIO_OFFLOAD],
             audioQuality = p[AUDIO_QUALITY],
@@ -487,6 +494,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             s.randomPlayMode?.let { p[RANDOM_PLAY_MODE] = it }
             s.speed?.let { if (it.isFinite()) p[SPEED] = it.coerceIn(MIN_SPEED, MAX_SPEED) }
             s.subtitleScale?.let { p[SUBTITLE_SCALE] = it.coerceIn(0.85f, 1.3f) }
+            s.smoothLyricScroll?.let { p[SMOOTH_LYRIC_SCROLL] = it }
             s.audioHwDecode?.let { p[AUDIO_HW_DECODE] = it }
             s.audioOffload?.let {
                 p[AUDIO_OFFLOAD] = it
@@ -539,6 +547,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val RANDOM_PLAY_MODE = intPreferencesKey("random_play_mode")
         val SPEED = floatPreferencesKey("speed")
         val SUBTITLE_SCALE = floatPreferencesKey("subtitle_scale")
+        val SMOOTH_LYRIC_SCROLL = booleanPreferencesKey("smooth_lyric_scroll")
         val AUDIO_HW_DECODE = androidx.datastore.preferences.core.booleanPreferencesKey("audio_hw_decode")
         val AUDIO_OFFLOAD = androidx.datastore.preferences.core.booleanPreferencesKey("audio_offload")
         /**

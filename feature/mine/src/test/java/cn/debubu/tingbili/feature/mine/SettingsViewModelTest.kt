@@ -65,6 +65,17 @@ class SettingsViewModelTest {
         assertEquals(1.3f, prefs.subtitleScale.first())
     }
 
+    @Test fun `smooth lyric scroll defaults on and persists`() = runTest(dispatcher) {
+        assertEquals(true, prefs.smoothLyricScroll.first())
+        val vm = SettingsViewModel(prefs)
+        vm.setSmoothLyricScroll(false)
+        advanceUntilIdle()
+        assertEquals(false, prefs.smoothLyricScroll.first())
+        vm.setSmoothLyricScroll(true)
+        advanceUntilIdle()
+        assertEquals(true, prefs.smoothLyricScroll.first())
+    }
+
     @Test fun `step coerced in range 5 to 60`() = runTest(dispatcher) {
         val vm = SettingsViewModel(prefs)
         vm.setStep(100)

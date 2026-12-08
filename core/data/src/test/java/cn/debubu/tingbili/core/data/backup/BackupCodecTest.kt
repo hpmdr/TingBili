@@ -20,6 +20,7 @@ class BackupCodecTest {
                     coverDisplayMode = CoverDisplayMode.FIRST_FRAME.name,
                     singlePartUsesBvCover = true,
                     showQueueNumber = false,
+                    smoothLyricScroll = false,
                     homeKeywords = listOf("悬疑", "有声书"),
                     searchHistory = listOf("盗墓"),
                 ),

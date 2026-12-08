@@ -82,7 +82,7 @@ suspend fun setPlayOrder(order: PlayOrder) = playMutex.withLock {
 - `ExportedService`（core:media Manifest:6）：MediaSessionService 必须 exported 才能被系统/耳机控制，**合理，属误报，无需改**。
 - `UseKtx` ×5：`String.toUri`、`SharedPreferences.edit`、`createBitmap`、`toColorInt` 的 KTX 替代，微优化。
 - `ModifierParameter`（MiniPlayerBar.kt:84）：Compose 规范要求 modifier 为首个可选参数。
-- `ModifierFactoryExtensionFunction`（TingBiliLyricList.kt:50）：建议把 modifier factory 写成 Modifier 扩展。
+- `ModifierFactoryExtensionFunction`（现 `core/ui/.../LyricScroller.kt` 的 `fadeModifier`）：建议把 modifier factory 写成 Modifier 扩展。
 - `ObsoleteSdkInt`：`mipmap-anydpi-v26` 目录在 minSdk=31 下多余，可合并进 `mipmap-anydpi`。
 
 ---

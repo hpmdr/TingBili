@@ -52,6 +52,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setSubtitleScale(v) }
     }
 
+    /** 歌词逐行平滑滚动（默认开；关闭为当帧闪现） */
+    val smoothLyricScroll: StateFlow<Boolean> = prefs.smoothLyricScroll
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    fun setSmoothLyricScroll(enabled: Boolean) {
+        viewModelScope.launch { prefs.setSmoothLyricScroll(enabled) }
+    }
+
     val coverDisplayMode: StateFlow<CoverDisplayMode> = prefs.coverDisplayMode.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), CoverDisplayMode.BV_COVER
     )

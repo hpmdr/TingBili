@@ -54,7 +54,7 @@ object QualityRoute
 @Serializable
 object CoverSettingsRoute
 
-/** 二级页：字幕字号（播放设置 → 字幕字号进入，唯一入口：四档 + 实时预览） */
+/** 二级页：字幕（播放设置 → 字幕进入，唯一入口：四档字号 + 实时预览 + 滚动方式） */
 @Serializable
 object SubtitleSettingsRoute
 

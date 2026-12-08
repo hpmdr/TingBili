@@ -166,7 +166,8 @@ import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
 import cn.debubu.tingbili.core.ui.SubtitleTypography
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderOption
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderSinglePickerSheet
-import cn.debubu.tingbili.core.ui.component.TingBiliLyricList
+import cn.debubu.tingbili.core.ui.component.LyricScroller
+import cn.debubu.tingbili.core.ui.component.LyricScrollMode
 import cn.debubu.tingbili.core.ui.component.LyricTone
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -343,6 +344,8 @@ fun PlayerScreen(
                     trackCount = lyrUi.subtitleTracks.size,
                     onSwitchTrack = { showSubtitleSheet = true },
                     fontScale = lyrUi.subtitleScale,
+                    scrollMode = if (lyrUi.smoothLyricScroll) LyricScrollMode.SMOOTH else LyricScrollMode.SNAP,
+                    navigationGeneration = lyrUi.navigationGeneration,
                     modifier = Modifier.fillMaxSize(),
                     onCardClick = {
                         when (lyrUi.subtitleLoadState) {
@@ -1656,6 +1659,8 @@ private fun MiniLyricCard(
     trackCount: Int = 0,
     onSwitchTrack: () -> Unit = {},
     fontScale: Float = 1f,
+    scrollMode: LyricScrollMode = LyricScrollMode.SMOOTH,
+    navigationGeneration: Int = 0,
 ) {
     val current = lyrics.getOrNull(currentIndex)?.text
     Surface(
@@ -1790,12 +1795,14 @@ private fun MiniLyricCard(
                         )
                     }
                 } else {
-                    // 窗口固定"上 2 下 7"共 10 行：锚点取窗口首行，内容超出视口时不会被
-                    // 滚动尾部钳制，字体放大后上方上下文仍保留。底部约一行白，10 行刚好填满。
-                    TingBiliLyricList(
+                    // 小卡与全屏共用统一锚定视口：当前行顶边锚在 20% 高度，近似原先“上 2 下 7”；
+                    // 顶边锚定与行高无关，字号放大后上方上下文仍在。小卡不接管拖动（整卡点击进全屏）。
+                    LyricScroller(
                         items = lyrics,
                         currentIndex = currentIndex,
-                        windowSize = 10,
+                        navigationGeneration = navigationGeneration,
+                        mode = scrollMode,
+                        anchorRatio = MINI_LYRIC_ANCHOR_RATIO,
                         key = { idx, line -> line.timeMs * 100 + idx },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) { _, line, tone ->
@@ -1838,7 +1845,7 @@ private fun MiniLyricCard(
  * 交互：点文字 = 跳到该行；点行以外的空白（上下留白、行间隙）= 收起全屏。
  * 点击区域只到文字边界，行两侧空白不再算“点中”，从根上减少误触跳转。
  *
- * 滚动、锚定、拖动接管逻辑与小卡共用 [TingBiliLyricList]，差异只在窗口与点击行为。
+ * 滚动、锚定、拖动接管逻辑与小卡共用 [LyricScroller]，差异只在锚点/间距/fade 与点击行为。
  */
 @Composable
 private fun FullscreenLyricsList(
@@ -1858,14 +1865,17 @@ private fun FullscreenLyricsList(
                 onClickLabel = "收起全屏字幕",
             ) { onExit() },
     ) {
-        TingBiliLyricList(
+        LyricScroller(
             items = state.lyrics,
             currentIndex = state.currentLyricIndex,
+            navigationGeneration = state.navigationGeneration,
+            mode = if (state.smoothLyricScroll) LyricScrollMode.SMOOTH else LyricScrollMode.SNAP,
             // timeMs 会重（AI 字幕同秒多行），key 必须唯一否则复用错位连带滚错位置
             key = { idx, line -> "$idx-${line.timeMs}" },
             anchorRatio = 1f / 3f,
             lineSpacing = FULLSCREEN_LINE_SPACING,
             fadeFraction = FULLSCREEN_FADE_FRACTION,
+            allowDragSuspend = true,
             footer = if (state.lyrics.isNotEmpty() && state.subtitleLabel != null) {
                 {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1927,6 +1937,9 @@ private data class JumpUndo(val fromMs: Long, val toLabel: String, val token: Lo
  * 行距只给 4dp：每行自带 6dp 上下内边距（点击热区），两者叠加才是行间空白（4+6+6=16dp）。
  * 原先 12dp 叠加后达 24dp，比迷你卡（2dp）松 4 倍，已按视觉稿收紧。
  */
+/** 小卡顶边锚点：20% ≈ 原窗口“上 2 下 7”的 2/10，字号放大后上下文仍按顶边保留 */
+private const val MINI_LYRIC_ANCHOR_RATIO = 0.2f
+
 private const val FULLSCREEN_FADE_FRACTION = 0.11f
 private val FULLSCREEN_LINE_SPACING = 4.dp
 

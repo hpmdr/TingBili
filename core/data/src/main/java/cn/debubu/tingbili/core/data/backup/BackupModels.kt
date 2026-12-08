@@ -103,6 +103,8 @@ data class SettingsBackup(
     val randomPlayMode: Int? = null,
     val speed: Float? = null,
     val subtitleScale: Float? = null,
+    /** 歌词逐行平滑滚动；旧备份没有此字段时保持默认（开） */
+    val smoothLyricScroll: Boolean? = null,
     val audioHwDecode: Boolean? = null,
     val audioOffload: Boolean? = null,
     val audioQuality: Int? = null,

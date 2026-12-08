@@ -121,6 +121,8 @@ data class PlayerUiState(
     val subtitleLoadState: SubtitleLoadState = SubtitleLoadState.Loading,
     /** 字幕字号缩放（0.85/1.0/1.15/1.3，全屏+迷你一起跟） */
     val subtitleScale: Float = 1f,
+    /** 歌词逐行平滑滚动（兼容聚合态；生产屏幕收 lyricUi） */
+    val smoothLyricScroll: Boolean = true,
     /** 睡眠定时剩余秒数，null=关闭 */
     val sleepRemainSec: Int? = null,
     /** 倒计时总秒数（设定值，弹窗高亮用） */
@@ -218,6 +220,9 @@ class PlayerViewModel @Inject constructor(
     /** 字幕失败重试计数：+1 即按当前曲目重走一遍 */
     private val _subtitleRetryTick = MutableStateFlow(0)
 
+    /** 歌词导航代数：变化时列表强制闪现归位，避免跳转飞越几十行 */
+    private val _lyricNavigationGeneration = MutableStateFlow(0)
+
     /**
      * 字幕是否停在断网失败上：Error 发射点置位，Ready/Empty 清零，Loading 不动
      *（加载中被断网打断时，失败稍后才到，网络恢复事件不能提前消费掉）。
@@ -228,6 +233,7 @@ class PlayerViewModel @Inject constructor(
 
     fun retrySubtitles() {
         _subtitleRetryTick.value += 1
+        _lyricNavigationGeneration.value += 1
     }
 
     // 首帧即发 Loading 占位：combine 不等字幕网络，track/进度秒出，字幕到了再补。
@@ -300,7 +306,11 @@ class PlayerViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            trackFlow.collect { selectedSubtitleIndex.value = 0 }
+            trackFlow.collect {
+                selectedSubtitleIndex.value = 0
+                // 换曲/换集：歌词整体替换，列表必须直接归位（不平滑飞越）
+                _lyricNavigationGeneration.value += 1
+            }
         }
         // 网络断开→恢复且字幕正粘在失败上：等价手动点一次卡片重试（同一入口，不开第二链路）。
         // 只认 subtitleFailed：登录态/空字幕/加载中都不动；combine 里没有网络因子就永远粘住，
@@ -471,6 +481,10 @@ class PlayerViewModel @Inject constructor(
         val subtitleTracks: List<cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack> = emptyList(),
         val subtitleIndex: Int = 0,
         val subtitleScale: Float = 1f,
+        /** 歌词滚动方式：平滑 / 当帧闪现 */
+        val smoothLyricScroll: Boolean = true,
+        /** 导航代数：跳转/切轨/换曲/重试时 +1，强制列表 SNAP 归位而不是飞越长距离 */
+        val navigationGeneration: Int = 0,
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -478,7 +492,9 @@ class PlayerViewModel @Inject constructor(
         player.state.map { it.positionMs }.distinctUntilChanged(),
         subtitleFlow,
         prefs.subtitleScale,
-    ) { positionMs, sub, subtitleScale ->
+        prefs.smoothLyricScroll,
+        _lyricNavigationGeneration,
+    ) { positionMs, sub, subtitleScale, smoothLyricScroll, navigationGeneration ->
         val lyrics = sub.lines
         val idx = if (lyrics.isEmpty()) -1 else LyricState(lyrics).indexFor(positionMs)
         LyricUiState(
@@ -490,6 +506,8 @@ class PlayerViewModel @Inject constructor(
             subtitleTracks = sub.tracks,
             subtitleIndex = sub.index,
             subtitleScale = subtitleScale,
+            smoothLyricScroll = smoothLyricScroll,
+            navigationGeneration = navigationGeneration,
         )
     }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricUiState())
@@ -522,7 +540,7 @@ class PlayerViewModel @Inject constructor(
      * 全量聚合（单测与旧调用兼容用）：生产屏幕改收 trackUi/progressUi/lyricUi，
      * 此处无生产订阅者；事件函数一律读 player.state，禁止回退到 uiState.value。
      */
-    val uiState: StateFlow<PlayerUiState> = combine(player.state, subtitleFlow, prefs.stepSec, prefs.subtitleScale) { p, sub, stepSec, subtitleScale ->
+    val uiState: StateFlow<PlayerUiState> = combine(player.state, subtitleFlow, prefs.stepSec, prefs.subtitleScale, prefs.smoothLyricScroll) { p, sub, stepSec, subtitleScale, smoothLyricScroll ->
         val lyrics = sub.lines
         val idx = if (lyrics.isEmpty()) -1 else LyricState(lyrics).indexFor(p.positionMs)
         PlayerUiState(
@@ -535,6 +553,7 @@ class PlayerViewModel @Inject constructor(
             durationMs = p.durationMs,
             stepSec = stepSec,
             subtitleScale = subtitleScale,
+            smoothLyricScroll = smoothLyricScroll,
             speed = p.speed,
             repeatMode = p.repeatMode,
             track = p.currentTrack,
@@ -573,11 +592,15 @@ class PlayerViewModel @Inject constructor(
     }
 
     /** 点击歌词行跳转到该行时间 */
-    fun seekToLyric(line: LyricLine) = player.seekTo(line.timeMs)
+    fun seekToLyric(line: LyricLine) {
+        _lyricNavigationGeneration.value += 1
+        player.seekTo(line.timeMs)
+    }
 
     /** 字幕轨切换：越界由管线钳制 */
     fun selectSubtitle(index: Int) {
         selectedSubtitleIndex.value = index
+        _lyricNavigationGeneration.value += 1
     }
 
     /** 章节点播（读常热的 player.state：uiState 自屏幕改收三层流后已无生产订阅者，读它会拿到过期初值） */

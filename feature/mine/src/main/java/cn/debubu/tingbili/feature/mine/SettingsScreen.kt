@@ -141,8 +141,8 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Filled.ClosedCaption,
                         accent = SettingAccent.PURPLE,
-                        title = "字幕字号",
-                        subtitle = "全屏与迷你字幕同步缩放",
+                        title = "字幕",
+                        subtitle = "字号与滚动方式",
                         value = subtitleScaleLabel(subtitleScale),
                         onClick = onOpenSubtitleSettings,
                     )
