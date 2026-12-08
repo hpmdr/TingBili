@@ -1673,7 +1673,8 @@ private fun MiniLyricCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                // 上下不再留 16dp：歌词区尽量吃满卡片，header 与列表仍由 spacedBy 隔开，不会重叠
+                .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
