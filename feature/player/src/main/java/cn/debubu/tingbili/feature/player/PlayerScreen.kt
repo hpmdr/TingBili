@@ -1676,7 +1676,6 @@ private fun MiniLyricCard(
                 // header 顶部 16dp 边距保留；底部不再留白，歌词区吃满卡片下半部分
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 0.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val canSwitch = status == SubtitleLoadState.Ready && trackCount > 1
             Row(verticalAlignment = Alignment.CenterVertically) {
