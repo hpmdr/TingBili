@@ -1673,8 +1673,8 @@ private fun MiniLyricCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // 上下不再留 16dp：歌词区尽量吃满卡片，header 与列表仍由 spacedBy 隔开，不会重叠
-                .padding(horizontal = 16.dp),
+                // header 顶部 16dp 边距保留；底部不再留白，歌词区吃满卡片下半部分
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 0.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1796,18 +1796,17 @@ private fun MiniLyricCard(
                         )
                     }
                 } else {
-                    // 小卡与全屏共用统一锚定视口：当前行顶边锚在 20% 高度，近似原先“上 2 下 7”；
-                    // 顶边锚定与行高无关，字号放大后上方上下文仍在。小卡不接管拖动（整卡点击进全屏）。
+                    // 小卡锚点 = 正文两行高 + 一个行间距：当前行顶边正好落在第三行，
+                    // 上方两行完整显示；不加边缘渐隐，避免首行看起来没显示完。
+                    val bodyLineHeight = with(LocalDensity.current) {
+                        (MaterialTheme.typography.bodyMedium.lineHeight * fontScale).toDp()
+                    }
                     LyricScroller(
                         items = lyrics,
                         currentIndex = currentIndex,
                         navigationGeneration = navigationGeneration,
                         mode = scrollMode,
-                        // 锚点随字号等比放大：字号越大行越高，保持上方始终约两行完整上下文
-                        anchorRatio = (MINI_LYRIC_ANCHOR_RATIO * fontScale).coerceAtMost(0.4f),
-                        // 小卡锚点按视口比例，行高随字号/两行省略变化，边缘难免切在半行上；
-                        // 和全屏一样用 DstIn 渐隐收边，截断就不会像被硬裁一刀。
-                        fadeFraction = MINI_LYRIC_FADE_FRACTION,
+                        anchorLinesPx = bodyLineHeight * 2 + 2.dp,
                         key = { idx, line -> line.timeMs * 100 + idx },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) { _, line, tone ->
@@ -1942,11 +1941,6 @@ private data class JumpUndo(val fromMs: Long, val toLabel: String, val token: Lo
  * 行距只给 4dp：每行自带 6dp 上下内边距（点击热区），两者叠加才是行间空白（4+6+6=16dp）。
  * 原先 12dp 叠加后达 24dp，比迷你卡（2dp）松 4 倍，已按视觉稿收紧。
  */
-/** 小卡顶边锚点：27%，让当前行上方完整露出两行（20% 时上一行会被切在半行上） */
-private const val MINI_LYRIC_ANCHOR_RATIO = 0.27f
-/** 小卡上下各渐隐 10%：兜住字号放大/两行文本时边缘的半行截断 */
-private const val MINI_LYRIC_FADE_FRACTION = 0.1f
-
 private const val FULLSCREEN_FADE_FRACTION = 0.11f
 private val FULLSCREEN_LINE_SPACING = 4.dp
 

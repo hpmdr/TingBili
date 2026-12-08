@@ -48,7 +48,7 @@ private fun lyricToneOf(index: Int, currentIndex: Int): LyricTone = when {
 /** 用户手动接管后，静置这么久再回到高亮行 */
 private const val FOLLOW_RESUME_DELAY_MS = 4_000L
 
-/** 上下 edge fade：DstIn 只做渐隐不改变色相；fade 只盖首尾半行，不吃有效阅读区 */
+/** 上下 edge fade：DstIn 只做渐隐不改变色相；全屏首尾半行渐隐，小卡为 0 保证首行完整 */
 private fun fadeModifier(fadeFraction: Float): Modifier {
     if (fadeFraction <= 0f) return Modifier
     return Modifier
@@ -68,15 +68,16 @@ private fun fadeModifier(fadeFraction: Float): Modifier {
 }
 
 /**
- * 统一歌词滚动视口：小卡与全屏共用，只有参数差异。
+ * 统一歌词滚动视口：小卡与全屏共用，只有定位方式差异。
  *
- * 没有窗口切片分支——列表永远是全量歌词，当前行的顶边锚在 [anchorRatio] 处。
- * 内容上下 padding 恰好等于锚线高度，因此定位不需要先测量再补偿：
- * requestScrollToItem(idx, 0) / animateScrollToItem(idx, 0) 一次到位。
+ * - 全屏：[anchorRatio] 按视口比例锚定当前行，配合上下 fade。
+ * - 小卡：[anchorLinesPx] 直接给出“上方完整行数”的像素高度（由排印公式算出），
+ *   当前行顶边锚在这条线上，于是上方两行完整显示、当前行恒为第三行。
+ *   不用视口比例估算——比例落在半行上必然切掉首行。
  *
  * 时序：SNAP 在 SideEffect 里提交（与高亮换行同帧，LaunchedEffect 会晚一帧）；
- * SMOOTH 在 LaunchedEffect 里用官方 animateScrollToItem，key 变化自动取消上一段动画。
- * 导航（generation 变化）强制 SNAP，不飞越长距离（该 API 的 spring 会随距离拉长）。
+ * SMOOTH 用官方 animateScrollToItem，key 变化自动取消上一段动画。
+ * 导航（generation 变化）强制 SNAP，不飞越长距离。
  */
 @Composable
 fun <T> LyricScroller(
@@ -85,6 +86,8 @@ fun <T> LyricScroller(
     navigationGeneration: Int,
     mode: LyricScrollMode = LyricScrollMode.SMOOTH,
     anchorRatio: Float = 1f / 3f,
+    /** 小卡专用：上方完整行数的像素高度；设置后忽略 [anchorRatio] */
+    anchorLinesPx: Dp = Dp.Unspecified,
     key: (index: Int, item: T) -> Any,
     modifier: Modifier = Modifier,
     lineSpacing: Dp = 2.dp,
@@ -92,6 +95,38 @@ fun <T> LyricScroller(
     /** 只在全屏启用：小卡整卡点击进全屏，不接管拖动 */
     allowDragSuspend: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
+    row: @Composable (index: Int, item: T, tone: LyricTone) -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val topPadding = if (anchorLinesPx != Dp.Unspecified) anchorLinesPx else maxHeight * anchorRatio
+        LyricScrollerCore(
+            items = items,
+            currentIndex = currentIndex,
+            navigationGeneration = navigationGeneration,
+            mode = mode,
+            allowDragSuspend = allowDragSuspend,
+            topPadding = topPadding,
+            lineSpacing = lineSpacing,
+            fadeFraction = fadeFraction,
+            key = key,
+            footer = footer,
+            row = row,
+        )
+    }
+}
+
+@Composable
+private fun <T> LyricScrollerCore(
+    items: List<T>,
+    currentIndex: Int,
+    navigationGeneration: Int,
+    mode: LyricScrollMode,
+    allowDragSuspend: Boolean,
+    topPadding: Dp,
+    lineSpacing: Dp,
+    fadeFraction: Float,
+    key: (index: Int, item: T) -> Any,
+    footer: (@Composable () -> Unit)?,
     row: @Composable (index: Int, item: T, tone: LyricTone) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -131,9 +166,8 @@ fun <T> LyricScroller(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val topPadding = maxHeight * anchorRatio
-        val bottomPadding = maxHeight * (1f - anchorRatio)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val bottomPadding = (maxHeight - topPadding).coerceAtLeast(0.dp)
 
         SideEffect {
             val cmd = LyricScrollPolicy.decide(
