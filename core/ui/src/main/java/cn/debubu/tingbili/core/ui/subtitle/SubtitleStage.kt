@@ -181,13 +181,14 @@ fun <T> SubtitleStage(
                 if (vpH > 0) {
                     val cfg = configNow
                     val isMini = cfg.variant == SubtitleVariant.MINI
-                    val anchor = if (isMini) {
-                        if (anchorPx != Dp.Unspecified) with(density) { anchorPx.toPx() } else vpH * 0.2f
+                    // visibleItemsInfo.offset 相对内容起点（已含 contentPadding），
+                    // 当前行顶锚在 padding 边界上，所以焦点锚点是 0，而不是视口里的锚线像素。
+                    val anchor = 0f
+                    val radiusPx = if (isMini) {
+                        (if (anchorPx != Dp.Unspecified) with(density) { anchorPx.toPx() } else vpH * 0.2f) * 1.3f
                     } else {
-                        if (anchorPx != Dp.Unspecified) with(density) { anchorPx.toPx() }
-                        else vpH * cfg.anchorRatioPercent / 100f
+                        vpH * cfg.radiusPercent / 100f
                     }
-                    val radiusPx = if (isMini) anchor * 1.3f else vpH * cfg.radiusPercent / 100f
                     visible.clear()
                     info.visibleItemsInfo.forEach { item ->
                         val idx = item.index
@@ -220,17 +221,11 @@ fun <T> SubtitleStage(
         val topPadding = if (anchorPx != Dp.Unspecified) anchorPx
         else maxHeight * config.anchorRatioPercent / 100f
         val bottomPadding = (maxHeight - topPadding).coerceAtLeast(0.dp)
-        // scrollToItem(index, 0) 把行顶放到视口顶端，不是内容 padding 的锚线。
-        // 负 offset 让当前行顶正好落在锚线上，焦点权重峰值才会与扫光行是同一行。
-        val anchorScrollOffset = -with(density) {
-            if (anchorPx != Dp.Unspecified) anchorPx.toPx()
-            else maxHeight.toPx() * config.anchorRatioPercent / 100f
-        }.toInt()
 
         SideEffect {
             if (currentIndex !in items.indices || suspendedNow) return@SideEffect
             if (navigationGeneration != lastApplied[1]) {
-                listState.requestScrollToItem(currentIndex, scrollOffset = anchorScrollOffset)
+                listState.requestScrollToItem(currentIndex, scrollOffset = 0)
                 lastApplied[0] = currentIndex
                 lastApplied[1] = navigationGeneration
             }
@@ -243,7 +238,7 @@ fun <T> SubtitleStage(
             lastApplied[0] = currentIndex
             lastApplied[1] = navigationGeneration
             try {
-                listState.animateScrollToItem(currentIndex, scrollOffset = anchorScrollOffset)
+                listState.animateScrollToItem(currentIndex, scrollOffset = 0)
             } catch (_: CancellationException) {
                 // 拖动/下一行/销毁都会取消，恢复后由最后一次输入重新决策
             }
@@ -327,14 +322,14 @@ fun <T> SubtitleStage(
     }
 }
 
-/** 排印公式与设置页预览同源：全屏 16sp×1.25，小卡 14sp×1.1，字号与行高同倍放大。 */
+/** 排印与交互原型 demo ⑤ 一致：全屏 titleMedium(16sp)、小卡 bodySmall(12sp)，
+ * 只乘用户的字号系数，不再额外放大；焦点缩放由 graphicsLayer 的 0.88~1.14 负责。 */
 @Composable
 private fun subtitleStyle(variant: SubtitleVariant, fontScale: Float): androidx.compose.ui.text.TextStyle {
     val base = if (variant == SubtitleVariant.MINI) {
-        MaterialTheme.typography.bodyMedium
+        MaterialTheme.typography.bodySmall
     } else {
         MaterialTheme.typography.titleMedium
     }
-    val factor = if (variant == SubtitleVariant.MINI) 1.1f * fontScale else 1.25f * fontScale
-    return base.copy(fontSize = base.fontSize * factor, lineHeight = base.lineHeight * factor)
+    return base.copy(fontSize = base.fontSize * fontScale, lineHeight = base.lineHeight * fontScale)
 }

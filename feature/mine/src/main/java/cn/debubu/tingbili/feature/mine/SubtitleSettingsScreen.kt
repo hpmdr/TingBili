@@ -183,8 +183,8 @@ private fun SubtitlePreviewCard(
     val bright = MaterialTheme.colorScheme.primary
     val radiusRows = radius / 20f
     val style = MaterialTheme.typography.titleMedium.copy(
-        fontSize = MaterialTheme.typography.titleMedium.fontSize * 1.25f * subtitleScale,
-        lineHeight = MaterialTheme.typography.titleMedium.lineHeight * 1.25f * subtitleScale,
+        fontSize = MaterialTheme.typography.titleMedium.fontSize * subtitleScale,
+        lineHeight = MaterialTheme.typography.titleMedium.lineHeight * subtitleScale,
     )
     Column(
         modifier = Modifier
