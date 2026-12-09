@@ -7,9 +7,11 @@
   `QualityScreen` / `CoverSettingsScreen` / `SubtitleSettingsScreen` / `AudioDecodersScreen` 的唯一父入口都是播放设置。
   播放封面（`CoverSettingsScreen`，2026-11-27）是独立子页：单选「BV 封面 / BV 首帧」+
   仅首帧模式下展示的子开关「单 P 仍用 BV 封面」，同屏渐进披露（依赖子项不放进选择弹层）。
-  字幕（`SubtitleSettingsScreen`，2026-12-08 由「字幕字号」改名）也是独立子页：顶部预览卡按播放页全屏字幕公式
-  （`core/ui` 的 `SubtitleTypography`，与 `PlayerScreen` 同源）实时渲染三行样例，下方四档字号单选 +
-  「平滑滚动」开关（默认开，关闭则逐行闪现），点选即时落盘，无「应用」按钮；
+  字幕（`SubtitleSettingsScreen`，2026-12-09 整页重写）独立子页：置顶实时预览（全屏三行 + 小卡三行，
+  与 `core/ui/subtitle` 的新视口共用焦点公式，扫光开关决定中行亮层）；
+  字号用横向 chips 四档；全屏效果含焦点半径（20~90%，默认 40）、放大程度（100~130%，默认 114）、
+  行内扫光开关（默认开，可关）、边缘渐隐开关（默认开，可关）；小卡渐变过渡开关（默认开，可关）。
+  旧 `SubtitleTypography` / `smoothLyricScroll` 已删除，所有改动即时落盘，无「应用」按钮；
 - 存储与缓存（`StorageSettingsScreen` + `StorageSettingsViewModel`，单页）：用量总览 / 分别清理（音频/图片/字幕）/ 音频上限 / 全部清空。
 - 通用（`GeneralSettingsScreen` + `GeneralSettingsViewModel`）：B 站图片格式 / 首页推荐词 / 关于。
 - 已删除：`OtherSettings*`（名实不符的中转页）、`CacheRoute`（合并进存储单页）。

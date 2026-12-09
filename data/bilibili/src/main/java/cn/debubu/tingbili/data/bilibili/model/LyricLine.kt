@@ -6,5 +6,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class LyricLine(
     val timeMs: Long,
-    val text: String
+    val text: String,
+    /** 行结束时间（字幕 DTO 的 to）；旧快照没有此字段时为 0，渲染侧按下一行起点兜底 */
+    val endMs: Long = 0,
 )

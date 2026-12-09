@@ -108,10 +108,23 @@ data class SubtitleResult(
     val isAi: Boolean = false,
 )
 
-/** 字幕正文 → 逐行歌词；空行丢掉，按开始时间升序 */
-fun SubtitleFile.toLyricLines(): List<LyricLine> =
-    body.asSequence()
+private const val DEFAULT_LINE_DURATION_MS = 2500L
+
+/** 字幕正文 → 逐行歌词；空行丢掉，按开始时间升序，并保留行尾时间供行内扫光使用。 */
+fun SubtitleFile.toLyricLines(): List<LyricLine> {
+    val sorted = body.asSequence()
         .filter { it.content.isNotBlank() }
         .sortedBy { it.from }
-        .map { LyricLine((it.from * 1000).toLong(), it.content.trim()) }
         .toList()
+    return sorted.mapIndexed { idx, item ->
+        val start = (item.from * 1000).toLong()
+        val to = (item.to * 1000).toLong()
+        val nextStart = sorted.getOrNull(idx + 1)?.let { (it.from * 1000).toLong() }
+        val end = when {
+            to > start -> to
+            nextStart != null && nextStart > start -> nextStart
+            else -> start + DEFAULT_LINE_DURATION_MS
+        }
+        LyricLine(timeMs = start, text = item.content.trim(), endMs = end)
+    }
+}

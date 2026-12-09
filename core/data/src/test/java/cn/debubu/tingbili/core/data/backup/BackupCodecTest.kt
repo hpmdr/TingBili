@@ -20,7 +20,11 @@ class BackupCodecTest {
                     coverDisplayMode = CoverDisplayMode.FIRST_FRAME.name,
                     singlePartUsesBvCover = true,
                     showQueueNumber = false,
-                    smoothLyricScroll = false,
+                    fullscreenFocusRadius = 55,
+                    fullscreenScaleMax = 120,
+                    karaokeSweep = false,
+                    edgeFade = false,
+                    miniGradient = false,
                     homeKeywords = listOf("悬疑", "有声书"),
                     searchHistory = listOf("盗墓"),
                 ),
@@ -66,5 +70,22 @@ class BackupCodecTest {
         """.trimIndent()
         val decoded = BackupCodec.decode(raw).getOrThrow()
         assertEquals(20, decoded.data.settings.stepSec)
+    }
+
+    @Test
+    fun `old backup with removed smooth scroll field still decodes`() {
+        val raw = """
+            {
+              "format": "tingbili-backup",
+              "formatVersion": 1,
+              "data": {
+                "settings": {"stepSec": 20, "smoothLyricScroll": false},
+                "folders": []
+              }
+            }
+        """.trimIndent()
+        val decoded = BackupCodec.decode(raw).getOrThrow()
+        assertEquals(20, decoded.data.settings.stepSec)
+        assertEquals(null, decoded.data.settings.fullscreenFocusRadius)
     }
 }

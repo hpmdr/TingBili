@@ -103,8 +103,16 @@ data class SettingsBackup(
     val randomPlayMode: Int? = null,
     val speed: Float? = null,
     val subtitleScale: Float? = null,
-    /** 歌词逐行平滑滚动；旧备份没有此字段时保持默认（开） */
-    val smoothLyricScroll: Boolean? = null,
+    /** 全屏歌词焦点半径（20~90，默认 40） */
+    val fullscreenFocusRadius: Int? = null,
+    /** 全屏当前行最大缩放（100~130，默认 114） */
+    val fullscreenScaleMax: Int? = null,
+    /** 全屏行内软边扫光（默认开） */
+    val karaokeSweep: Boolean? = null,
+    /** 全屏视口上下渐隐（默认开） */
+    val edgeFade: Boolean? = null,
+    /** 小卡行间连续渐变（默认开） */
+    val miniGradient: Boolean? = null,
     val audioHwDecode: Boolean? = null,
     val audioOffload: Boolean? = null,
     val audioQuality: Int? = null,

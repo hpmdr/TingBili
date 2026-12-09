@@ -84,18 +84,33 @@ class SubtitleDtoTest {
     }
 
     @Test
-    fun `body sorted by start time with blanks dropped`() {
+    fun `body sorted by start time with blanks dropped and end time kept`() {
         val lines = SubtitleFile(
             body = listOf(
-                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 2.0, content = " 第二句 "),
-                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 0.0, content = "第一句"),
+                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 2.0, to = 4.0, content = " 第二句 "),
+                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 0.0, to = 1.8, content = "第一句"),
                 cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 1.0, content = "  "),
             )
         ).toLyricLines()
 
         assertEquals(2, lines.size)
         assertEquals("第一句", lines[0].text)
+        assertEquals(1800L, lines[0].endMs)
         assertEquals(2000L, lines[1].timeMs)
         assertEquals("第二句", lines[1].text)
+        assertEquals(4000L, lines[1].endMs)
+    }
+
+    @Test
+    fun `missing or invalid end time falls back to next line start`() {
+        val lines = SubtitleFile(
+            body = listOf(
+                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 0.0, to = 0.0, content = "第一行"),
+                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 3.0, to = 2.0, content = "第二行"),
+            )
+        ).toLyricLines()
+
+        assertEquals(3000L, lines[0].endMs)
+        assertEquals(5500L, lines[1].endMs)
     }
 }

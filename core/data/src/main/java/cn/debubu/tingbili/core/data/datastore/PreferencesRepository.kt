@@ -101,8 +101,16 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     }
     /** 字幕字号缩放（全屏+迷你一起跟，默认 1.0，落盘钳制防极端值） */
     val subtitleScale: Flow<Float> = ds.data.map { (it[SUBTITLE_SCALE] ?: 1f).coerceIn(0.85f, 1.3f) }
-    /** 字幕逐行推进是否平滑滚动（默认开；关闭为当帧闪现，更稳更省电） */
-    val smoothLyricScroll: Flow<Boolean> = ds.data.map { it[SMOOTH_LYRIC_SCROLL] ?: true }
+    /** 全屏歌词焦点半径（视口高度百分比 20~90，默认 40） */
+    val fullscreenFocusRadius: Flow<Int> = ds.data.map { (it[FULLSCREEN_FOCUS_RADIUS] ?: 40).coerceIn(20, 90) }
+    /** 全屏当前行最大缩放（百分比 100~130，默认 114；最小缩放固定 88） */
+    val fullscreenScaleMax: Flow<Int> = ds.data.map { (it[FULLSCREEN_SCALE_MAX] ?: 114).coerceIn(100, 130) }
+    /** 全屏当前行行内软边扫光（默认开） */
+    val karaokeSweep: Flow<Boolean> = ds.data.map { it[KARAOKE_SWEEP] ?: true }
+    /** 全屏视口上下渐隐（默认开） */
+    val edgeFade: Flow<Boolean> = ds.data.map { it[EDGE_FADE] ?: true }
+    /** 小卡行间连续渐变（默认开；关闭为固定灰阶） */
+    val miniGradient: Flow<Boolean> = ds.data.map { it[MINI_GRADIENT] ?: true }
     /** 音频优先硬解（设置页开关，默认开；开则硬解优先、失败自动回落软解） */
     val audioHwDecode: Flow<Boolean> = ds.data.map { it[AUDIO_HW_DECODE] ?: true }
     /** DSP 音频卸载（设置页开关，默认开；开后条件满足时整条管线交 DSP，AP 休眠） */
@@ -220,8 +228,24 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         ds.edit { it[SUBTITLE_SCALE] = v.coerceIn(0.85f, 1.3f) }
     }
 
-    suspend fun setSmoothLyricScroll(enabled: Boolean) {
-        ds.edit { it[SMOOTH_LYRIC_SCROLL] = enabled }
+    suspend fun setFullscreenFocusRadius(v: Int) {
+        ds.edit { it[FULLSCREEN_FOCUS_RADIUS] = v.coerceIn(20, 90) }
+    }
+
+    suspend fun setFullscreenScaleMax(v: Int) {
+        ds.edit { it[FULLSCREEN_SCALE_MAX] = v.coerceIn(100, 130) }
+    }
+
+    suspend fun setKaraokeSweep(enabled: Boolean) {
+        ds.edit { it[KARAOKE_SWEEP] = enabled }
+    }
+
+    suspend fun setEdgeFade(enabled: Boolean) {
+        ds.edit { it[EDGE_FADE] = enabled }
+    }
+
+    suspend fun setMiniGradient(enabled: Boolean) {
+        ds.edit { it[MINI_GRADIENT] = enabled }
     }
 
     suspend fun setSleepFinishChapter(v: Boolean) {
@@ -460,7 +484,11 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             randomPlayMode = p[RANDOM_PLAY_MODE],
             speed = p[SPEED],
             subtitleScale = p[SUBTITLE_SCALE],
-            smoothLyricScroll = p[SMOOTH_LYRIC_SCROLL],
+            fullscreenFocusRadius = p[FULLSCREEN_FOCUS_RADIUS],
+            fullscreenScaleMax = p[FULLSCREEN_SCALE_MAX],
+            karaokeSweep = p[KARAOKE_SWEEP],
+            edgeFade = p[EDGE_FADE],
+            miniGradient = p[MINI_GRADIENT],
             audioHwDecode = p[AUDIO_HW_DECODE],
             audioOffload = p[AUDIO_OFFLOAD],
             audioQuality = p[AUDIO_QUALITY],
@@ -494,7 +522,11 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             s.randomPlayMode?.let { p[RANDOM_PLAY_MODE] = it }
             s.speed?.let { if (it.isFinite()) p[SPEED] = it.coerceIn(MIN_SPEED, MAX_SPEED) }
             s.subtitleScale?.let { p[SUBTITLE_SCALE] = it.coerceIn(0.85f, 1.3f) }
-            s.smoothLyricScroll?.let { p[SMOOTH_LYRIC_SCROLL] = it }
+            s.fullscreenFocusRadius?.let { p[FULLSCREEN_FOCUS_RADIUS] = it.coerceIn(20, 90) }
+            s.fullscreenScaleMax?.let { p[FULLSCREEN_SCALE_MAX] = it.coerceIn(100, 130) }
+            s.karaokeSweep?.let { p[KARAOKE_SWEEP] = it }
+            s.edgeFade?.let { p[EDGE_FADE] = it }
+            s.miniGradient?.let { p[MINI_GRADIENT] = it }
             s.audioHwDecode?.let { p[AUDIO_HW_DECODE] = it }
             s.audioOffload?.let {
                 p[AUDIO_OFFLOAD] = it
@@ -547,7 +579,11 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val RANDOM_PLAY_MODE = intPreferencesKey("random_play_mode")
         val SPEED = floatPreferencesKey("speed")
         val SUBTITLE_SCALE = floatPreferencesKey("subtitle_scale")
-        val SMOOTH_LYRIC_SCROLL = booleanPreferencesKey("smooth_lyric_scroll")
+        val FULLSCREEN_FOCUS_RADIUS = intPreferencesKey("fullscreen_focus_radius")
+        val FULLSCREEN_SCALE_MAX = intPreferencesKey("fullscreen_scale_max")
+        val KARAOKE_SWEEP = booleanPreferencesKey("karaoke_sweep")
+        val EDGE_FADE = booleanPreferencesKey("edge_fade")
+        val MINI_GRADIENT = booleanPreferencesKey("mini_gradient")
         val AUDIO_HW_DECODE = androidx.datastore.preferences.core.booleanPreferencesKey("audio_hw_decode")
         val AUDIO_OFFLOAD = androidx.datastore.preferences.core.booleanPreferencesKey("audio_offload")
         /**

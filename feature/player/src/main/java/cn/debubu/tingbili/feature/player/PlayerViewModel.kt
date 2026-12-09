@@ -121,8 +121,7 @@ data class PlayerUiState(
     val subtitleLoadState: SubtitleLoadState = SubtitleLoadState.Loading,
     /** 字幕字号缩放（0.85/1.0/1.15/1.3，全屏+迷你一起跟） */
     val subtitleScale: Float = 1f,
-    /** 歌词逐行平滑滚动（兼容聚合态；生产屏幕收 lyricUi） */
-    val smoothLyricScroll: Boolean = true,
+
     /** 睡眠定时剩余秒数，null=关闭 */
     val sleepRemainSec: Int? = null,
     /** 倒计时总秒数（设定值，弹窗高亮用） */
@@ -481,36 +480,72 @@ class PlayerViewModel @Inject constructor(
         val subtitleTracks: List<cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack> = emptyList(),
         val subtitleIndex: Int = 0,
         val subtitleScale: Float = 1f,
-        /** 歌词滚动方式：平滑 / 当帧闪现 */
-        val smoothLyricScroll: Boolean = true,
+        /** 全屏歌词焦点半径（视口百分比，默认 40） */
+        val focusRadius: Int = 40,
+        /** 全屏当前行最大缩放（百分比，默认 114） */
+        val scaleMax: Int = 114,
+        /** 全屏行内软边扫光（默认开） */
+        val karaokeSweep: Boolean = true,
+        /** 全屏视口上下渐隐（默认开） */
+        val edgeFade: Boolean = true,
+        /** 小卡行间连续渐变（默认开） */
+        val miniGradient: Boolean = true,
         /** 导航代数：跳转/切轨/换曲/重试时 +1，强制列表 SNAP 归位而不是飞越长距离 */
         val navigationGeneration: Int = 0,
     )
 
+    private data class LyricConfig(
+        val subtitleScale: Float,
+        val focusRadius: Int,
+        val scaleMax: Int,
+        val karaokeSweep: Boolean,
+        val edgeFade: Boolean,
+        val miniGradient: Boolean,
+    )
+
+    val lyricUi: StateFlow<LyricUiState> = buildLyricUi()
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val lyricUi: StateFlow<LyricUiState> = combine(
-        player.state.map { it.positionMs }.distinctUntilChanged(),
-        subtitleFlow,
-        prefs.subtitleScale,
-        prefs.smoothLyricScroll,
-        _lyricNavigationGeneration,
-    ) { positionMs, sub, subtitleScale, smoothLyricScroll, navigationGeneration ->
-        val lyrics = sub.lines
-        val idx = if (lyrics.isEmpty()) -1 else LyricState(lyrics).indexFor(positionMs)
-        LyricUiState(
-            lyrics = lyrics,
-            currentLyricIndex = idx,
-            subtitleLoadState = sub.status,
-            subtitleLabel = sub.label,
-            subtitleIsAi = sub.isAi,
-            subtitleTracks = sub.tracks,
-            subtitleIndex = sub.index,
-            subtitleScale = subtitleScale,
-            smoothLyricScroll = smoothLyricScroll,
-            navigationGeneration = navigationGeneration,
-        )
-    }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricUiState())
+    private fun buildLyricUi(): StateFlow<LyricUiState> {
+        val prefsFlow = combine(
+            prefs.subtitleScale,
+            prefs.fullscreenFocusRadius,
+            prefs.fullscreenScaleMax,
+            prefs.karaokeSweep,
+            prefs.edgeFade,
+        ) { scale, radius, max, sweep, fade ->
+            LyricConfig(scale, radius, max, sweep, fade, miniGradient = true)
+        }
+        val configFlow = combine(prefsFlow, prefs.miniGradient) { cfg, mini ->
+            cfg.copy(miniGradient = mini)
+        }
+        return combine(
+            player.state.map { it.positionMs }.distinctUntilChanged(),
+            subtitleFlow,
+            configFlow,
+            _lyricNavigationGeneration,
+        ) { positionMs, sub, cfg, navigationGeneration ->
+            val lyrics = sub.lines
+            val idx = if (lyrics.isEmpty()) -1 else LyricState(lyrics).indexFor(positionMs)
+            LyricUiState(
+                lyrics = lyrics,
+                currentLyricIndex = idx,
+                subtitleLoadState = sub.status,
+                subtitleLabel = sub.label,
+                subtitleIsAi = sub.isAi,
+                subtitleTracks = sub.tracks,
+                subtitleIndex = sub.index,
+                subtitleScale = cfg.subtitleScale,
+                focusRadius = cfg.focusRadius,
+                scaleMax = cfg.scaleMax,
+                karaokeSweep = cfg.karaokeSweep,
+                edgeFade = cfg.edgeFade,
+                miniGradient = cfg.miniGradient,
+                navigationGeneration = navigationGeneration,
+            )
+        }.distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LyricUiState())
+    }
 
 
     /** 播放信息快照: 解码器/方式/offload/格式/倍速, 右上播放信息入口读取. */
@@ -540,7 +575,7 @@ class PlayerViewModel @Inject constructor(
      * 全量聚合（单测与旧调用兼容用）：生产屏幕改收 trackUi/progressUi/lyricUi，
      * 此处无生产订阅者；事件函数一律读 player.state，禁止回退到 uiState.value。
      */
-    val uiState: StateFlow<PlayerUiState> = combine(player.state, subtitleFlow, prefs.stepSec, prefs.subtitleScale, prefs.smoothLyricScroll) { p, sub, stepSec, subtitleScale, smoothLyricScroll ->
+    val uiState: StateFlow<PlayerUiState> = combine(player.state, subtitleFlow, prefs.stepSec, prefs.subtitleScale) { p, sub, stepSec, subtitleScale ->
         val lyrics = sub.lines
         val idx = if (lyrics.isEmpty()) -1 else LyricState(lyrics).indexFor(p.positionMs)
         PlayerUiState(
@@ -553,7 +588,6 @@ class PlayerViewModel @Inject constructor(
             durationMs = p.durationMs,
             stepSec = stepSec,
             subtitleScale = subtitleScale,
-            smoothLyricScroll = smoothLyricScroll,
             speed = p.speed,
             repeatMode = p.repeatMode,
             track = p.currentTrack,

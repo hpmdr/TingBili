@@ -52,11 +52,39 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setSubtitleScale(v) }
     }
 
-    /** 歌词逐行平滑滚动（默认开；关闭为当帧闪现） */
-    val smoothLyricScroll: StateFlow<Boolean> = prefs.smoothLyricScroll
+    /** 全屏歌词焦点半径（20~90%，默认 40） */
+    val fullscreenFocusRadius: StateFlow<Int> = prefs.fullscreenFocusRadius
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 40)
+    fun setFullscreenFocusRadius(v: Int) {
+        viewModelScope.launch { prefs.setFullscreenFocusRadius(v) }
+    }
+
+    /** 全屏当前行最大缩放（100~130%，默认 114） */
+    val fullscreenScaleMax: StateFlow<Int> = prefs.fullscreenScaleMax
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 114)
+    fun setFullscreenScaleMax(v: Int) {
+        viewModelScope.launch { prefs.setFullscreenScaleMax(v) }
+    }
+
+    /** 全屏行内软边扫光（默认开，可关） */
+    val karaokeSweep: StateFlow<Boolean> = prefs.karaokeSweep
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-    fun setSmoothLyricScroll(enabled: Boolean) {
-        viewModelScope.launch { prefs.setSmoothLyricScroll(enabled) }
+    fun setKaraokeSweep(enabled: Boolean) {
+        viewModelScope.launch { prefs.setKaraokeSweep(enabled) }
+    }
+
+    /** 全屏视口上下渐隐（默认开） */
+    val edgeFade: StateFlow<Boolean> = prefs.edgeFade
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    fun setEdgeFade(enabled: Boolean) {
+        viewModelScope.launch { prefs.setEdgeFade(enabled) }
+    }
+
+    /** 小卡行间连续渐变（默认开） */
+    val miniGradient: StateFlow<Boolean> = prefs.miniGradient
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    fun setMiniGradient(enabled: Boolean) {
+        viewModelScope.launch { prefs.setMiniGradient(enabled) }
     }
 
     val coverDisplayMode: StateFlow<CoverDisplayMode> = prefs.coverDisplayMode.stateIn(

@@ -65,15 +65,31 @@ class SettingsViewModelTest {
         assertEquals(1.3f, prefs.subtitleScale.first())
     }
 
-    @Test fun `smooth lyric scroll defaults on and persists`() = runTest(dispatcher) {
-        assertEquals(true, prefs.smoothLyricScroll.first())
+    @Test fun `subtitle effect settings default and persist with clamps`() = runTest(dispatcher) {
+        assertEquals(40, prefs.fullscreenFocusRadius.first())
+        assertEquals(114, prefs.fullscreenScaleMax.first())
+        assertEquals(true, prefs.karaokeSweep.first())
+        assertEquals(true, prefs.edgeFade.first())
+        assertEquals(true, prefs.miniGradient.first())
+
         val vm = SettingsViewModel(prefs)
-        vm.setSmoothLyricScroll(false)
+        vm.setFullscreenFocusRadius(55)
+        vm.setFullscreenScaleMax(125)
+        vm.setKaraokeSweep(false)
+        vm.setEdgeFade(false)
+        vm.setMiniGradient(false)
         advanceUntilIdle()
-        assertEquals(false, prefs.smoothLyricScroll.first())
-        vm.setSmoothLyricScroll(true)
+        assertEquals(55, prefs.fullscreenFocusRadius.first())
+        assertEquals(125, prefs.fullscreenScaleMax.first())
+        assertEquals(false, prefs.karaokeSweep.first())
+        assertEquals(false, prefs.edgeFade.first())
+        assertEquals(false, prefs.miniGradient.first())
+
+        vm.setFullscreenFocusRadius(200)
+        vm.setFullscreenScaleMax(5)
         advanceUntilIdle()
-        assertEquals(true, prefs.smoothLyricScroll.first())
+        assertEquals(90, prefs.fullscreenFocusRadius.first())
+        assertEquals(100, prefs.fullscreenScaleMax.first())
     }
 
     @Test fun `step coerced in range 5 to 60`() = runTest(dispatcher) {

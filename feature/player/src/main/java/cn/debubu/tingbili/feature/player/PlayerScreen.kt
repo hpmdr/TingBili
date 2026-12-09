@@ -109,6 +109,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -153,6 +154,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalTime
@@ -163,12 +165,11 @@ import cn.debubu.tingbili.core.ui.LocalCoverDisplayMode
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
-import cn.debubu.tingbili.core.ui.SubtitleTypography
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderOption
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderSinglePickerSheet
-import cn.debubu.tingbili.core.ui.component.LyricScroller
-import cn.debubu.tingbili.core.ui.component.LyricScrollMode
-import cn.debubu.tingbili.core.ui.component.LyricTone
+import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
+import cn.debubu.tingbili.core.ui.subtitle.SubtitleStage
+import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
@@ -203,6 +204,7 @@ fun PlayerScreen(
     // 顶层订阅会让整个播放页 body 每秒重跑一次（REVIEW_REPORT B-03）。
     // 各子组件自己收（见 ProgressBarSection / PlayerAuxBarSection / SleepTimerSheetSection）。
     val lyrUi by vm.lyricUi.collectAsStateWithLifecycle()
+    val progressFlow = vm.progressUi
     val pipelineInfo by vm.pipelineInfo.collectAsStateWithLifecycle()
     val qualityLabel by vm.audioQualityLabel.collectAsStateWithLifecycle()
     val audioOptions by vm.audioOptions.collectAsStateWithLifecycle()
@@ -344,8 +346,14 @@ fun PlayerScreen(
                     trackCount = lyrUi.subtitleTracks.size,
                     onSwitchTrack = { showSubtitleSheet = true },
                     fontScale = lyrUi.subtitleScale,
-                    scrollMode = if (lyrUi.smoothLyricScroll) LyricScrollMode.SMOOTH else LyricScrollMode.SNAP,
                     navigationGeneration = lyrUi.navigationGeneration,
+                    config = SubtitleFocusConfig(
+                        variant = SubtitleVariant.MINI,
+                        miniGradient = lyrUi.miniGradient,
+                    ),
+                    positionFlow = progressFlow,
+                    isPlaying = trackUi.isPlaying,
+                    speed = trackUi.speed,
                     modifier = Modifier.fillMaxSize(),
                     onCardClick = {
                         when (lyrUi.subtitleLoadState) {
@@ -380,6 +388,9 @@ fun PlayerScreen(
                         },
                         onExit = { lyricFullscreen = false },
                         isLoading = trackUi.isLoading,
+                        positionFlow = progressFlow,
+                        isPlaying = trackUi.isPlaying,
+                        speed = trackUi.speed,
                     )
                     undoJump?.let { undo ->
                         UndoJumpHint(
@@ -1659,9 +1670,13 @@ private fun MiniLyricCard(
     trackCount: Int = 0,
     onSwitchTrack: () -> Unit = {},
     fontScale: Float = 1f,
-    scrollMode: LyricScrollMode = LyricScrollMode.SMOOTH,
     navigationGeneration: Int = 0,
+    config: SubtitleFocusConfig = SubtitleFocusConfig(SubtitleVariant.MINI),
+    positionFlow: StateFlow<PlayerViewModel.ProgressUiState>,
+    isPlaying: Boolean = false,
+    speed: Float = 1f,
 ) {
+    val progress by positionFlow.collectAsStateWithLifecycle()
     val current = lyrics.getOrNull(currentIndex)?.text
     Surface(
         onClick = onCardClick,
@@ -1800,42 +1815,22 @@ private fun MiniLyricCard(
                     val bodyLineHeight = with(LocalDensity.current) {
                         (MaterialTheme.typography.bodyMedium.lineHeight * fontScale).toDp()
                     }
-                    LyricScroller(
+                    SubtitleStage(
                         items = lyrics,
                         currentIndex = currentIndex,
                         navigationGeneration = navigationGeneration,
-                        mode = scrollMode,
-                        anchorLinesPx = bodyLineHeight * 2 + 2.dp,
+                        config = config,
+                        fontScale = fontScale,
+                        positionMs = progress.positionMs,
+                        isPlaying = isPlaying,
+                        speed = speed,
+                        anchorPx = bodyLineHeight * 2 + 2.dp,
                         key = { idx, line -> line.timeMs * 100 + idx },
+                        text = { it.text },
+                        startMs = { it.timeMs },
+                        endMs = { it.endMs },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                    ) { _, line, tone ->
-                        if (line.text.isNotBlank()) {
-                            val isCurrent = tone == LyricTone.Current
-                            Text(
-                                text = line.text,
-                                style = if (isCurrent) {
-                                    MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = MaterialTheme.typography.titleMedium.fontSize * fontScale,
-                                    )
-                                } else {
-                                    MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = MaterialTheme.typography.bodyMedium.fontSize * fontScale,
-                                    )
-                                },
-                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                color = when (tone) {
-                                    LyricTone.Current -> MaterialTheme.colorScheme.primary
-                                    LyricTone.Near -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    LyricTone.Faded ->
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                },
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -1848,7 +1843,7 @@ private fun MiniLyricCard(
  * 交互：点文字 = 跳到该行；点行以外的空白（上下留白、行间隙）= 收起全屏。
  * 点击区域只到文字边界，行两侧空白不再算“点中”，从根上减少误触跳转。
  *
- * 滚动、锚定、拖动接管逻辑与小卡共用 [LyricScroller]，差异只在锚点/间距/fade 与点击行为。
+ * 滚动、锚定、拖动接管与焦点渐变与小卡共用 [SubtitleStage]，差异只在锚点/配置与点击行为。
  */
 @Composable
 private fun FullscreenLyricsList(
@@ -1856,7 +1851,18 @@ private fun FullscreenLyricsList(
     onSeekLyric: (cn.debubu.tingbili.data.bilibili.model.LyricLine) -> Unit,
     onExit: () -> Unit,
     isLoading: Boolean,
+    positionFlow: StateFlow<PlayerViewModel.ProgressUiState>,
+    isPlaying: Boolean,
+    speed: Float,
 ) {
+    val progress by positionFlow.collectAsStateWithLifecycle()
+    val config = SubtitleFocusConfig(
+        variant = SubtitleVariant.FULLSCREEN,
+        radiusPercent = state.focusRadius,
+        scaleMaxPercent = state.scaleMax,
+        sweep = state.karaokeSweep,
+        edgeFade = state.edgeFade,
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1868,17 +1874,29 @@ private fun FullscreenLyricsList(
                 onClickLabel = "收起全屏字幕",
             ) { onExit() },
     ) {
-        LyricScroller(
+        SubtitleStage(
             items = state.lyrics,
             currentIndex = state.currentLyricIndex,
             navigationGeneration = state.navigationGeneration,
-            mode = if (state.smoothLyricScroll) LyricScrollMode.SMOOTH else LyricScrollMode.SNAP,
+            config = config,
+            fontScale = state.subtitleScale,
+            positionMs = progress.positionMs,
+            isPlaying = isPlaying,
+            speed = speed,
             // timeMs 会重（AI 字幕同秒多行），key 必须唯一否则复用错位连带滚错位置
             key = { idx, line -> "$idx-${line.timeMs}" },
-            anchorRatio = 1f / 3f,
+            text = { it.text },
+            startMs = { it.timeMs },
+            endMs = { it.endMs },
+            anchorPx = Dp.Unspecified,
             lineSpacing = FULLSCREEN_LINE_SPACING,
-            fadeFraction = FULLSCREEN_FADE_FRACTION,
             allowDragSuspend = true,
+            // 只有文字可点：包装层用 exact 尺寸且行两侧空白留给“点空白退出”
+            onRowClick = { idx ->
+                state.lyrics.getOrNull(idx)?.let { line ->
+                    if (!isLoading) onSeekLyric(line)
+                }
+            },
             footer = if (state.lyrics.isNotEmpty() && state.subtitleLabel != null) {
                 {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1898,35 +1916,7 @@ private fun FullscreenLyricsList(
             } else {
                 null
             },
-        ) { _, line, tone ->
-            val isCurrent = tone == LyricTone.Current
-            Text(
-                text = line.text,
-                // 高亮 titleMedium(16sp)×1.25、正文 bodyMedium(14sp)×1.1，行高同倍放大保固定行高比；
-                // 与「字幕字号」设置页预览共用 [SubtitleTypography]，两处不会漂移
-                style = if (isCurrent) {
-                    SubtitleTypography.highlight(state.subtitleScale)
-                } else {
-                    SubtitleTypography.body(state.subtitleScale)
-                },
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                color = when (tone) {
-                    LyricTone.Current -> MaterialTheme.colorScheme.primary
-                    LyricTone.Near -> MaterialTheme.colorScheme.onSurfaceVariant
-                    LyricTone.Faded -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                },
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                // 不铺满整行：只有文字（含少量内边距）可点，行两侧空白留给“点空白退出”
-                // （小卡是 fillMaxWidth 整行宽，这里为保退出手势不能照搬）
-                // 高亮与非高亮用同一内边距：顶边锚定的位移与行高无关，对称边距不会引入行间差
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !isLoading) { onSeekLyric(line) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
+        )
         // 顶部药丸已去掉（会压住第一屏字幕）：退出靠点空白处，读屏走外层容器的“收起全屏字幕”操作
     }
 }
@@ -1935,12 +1925,9 @@ private fun FullscreenLyricsList(
 private data class JumpUndo(val fromMs: Long, val toLabel: String, val token: Long)
 
 /**
- * 全屏字幕的 fade/行距（排印倍数见 [SubtitleTypography]）：上下 fade 各占约 11% 视口。
- *
- * 行距只给 4dp：每行自带 6dp 上下内边距（点击热区），两者叠加才是行间空白（4+6+6=16dp）。
- * 原先 12dp 叠加后达 24dp，比迷你卡（2dp）松 4 倍，已按视觉稿收紧。
+ * 全屏字幕行距：新视口自带上下渐隐（约 11% 视口），行距只给 4dp；
+ * 每行自带 6dp 上下内边距（点击热区），叠加后行间空白 16dp。
  */
-private const val FULLSCREEN_FADE_FRACTION = 0.11f
 private val FULLSCREEN_LINE_SPACING = 4.dp
 
 /** 撤销提示停留时长：够用户反应过来点“撤销”，又不至于长期遮挡 */
