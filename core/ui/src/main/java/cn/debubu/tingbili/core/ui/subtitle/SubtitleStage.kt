@@ -181,8 +181,9 @@ fun <T> SubtitleStage(
                                 else -> 0.12f
                             }
                         } else {
-                            val center = item.offset + item.size / 2f
-                            LyricFocusMath.weight(kotlin.math.abs(center - anchor), radiusPx)
+                            // 锚线对齐的是行顶，焦点距离也必须从行顶量，
+                            // 否则当前行与上一行到锚线等距，峰值会落到上一行。
+                            LyricFocusMath.weight(kotlin.math.abs(item.offset - anchor), radiusPx)
                         }
                         focusStates[idx].floatValue = e
                     }
@@ -199,11 +200,16 @@ fun <T> SubtitleStage(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val topPadding = if (anchorPx != Dp.Unspecified) anchorPx else maxHeight / 3f
         val bottomPadding = (maxHeight - topPadding).coerceAtLeast(0.dp)
+        // scrollToItem(index, 0) 把行顶放到视口顶端，不是内容 padding 的锚线。
+        // 负 offset 让当前行顶正好落在锚线上，焦点权重峰值才会与扫光行是同一行。
+        val anchorScrollOffset = -with(density) {
+            if (anchorPx != Dp.Unspecified) anchorPx.toPx() else maxHeight.toPx() / 3f
+        }.toInt()
 
         SideEffect {
             if (currentIndex !in items.indices || suspendedNow) return@SideEffect
             if (navigationGeneration != lastApplied[1]) {
-                listState.requestScrollToItem(currentIndex, scrollOffset = 0)
+                listState.requestScrollToItem(currentIndex, scrollOffset = anchorScrollOffset)
                 lastApplied[0] = currentIndex
                 lastApplied[1] = navigationGeneration
             }
@@ -216,7 +222,7 @@ fun <T> SubtitleStage(
             lastApplied[0] = currentIndex
             lastApplied[1] = navigationGeneration
             try {
-                listState.animateScrollToItem(currentIndex, scrollOffset = 0)
+                listState.animateScrollToItem(currentIndex, scrollOffset = anchorScrollOffset)
             } catch (_: CancellationException) {
                 // 拖动/下一行/销毁都会取消，恢复后由最后一次输入重新决策
             }
