@@ -80,6 +80,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setFullscreenScaleMax(v) }
     }
 
+    /** 字幕行间距（小卡与全屏共用，dp 0~12，默认 2） */
+    val subtitleLineSpacing: StateFlow<Int> = prefs.subtitleLineSpacing
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 2)
+    fun setSubtitleLineSpacing(v: Int) {
+        viewModelScope.launch { prefs.setSubtitleLineSpacing(v) }
+    }
+
     /** 全屏行内软边扫光（默认开，可关） */
     val karaokeSweep: StateFlow<Boolean> = prefs.karaokeSweep
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)

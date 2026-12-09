@@ -6,7 +6,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableFloatState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -49,11 +47,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private const val FOLLOW_RESUME_DELAY_MS = 4_000L
 private const val DEFAULT_LINE_DURATION_MS = 2_500L
+private const val TOP_SPACER_KEY = "subtitle-top-spacer"
+private const val BOTTOM_SPACER_KEY = "subtitle-bottom-spacer"
+private const val FOOTER_KEY = "subtitle-footer"
 
-/** 上下 edge fade：DstIn 只做渐隐不改变色相；只盖首尾约 11% 视口。 */
+/** 上下 edge fade：DstIn 只做渐隐不改变色相；只盖首尾约 11% 视口（与 demo 一致）。 */
 private fun edgeFadeModifier(): Modifier =
     Modifier
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -71,10 +73,17 @@ private fun edgeFadeModifier(): Modifier =
         }
 
 /**
- * 新字幕视口：全屏与小卡共用同一套连续焦点渲染，差异只在配置和锚点。
+ * 字幕视口：全屏与小卡共用同一套连续焦点渲染，差异只在配置和锚点。
  *
- * 焦点权重按帧从可见行几何算出，颜色/透明度/缩放全部由同一个权重派生，
- * 因此滚动过程中不会出现「颜色先跳、字号后到」。用户拖动时同样连续。
+ * 对齐 temp/lyric-scroll-demo.html 组合模式（⑤）：
+ * - 滚动：每帧把当前行行顶向锚线指数逼近（k = 1-exp(-dt*8)），远距离直接 SNAP；
+ * - 焦点：每帧按可见行中心到锚线的像素距离算 e，颜色/透明度/缩放全由 e 派生；
+ * - 扫光：当前行双层叠加，软边随播放时钟扫过，拖动暂停跟随也不停扫光。
+ *
+ * 锚定用 demo 同款上下 spacer 占位条（而不是 contentPadding）：LazyColumn 的
+ * visibleItemsInfo.offset 是相对内边距边缘的，用 contentPadding 锚定会让
+ * offset=锚点 收敛到 视口顶+padding+锚点 = 两倍锚点处。spacer 让行坐标与锚点
+ * 同处内容坐标系，与 demo 的 targetScroll = 行顶 - 锚点完全一致。
  */
 @Composable
 fun <T> SubtitleStage(
@@ -99,29 +108,45 @@ fun <T> SubtitleStage(
 ) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
-    val focusStates = remember(items.size) { Array(items.size) { mutableFloatStateOf(0f) } }
-    val lastApplied = remember { intArrayOf(Int.MIN_VALUE, Int.MIN_VALUE) }
+    val weights = remember(items.size) { Array(items.size) { mutableFloatStateOf(0f) } }
     var followSuspended by remember { mutableStateOf(false) }
-    val smoothPosition = remember { mutableLongStateOf(positionMs) }
-    val reportedPosition = remember { mutableLongStateOf(positionMs) }
-    val reportedAtNanos = remember { mutableLongStateOf(0L) }
+    val smoothClock = remember { mutableLongStateOf(positionMs) }
+    val clockBase = remember { mutableLongStateOf(positionMs) }
+    val clockBaseNanos = remember { mutableLongStateOf(System.nanoTime()) }
 
     val itemsNow by rememberUpdatedState(items)
     val currentNow by rememberUpdatedState(currentIndex)
-    val generationNow by rememberUpdatedState(navigationGeneration)
     val configNow by rememberUpdatedState(config)
     val playingNow by rememberUpdatedState(isPlaying)
     val speedNow by rememberUpdatedState(speed)
     val startNow by rememberUpdatedState(startMs)
     val endNow by rememberUpdatedState(endMs)
+    val anchorParamNow by rememberUpdatedState(anchorPx)
+    val spacingNow by rememberUpdatedState(lineSpacing)
     val suspendedNow by rememberUpdatedState(followSuspended)
 
-    // 每次位置上报都对表，帧间只是线性外推；不再用“偏差超过阈值才校正”，
-    // 否则小于阈值的漂移会一直累积，扫光就会落后于真实播放进度。
+    // 每次位置上报都对表：帧间按播放速度外推，保证扫光平滑。
     LaunchedEffect(positionMs, navigationGeneration) {
-        reportedPosition.longValue = positionMs
-        reportedAtNanos.longValue = System.nanoTime()
-        smoothPosition.longValue = positionMs
+        clockBase.longValue = positionMs
+        clockBaseNanos.longValue = System.nanoTime()
+        smoothClock.longValue = positionMs
+    }
+
+    // 切轨/换曲/跳转代数变化：直接 SNAP 到当前行，不飞越长距离。
+    // 歌词行 i 对应 item 下标 i+1（下标 0 是顶部 spacer）。
+    // 注意 scrollToItem(index, s) 是 S = 内容坐标 + s：行顶落到锚线要传 -anchor。
+    LaunchedEffect(navigationGeneration, items.size) {
+        if (currentIndex !in items.indices) return@LaunchedEffect
+        try {
+            val vpH = listState.layoutInfo.viewportSize.height
+            val anchorInt = if (anchorParamNow != Dp.Unspecified) {
+                with(density) { anchorParamNow.roundToPx() }
+            } else {
+                (vpH * configNow.anchorRatioPercent / 100f).roundToInt()
+            }
+            listState.scrollToItem(currentIndex + 1, scrollOffset = -anchorInt)
+        } catch (_: CancellationException) {
+        }
     }
 
     LaunchedEffect(listState, allowDragSuspend) {
@@ -153,183 +178,241 @@ fun <T> SubtitleStage(
         }
     }
 
-    // 每帧：以最近一次上报为锚点外推播放时钟 + 从可见行几何算焦点权重。
+    // 每帧：外推播放时钟 + 连续跟随滚动 + 从可见行几何刷新焦点权重。
     LaunchedEffect(listState, items.size) {
-        val visible = HashSet<Int>()
-        val lastVisible = HashSet<Int>()
+        var prevNanos = 0L
         var wasPlaying = playingNow
         var wasSpeed = speedNow
         while (true) {
-            withFrameNanos {
-                // 暂停/变速的瞬间重置外推锚点，避免把暂停期间的时长算进进度
+            var scrollDelta = 0f
+            withFrameNanos { now ->
+                val dt = if (prevNanos == 0L) 1f / 60f else ((now - prevNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                prevNanos = now
                 if (playingNow != wasPlaying || speedNow != wasSpeed) {
-                    reportedPosition.longValue = smoothPosition.longValue
-                    reportedAtNanos.longValue = System.nanoTime()
+                    clockBase.longValue = smoothClock.longValue
+                    clockBaseNanos.longValue = now
                     wasPlaying = playingNow
                     wasSpeed = speedNow
                 }
-                val elapsedMs = (System.nanoTime() - reportedAtNanos.longValue)
-                    .coerceAtLeast(0L) / 1_000_000f
-                // 用户拖动歌词只暂停跟随滚动，不应暂停扫光：扫光永远跟播放时钟走。
-                smoothPosition.longValue = if (playingNow) {
-                    reportedPosition.longValue + (elapsedMs * speedNow).toLong()
+                val elapsedMs = ((now - clockBaseNanos.longValue).coerceAtLeast(0L)) / 1_000_000f
+                // 拖动只暂停跟随滚动，不暂停扫光：扫光永远跟播放时钟走。
+                smoothClock.longValue = if (playingNow) {
+                    clockBase.longValue + (elapsedMs * speedNow).toLong()
                 } else {
-                    reportedPosition.longValue
+                    clockBase.longValue
                 }
+
                 val info = listState.layoutInfo
                 val vpH = info.viewportSize.height
-                if (vpH > 0) {
-                    val cfg = configNow
-                    val isMini = cfg.variant == SubtitleVariant.MINI
-                    // visibleItemsInfo.offset 相对内容起点（已含 contentPadding），
-                    // 当前行顶锚在 padding 边界上，所以焦点锚点是 0，而不是视口里的锚线像素。
-                    val anchor = 0f
-                    val radiusPx = if (isMini) {
-                        (if (anchorPx != Dp.Unspecified) with(density) { anchorPx.toPx() } else vpH * 0.2f) * 1.3f
-                    } else {
-                        vpH * cfg.radiusPercent / 100f
-                    }
-                    visible.clear()
-                    info.visibleItemsInfo.forEach { item ->
-                        val idx = item.index
-                        if (idx !in focusStates.indices) return@forEach
-                        visible.add(idx)
-                        val e = if (isMini && !cfg.miniGradient) {
-                            when {
-                                idx == currentNow -> 1f
-                                idx == currentNow - 1 -> 0.45f
-                                else -> 0.12f
-                            }
-                        } else {
-                            // 锚线对齐的是行顶，焦点距离也必须从行顶量，
-                            // 否则当前行与上一行到锚线等距，峰值会落到上一行。
-                            LyricFocusMath.weight(kotlin.math.abs(item.offset - anchor), radiusPx)
+                if (vpH <= 0) return@withFrameNanos
+                val cfg = configNow
+                val anchorLinePx = if (anchorParamNow != Dp.Unspecified) {
+                    with(density) { anchorParamNow.toPx() }
+                } else {
+                    vpH * cfg.anchorRatioPercent / 100f
+                }
+                val isMini = cfg.variant == SubtitleVariant.MINI
+                val spacingPx = with(density) { spacingNow.toPx() }
+                val visible = info.visibleItemsInfo
+                val radiusPx = if (isMini) {
+                    // spacer 占位条不计入行距：只统计歌词行。
+                    val pitch = visible
+                        .filter { it.key != TOP_SPACER_KEY && it.key != BOTTOM_SPACER_KEY && it.key != FOOTER_KEY }
+                        .map { it.size }.average().takeIf { it.isFinite() && it > 0 }
+                        ?.toFloat()?.plus(spacingPx) ?: (vpH / 3f)
+                    pitch * 2.6f
+                } else {
+                    vpH * cfg.radiusPercent / 100f
+                }
+
+                val cur = currentNow
+                // 歌词行 i 对应 item 下标 i+1（下标 0 是顶部 spacer）。
+                if (cur in itemsNow.indices && !suspendedNow) {
+                    val row = visible.firstOrNull { it.index == cur + 1 }
+                    if (row != null) {
+                        // demo 语义：当前行行顶对齐锚线；焦点按行中心到锚线距离算。
+                        // 无 contentPadding 时 offset 即内容坐标，与 spacer 锚点同系，无翻倍。
+                        val delta = row.offset.toFloat() - anchorLinePx
+                        if (kotlin.math.abs(delta) > 0.5f) {
+                            scrollDelta = delta * LyricFocusMath.followFactor(dt)
                         }
-                        focusStates[idx].floatValue = e
+                    } else if (cur in itemsNow.indices) {
+                        scrollDelta = Float.NaN // 不可见：循环外 SNAP
                     }
-                    lastVisible.forEach { idx ->
-                        if (idx !in visible && idx in focusStates.indices) focusStates[idx].floatValue = 0f
+                }
+
+                // 当前行锁满亮、其余行封顶：相邻两行到锚线的距离只差一个行间距，
+                // 纯距离公式算出来一个 0.94 一个 0.92（半径 55% 下甚至 0.98 对 0.97），
+                // 颜色大小糊在一起分不清谁是当前句——设置页预览卡中行 e=1 写死就是这个道理。
+                // 代价是换行瞬间新行先亮（约 0.4 秒后滚动跟上），比之前差三行的两拍错位轻得多。
+                val seen = HashSet<Int>(visible.size)
+                visible.forEach { item ->
+                    val idx = item.index - 1
+                    if (idx !in weights.indices) return@forEach
+                    seen.add(idx)
+                    val e = if (isMini && !cfg.miniGradient) {
+                        when {
+                            idx == cur -> 1f
+                            idx == cur - 1 -> 0.45f
+                            else -> 0.12f
+                        }
+                    } else {
+                        val center = item.offset + item.size / 2f
+                        val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
+                        if (idx == cur) 1f else base.coerceAtMost(0.5f)
                     }
-                    lastVisible.clear()
-                    lastVisible.addAll(visible)
+                    weights[idx].floatValue = e
+                }
+                weights.forEachIndexed { idx, w ->
+                    if (idx !in seen && w.floatValue != 0f) w.floatValue = 0f
+                }
+            }
+            if (scrollDelta.isNaN()) {
+                val cur = currentNow
+                if (cur in itemsNow.indices && !suspendedNow) {
+                    try {
+                        val anchorInt = if (anchorParamNow != Dp.Unspecified) {
+                            with(density) { anchorParamNow.roundToPx() }
+                        } else {
+                            val vpH = listState.layoutInfo.viewportSize.height
+                            (vpH * configNow.anchorRatioPercent / 100f).roundToInt()
+                        }
+                        // S = 内容坐标 + s，行顶落锚线传负值（见上方注释）。
+                        listState.scrollToItem(cur + 1, scrollOffset = -anchorInt)
+                    } catch (_: CancellationException) {
+                    }
+                }
+            } else if (scrollDelta != 0f && !listState.isScrollInProgress) {
+                try {
+                    listState.scroll { scrollBy(scrollDelta) }
+                } catch (_: CancellationException) {
                 }
             }
         }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val topPadding = if (anchorPx != Dp.Unspecified) anchorPx
+        // demo 同款 spacer 锚定：顶部占位高度 = 锚线高度，行顶对齐锚线即 offset = 锚点。
+        val topSpacer = if (anchorPx != Dp.Unspecified) anchorPx
         else maxHeight * config.anchorRatioPercent / 100f
-        val bottomPadding = (maxHeight - topPadding).coerceAtLeast(0.dp)
-
-        SideEffect {
-            if (currentIndex !in items.indices || suspendedNow) return@SideEffect
-            if (navigationGeneration != lastApplied[1]) {
-                listState.requestScrollToItem(currentIndex, scrollOffset = 0)
-                lastApplied[0] = currentIndex
-                lastApplied[1] = navigationGeneration
-            }
-        }
-
-        LaunchedEffect(currentIndex, navigationGeneration, config.variant) {
-            if (currentIndex !in items.indices || suspendedNow) return@LaunchedEffect
-            if (navigationGeneration != lastApplied[1]) return@LaunchedEffect
-            if (lastApplied[0] == currentIndex) return@LaunchedEffect
-            lastApplied[0] = currentIndex
-            lastApplied[1] = navigationGeneration
-            try {
-                listState.animateScrollToItem(currentIndex, scrollOffset = 0)
-            } catch (_: CancellationException) {
-                // 拖动/下一行/销毁都会取消，恢复后由最后一次输入重新决策
-            }
-        }
+        val bottomSpacer = (maxHeight - topSpacer).coerceAtLeast(0.dp)
 
         val style = subtitleStyle(config.variant, fontScale)
         val dimColor = MaterialTheme.colorScheme.onSurfaceVariant
         val brightColor = MaterialTheme.colorScheme.primary
         val isMini = config.variant == SubtitleVariant.MINI
+        // 小卡字小，扫光对比弱：沿用 demo 小卡渐变 alpha 上限更高的映射。
+        val dimAlpha = if (isMini) 0.45f else 0.25f
 
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (config.edgeFade && !isMini) edgeFadeModifier() else Modifier),
-            contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(lineSpacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            item(key = TOP_SPACER_KEY) {
+                Spacer(Modifier.fillMaxWidth().height(topSpacer))
+            }
             itemsIndexed(items = items, key = { idx, item -> key(idx, item) }) { idx, item ->
-                val weight: MutableFloatState = focusStates[idx]
-                val e = weight.floatValue
+                val e = weights[idx].floatValue
                 val scale = LyricFocusMath.lerpFloat(config.scaleMin, config.scaleMax, e)
-                val alpha = LyricFocusMath.lerpFloat(0.25f, 1f, e)
+                val alpha = LyricFocusMath.lerpFloat(dimAlpha, 1f, e)
                 val color = lerp(dimColor, brightColor, e)
                 val label = text(item)
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
-                            compositingStrategy = CompositingStrategy.ModulateAlpha
-                        }
-                        .then(if (onRowClick != null) Modifier.clickable { onRowClick(idx) } else Modifier)
-                        .padding(horizontal = if (isMini) 2.dp else 12.dp, vertical = if (isMini) 2.dp else 6.dp),
-                ) {
-                    Text(
-                        text = label,
-                        style = style,
-                        color = color,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (config.sweep && !isMini && idx == currentIndex) {
-                        val start = startMs(item)
-                        val fallback = items.getOrNull(idx + 1)?.let { startMs(it) }?.takeIf { it > start }
-                            ?: (start + DEFAULT_LINE_DURATION_MS)
-                        KaraokeSweep(
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                this.alpha = alpha
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
+                            .then(if (onRowClick != null) Modifier.clickable { onRowClick(idx) } else Modifier)
+                            // 行内边距只留点击所需的最小值，松紧全部交给行间距滑杆：
+                            // 全屏 2dp、小卡 1dp，0dp 时即正文行高本身，不再有额外留白。
+                            .padding(horizontal = if (isMini) 2.dp else 12.dp, vertical = if (isMini) 1.dp else 2.dp),
+                    ) {
+                        Text(
                             text = label,
                             style = style,
-                            progress = {
-                                LyricFocusMath.lineProgress(
-                                    smoothPosition.longValue,
-                                    start,
-                                    endMs(item),
-                                    fallback,
-                                )
-                            },
+                            color = color,
+                            textAlign = TextAlign.Center,
+                            // 小卡强制单行：行高统一才能和精确网格锚点对齐；全屏保持两行。
+                            maxLines = if (isMini) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (config.sweep && idx == currentIndex) {
+                            val start = startNow(item)
+                            val fallback = items.getOrNull(idx + 1)?.let { startNow(it) }?.takeIf { it > start }
+                                ?: (start + DEFAULT_LINE_DURATION_MS)
+                            KaraokeSweep(
+                                text = label,
+                                style = style,
+                                progress = {
+                                    LyricFocusMath.lineProgress(
+                                        smoothClock.longValue,
+                                        start,
+                                        endNow(item),
+                                        fallback,
+                                    )
+                                },
+                                // 与 demo ⑤ 一致：扫光层用焦点主题色，不用白色。
+                                litColor = brightColor,
+                            )
+                        }
                     }
-                }
                 }
             }
             if (footer != null) {
-                item(key = "subtitle-footer") { footer() }
+                item(key = FOOTER_KEY) { footer() }
+            }
+            item(key = BOTTOM_SPACER_KEY) {
+                Spacer(Modifier.fillMaxWidth().height(bottomSpacer))
             }
         }
+        // 锚线样式与 demo 一致：细线 + 水平透明→主题色→透明渐变，整体 0.7 透明。
+        // demo 的 1px 线在 380px 宽 mock 里，换算到本机屏幕约等于 1.dp；不要用
+        // Dp.Hairline——它是描边语义，当布局高度会被压成 0 导致整条线消失。
         if (config.showAnchorLine && config.variant == SubtitleVariant.FULLSCREEN) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .offset(y = topPadding)
-                    .background(brightColor.copy(alpha = 0.85f)),
+                    .height(1.dp)
+                    .offset(y = topSpacer)
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.5f to brightColor.copy(alpha = 0.7f),
+                            1f to Color.Transparent,
+                        ),
+                    ),
             )
         }
     }
 }
 
-/** 排印与交互原型 demo ⑤ 一致：全屏 titleMedium(16sp)、小卡 bodySmall(12sp)，
- * 只乘用户的字号系数，不再额外放大；焦点缩放由 graphicsLayer 的 0.88~1.14 负责。 */
+/** 排印与交互原型 demo ⑤ 一致：全屏 titleMedium(16sp)、小卡 bodyMedium(14sp)，
+ * 只乘用户的字号系数，不再额外放大；焦点缩放由 graphicsLayer 的 min~max 负责。 */
 @Composable
 private fun subtitleStyle(variant: SubtitleVariant, fontScale: Float): androidx.compose.ui.text.TextStyle {
     val base = if (variant == SubtitleVariant.MINI) {
-        MaterialTheme.typography.bodySmall
+        MaterialTheme.typography.bodyMedium
     } else {
         MaterialTheme.typography.titleMedium
     }
-    return base.copy(fontSize = base.fontSize * fontScale, lineHeight = base.lineHeight * fontScale)
+    return base.copy(
+        fontSize = base.fontSize * fontScale,
+        // 行高收紧到 1.2 倍字号：行间距为 0 时上下行基本贴住（见 TIGHT_LINE_HEIGHT）。
+        lineHeight = base.fontSize * TIGHT_LINE_HEIGHT * fontScale,
+    )
 }
+
+/**
+ * 字幕行高统一收紧到字号的 [TIGHT_LINE_HEIGHT] 倍：行间距滑杆为 0 时上下行基本贴住，
+ * 松紧全部交给滑杆。小卡网格锚点与该行高同源推导（见 MiniLyricCard），改一处要同步。
+ */
+const val TIGHT_LINE_HEIGHT = 1.2f

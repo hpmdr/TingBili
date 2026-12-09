@@ -170,6 +170,7 @@ import cn.debubu.tingbili.core.ui.component.FavoriteFolderSinglePickerSheet
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleStage
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
+import cn.debubu.tingbili.core.ui.subtitle.TIGHT_LINE_HEIGHT
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
@@ -347,6 +348,7 @@ fun PlayerScreen(
                     onSwitchTrack = { showSubtitleSheet = true },
                     fontScale = lyrUi.subtitleScale,
                     navigationGeneration = lyrUi.navigationGeneration,
+                    lineSpacingDp = lyrUi.lineSpacingDp,
                     config = SubtitleFocusConfig(
                         variant = SubtitleVariant.MINI,
                         miniGradient = lyrUi.miniGradient,
@@ -1675,6 +1677,8 @@ private fun MiniLyricCard(
     positionFlow: StateFlow<PlayerViewModel.ProgressUiState>,
     isPlaying: Boolean = false,
     speed: Float = 1f,
+    /** 行间距 dp（设置页统一下发；小卡网格锚点按它推导，见内层注释） */
+    lineSpacingDp: Int = 2,
 ) {
     val progress by positionFlow.collectAsStateWithLifecycle()
     val current = lyrics.getOrNull(currentIndex)?.text
@@ -1810,11 +1814,13 @@ private fun MiniLyricCard(
                         )
                     }
                 } else {
-                    // 小卡锚点 = 正文两行高 + 一个行间距：当前行顶边正好落在第三行，
-                    // 上方两行完整显示；不加边缘渐隐，避免首行看起来没显示完。
+                    // 小卡锚点必须是整两节行距，停稳时视口上沿正好落在行分界上，顶部不再出现半截行：
+                    // 一节 = 正文行高 + 上下各 1dp 行内边距 + 行间距。正文行高与 SubtitleStage 内同源
+                    // （字号 × TIGHT_LINE_HEIGHT），小卡行强制单行，行高统一才对得齐；不加边缘渐隐。
                     val bodyLineHeight = with(LocalDensity.current) {
-                        (MaterialTheme.typography.bodyMedium.lineHeight * fontScale).toDp()
+                        (MaterialTheme.typography.bodyMedium.fontSize * TIGHT_LINE_HEIGHT * fontScale).toDp()
                     }
+                    val spacing = lineSpacingDp.dp
                     SubtitleStage(
                         items = lyrics,
                         currentIndex = currentIndex,
@@ -1824,7 +1830,8 @@ private fun MiniLyricCard(
                         positionMs = progress.positionMs,
                         isPlaying = isPlaying,
                         speed = speed,
-                        anchorPx = bodyLineHeight * 2 + 2.dp,
+                        anchorPx = bodyLineHeight * 2 + (2.dp + spacing) * 2,
+                        lineSpacing = spacing,
                         key = { idx, line -> line.timeMs * 100 + idx },
                         text = { it.text },
                         startMs = { it.timeMs },
@@ -1893,7 +1900,7 @@ private fun FullscreenLyricsList(
             startMs = { it.timeMs },
             endMs = { it.endMs },
             anchorPx = Dp.Unspecified,
-            lineSpacing = FULLSCREEN_LINE_SPACING,
+            lineSpacing = state.lineSpacingDp.dp,
             allowDragSuspend = true,
             // 只有文字可点：包装层用 exact 尺寸且行两侧空白留给“点空白退出”
             onRowClick = { idx ->
@@ -1928,11 +1935,7 @@ private fun FullscreenLyricsList(
 /** 歌词行跳转的撤销快照：fromMs=跳转前位置，token 用于丢弃过期的自动消失 */
 private data class JumpUndo(val fromMs: Long, val toLabel: String, val token: Long)
 
-/**
- * 全屏字幕行距：新视口自带上下渐隐（约 11% 视口），行距只给 4dp；
- * 每行自带 6dp 上下内边距（点击热区），叠加后行间空白 16dp。
- */
-private val FULLSCREEN_LINE_SPACING = 4.dp
+/** 字幕行间距由设置页统一下发（小卡与全屏共用，默认 2dp），此处不再各自硬编码。 */
 
 /** 撤销提示停留时长：够用户反应过来点“撤销”，又不至于长期遮挡 */
 private const val UNDO_HINT_MS = 4_000L

@@ -29,6 +29,9 @@ data class SubtitleFocusConfig(
 
 /**
  * 焦点权重：离锚线越近越接近 1，smoothstep 让边缘平滑归零。
+ * 与 temp/lyric-scroll-demo.html 组合模式（⑤）同一公式：
+ * t = clamp(1 - d / R)，e = t²(3 - 2t)。
+ * d 取行中心到锚线的像素距离，R 取视口高度的百分比。
  * 纯函数无 Compose 依赖，便于 JVM 单测穷举边界。
  */
 object LyricFocusMath {
@@ -39,6 +42,15 @@ object LyricFocusMath {
     }
 
     fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+    /**
+     * 连续跟随系数：demo ⑤ 的指数逼近 k = 1 - exp(-dt * 8)。
+     * 滚动位移与焦点权重都从同一几何推导，保持同相。
+     */
+    fun followFactor(dtSeconds: Float): Float {
+        if (dtSeconds <= 0f) return 0f
+        return (1f - kotlin.math.exp(-dtSeconds * 8f)).coerceIn(0f, 1f)
+    }
 
     /** 行内扫光进度；无 endMs 时用下一行起点或默认 2.5s 兜底。 */
     fun lineProgress(positionMs: Long, startMs: Long, endMs: Long, fallbackEndMs: Long): Float {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import cn.debubu.tingbili.core.ui.component.TingBiliStepSlider
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.subtitle.KaraokeSweep
 import cn.debubu.tingbili.core.ui.subtitle.LyricFocusMath
+import cn.debubu.tingbili.core.ui.subtitle.TIGHT_LINE_HEIGHT
 
 /**
  * 字幕设置：按交互原型（demo）的参数结构——字号四档滑轨、四个效果滑块、三个显示开关。
@@ -52,6 +54,7 @@ fun SubtitleSettingsScreen(
     val radius by vm.fullscreenFocusRadius.collectAsStateWithLifecycle()
     val scaleMin by vm.fullscreenScaleMin.collectAsStateWithLifecycle()
     val scaleMax by vm.fullscreenScaleMax.collectAsStateWithLifecycle()
+    val lineSpacing by vm.subtitleLineSpacing.collectAsStateWithLifecycle()
     val sweep by vm.karaokeSweep.collectAsStateWithLifecycle()
     val edgeFade by vm.edgeFade.collectAsStateWithLifecycle()
     val showAnchorLine by vm.showAnchorLine.collectAsStateWithLifecycle()
@@ -84,9 +87,9 @@ fun SubtitleSettingsScreen(
                 scaleMin = scaleMin,
                 scaleMax = scaleMax,
                 sweep = sweep,
+                lineSpacingDp = lineSpacing,
             )
 
-            SectionLabel("参数")
             SettingCard {
                 SettingSliderRow("字号", "${(subtitleScale * 100).toInt()}%", (subtitleScale * 100).toInt(), 85..130, 1) {
                     vm.setSubtitleScale(it / 100f)
@@ -95,6 +98,7 @@ fun SubtitleSettingsScreen(
                 SettingSliderRow("焦点半径", "$radius%", radius, 20..90, 5) { vm.setFullscreenFocusRadius(it) }
                 SettingSliderRow("最小缩放", "%.2f".format(scaleMin / 100f), scaleMin, 80..100, 1) { vm.setFullscreenScaleMin(it) }
                 SettingSliderRow("最大缩放", "%.2f".format(scaleMax / 100f), scaleMax, 100..130, 1) { vm.setFullscreenScaleMax(it) }
+                SettingSliderRow("行间距", "${lineSpacing}dp", lineSpacing, 0..12, 1) { vm.setSubtitleLineSpacing(it) }
             }
 
             SectionLabel("显示")
@@ -137,6 +141,7 @@ private fun SettingCard(content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/** 单行调节项：标题 + 滑杆 + 数值挤在一行，标题与数值定宽保证五排滑杆左右对齐。 */
 @Composable
 private fun SettingSliderRow(
     title: String,
@@ -147,10 +152,22 @@ private fun SettingSliderRow(
     onValueChange: (Int) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(text = title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(text = valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(text = title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+        TingBiliStepSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            step = step,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(56.dp),
+        )
     }
-    TingBiliStepSlider(value = value, onValueChange = onValueChange, valueRange = valueRange, step = step)
 }
 
 @Composable
@@ -169,7 +186,8 @@ private fun SettingCheckRow(title: String, subtitle: String, checked: Boolean, o
     }
 }
 
-/** 实时预览：三行样例按焦点半径与缩放范围渲染；扫光开关决定中行亮层。 */
+/** 实时预览：三行样例与播放页共用 LyricFocusMath 同一套 smoothstep 焦点公式；
+ * 中行 e=1，两侧按半径行数衰减，扫光开关决定中行亮层。 */
 @Composable
 private fun SubtitlePreviewCard(
     subtitleScale: Float,
@@ -178,13 +196,14 @@ private fun SubtitlePreviewCard(
     scaleMin: Int,
     scaleMax: Int,
     sweep: Boolean,
+    lineSpacingDp: Int,
 ) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val bright = MaterialTheme.colorScheme.primary
     val radiusRows = radius / 20f
     val style = MaterialTheme.typography.titleMedium.copy(
         fontSize = MaterialTheme.typography.titleMedium.fontSize * subtitleScale,
-        lineHeight = MaterialTheme.typography.titleMedium.lineHeight * subtitleScale,
+        lineHeight = MaterialTheme.typography.titleMedium.fontSize * TIGHT_LINE_HEIGHT * subtitleScale,
     )
     Column(
         modifier = Modifier
@@ -195,17 +214,19 @@ private fun SubtitlePreviewCard(
             )
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        // 预览即所得：行间距同样作用于三行样例，拖滑杆立刻能看到松紧。
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(lineSpacingDp.dp),
     ) {
         Text(text = "预览 · 锚点 $anchorText", style = MaterialTheme.typography.labelSmall, color = bright)
         Spacer(Modifier.height(4.dp))
         listOf("和喜欢的人一起去看海吧", "今晚的月色真美", "风也温柔，你也一样").forEachIndexed { idx, sample ->
             val e = LyricFocusMath.weight(kotlin.math.abs(idx - 1).toFloat(), radiusRows)
             val s = LyricFocusMath.lerpFloat(scaleMin / 100f, scaleMax / 100f, e)
-            val a = LyricFocusMath.lerpFloat(0.3f, 1f, e)
+            val a = LyricFocusMath.lerpFloat(0.25f, 1f, e)
             Box(contentAlignment = Alignment.Center, modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = a }) {
                 Text(text = sample, style = style, color = lerp(dim, bright, e), textAlign = TextAlign.Center)
                 if (idx == 1 && sweep) {
-                    KaraokeSweep(text = sample, style = style, progress = { 0.62f })
+                    KaraokeSweep(text = sample, style = style, progress = { 0.62f }, litColor = bright)
                 }
             }
         }

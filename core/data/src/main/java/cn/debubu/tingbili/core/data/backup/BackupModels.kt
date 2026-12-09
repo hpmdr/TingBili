@@ -111,6 +111,8 @@ data class SettingsBackup(
     val fullscreenFocusRadius: Int? = null,
     /** 全屏当前行最大缩放（100~130，默认 114） */
     val fullscreenScaleMax: Int? = null,
+    /** 字幕行间距（小卡与全屏共用，dp 0~12，默认 2） */
+    val subtitleLineSpacing: Int? = null,
     /** 全屏行内软边扫光（默认开） */
     val karaokeSweep: Boolean? = null,
     /** 全屏视口上下渐隐（默认开） */

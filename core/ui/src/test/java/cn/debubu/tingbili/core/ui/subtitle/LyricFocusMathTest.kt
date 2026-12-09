@@ -31,4 +31,11 @@ class LyricFocusMathTest {
         assertEquals(0.5f, LyricFocusMath.lineProgress(325, 200, 0, 450), 0.0001f)
         assertEquals(0f, LyricFocusMath.lineProgress(325, 200, 0, 200), 0.0001f)
     }
+
+    @Test
+    fun `follow factor rises with dt and saturates`() {
+        assertEquals(0f, LyricFocusMath.followFactor(0f), 0.0001f)
+        assertEquals(1f - kotlin.math.exp(-(1f / 60f) * 8f), LyricFocusMath.followFactor(1f / 60f), 0.0001f)
+        assertEquals(1f, LyricFocusMath.followFactor(10f), 0.01f)
+    }
 }

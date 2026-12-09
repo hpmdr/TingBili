@@ -487,6 +487,8 @@ class PlayerViewModel @Inject constructor(
         /** 全屏当前行最小/最大缩放（百分比，默认 88 / 114） */
         val scaleMin: Int = 88,
         val scaleMax: Int = 114,
+        /** 字幕行间距（小卡与全屏共用，dp，默认 2） */
+        val lineSpacingDp: Int = 2,
         /** 全屏行内软边扫光（默认开） */
         val karaokeSweep: Boolean = true,
         /** 全屏视口上下渐隐（默认开） */
@@ -505,6 +507,7 @@ class PlayerViewModel @Inject constructor(
         val focusRadius: Int,
         val scaleMin: Int,
         val scaleMax: Int,
+        val lineSpacingDp: Int,
         val karaokeSweep: Boolean,
         val edgeFade: Boolean,
         val miniGradient: Boolean,
@@ -528,11 +531,16 @@ class PlayerViewModel @Inject constructor(
                 focusRadius = radius,
                 scaleMin = min,
                 scaleMax = max,
+                lineSpacingDp = 2,
                 karaokeSweep = true,
                 edgeFade = true,
                 miniGradient = true,
                 showAnchorLine = false,
             )
+        }
+        // 6 个流没有显式 combine 重载：先合 5 个，再叠行间距，避免掉进 vararg 推导。
+        val spacedFlow = combine(visualFlow, prefs.subtitleLineSpacing) { cfg, spacing ->
+            cfg.copy(lineSpacingDp = spacing)
         }
         val displayFlow = combine(
             prefs.karaokeSweep,
@@ -542,7 +550,7 @@ class PlayerViewModel @Inject constructor(
         ) { sweep, fade, mini, anchorLine ->
             Triple(Triple(sweep, fade, mini), anchorLine, Unit)
         }
-        val configFlow = combine(visualFlow, displayFlow) { visual, display ->
+        val configFlow = combine(spacedFlow, displayFlow) { visual, display ->
             visual.copy(
                 karaokeSweep = display.first.first,
                 edgeFade = display.first.second,
@@ -571,6 +579,7 @@ class PlayerViewModel @Inject constructor(
                 focusRadius = cfg.focusRadius,
                 scaleMin = cfg.scaleMin,
                 scaleMax = cfg.scaleMax,
+                lineSpacingDp = cfg.lineSpacingDp,
                 karaokeSweep = cfg.karaokeSweep,
                 edgeFade = cfg.edgeFade,
                 miniGradient = cfg.miniGradient,

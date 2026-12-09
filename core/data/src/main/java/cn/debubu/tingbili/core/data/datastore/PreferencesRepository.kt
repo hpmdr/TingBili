@@ -109,6 +109,8 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val fullscreenScaleMin: Flow<Int> = ds.data.map { (it[FULLSCREEN_SCALE_MIN] ?: 88).coerceIn(80, 100) }
     /** 全屏当前行最大缩放（百分比 100~130，默认 114） */
     val fullscreenScaleMax: Flow<Int> = ds.data.map { (it[FULLSCREEN_SCALE_MAX] ?: 114).coerceIn(100, 130) }
+    /** 字幕行间距（小卡与全屏共用，dp 0~12，默认 2） */
+    val subtitleLineSpacing: Flow<Int> = ds.data.map { (it[SUBTITLE_LINE_SPACING] ?: 2).coerceIn(0, 12) }
     /** 全屏当前行行内软边扫光（默认开） */
     val karaokeSweep: Flow<Boolean> = ds.data.map { it[KARAOKE_SWEEP] ?: true }
     /** 全屏视口上下渐隐（默认开） */
@@ -252,6 +254,10 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
 
     suspend fun setFullscreenScaleMax(v: Int) {
         ds.edit { it[FULLSCREEN_SCALE_MAX] = v.coerceIn(100, 130) }
+    }
+
+    suspend fun setSubtitleLineSpacing(v: Int) {
+        ds.edit { it[SUBTITLE_LINE_SPACING] = v.coerceIn(0, 12) }
     }
 
     suspend fun setKaraokeSweep(enabled: Boolean) {
@@ -506,6 +512,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             fullscreenScaleMin = p[FULLSCREEN_SCALE_MIN],
             fullscreenFocusRadius = p[FULLSCREEN_FOCUS_RADIUS],
             fullscreenScaleMax = p[FULLSCREEN_SCALE_MAX],
+            subtitleLineSpacing = p[SUBTITLE_LINE_SPACING],
             karaokeSweep = p[KARAOKE_SWEEP],
             edgeFade = p[EDGE_FADE],
             miniGradient = p[MINI_GRADIENT],
@@ -547,6 +554,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             s.fullscreenScaleMin?.let { p[FULLSCREEN_SCALE_MIN] = it.coerceIn(80, 100) }
             s.fullscreenFocusRadius?.let { p[FULLSCREEN_FOCUS_RADIUS] = it.coerceIn(20, 90) }
             s.fullscreenScaleMax?.let { p[FULLSCREEN_SCALE_MAX] = it.coerceIn(100, 130) }
+            s.subtitleLineSpacing?.let { p[SUBTITLE_LINE_SPACING] = it.coerceIn(0, 12) }
             s.karaokeSweep?.let { p[KARAOKE_SWEEP] = it }
             s.edgeFade?.let { p[EDGE_FADE] = it }
             s.miniGradient?.let { p[MINI_GRADIENT] = it }
@@ -607,6 +615,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val FULLSCREEN_SCALE_MIN = intPreferencesKey("fullscreen_scale_min")
         val FULLSCREEN_FOCUS_RADIUS = intPreferencesKey("fullscreen_focus_radius")
         val FULLSCREEN_SCALE_MAX = intPreferencesKey("fullscreen_scale_max")
+        val SUBTITLE_LINE_SPACING = intPreferencesKey("subtitle_line_spacing")
         val KARAOKE_SWEEP = booleanPreferencesKey("karaoke_sweep")
         val EDGE_FADE = booleanPreferencesKey("edge_fade")
         val MINI_GRADIENT = booleanPreferencesKey("mini_gradient")
