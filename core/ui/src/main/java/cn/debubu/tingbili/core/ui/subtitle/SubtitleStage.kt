@@ -100,6 +100,8 @@ fun <T> SubtitleStage(
     val lastApplied = remember { intArrayOf(Int.MIN_VALUE, Int.MIN_VALUE) }
     var followSuspended by remember { mutableStateOf(false) }
     val smoothPosition = remember { mutableLongStateOf(positionMs) }
+    val reportedPosition = remember { mutableLongStateOf(positionMs) }
+    val reportedAtNanos = remember { mutableLongStateOf(0L) }
 
     val itemsNow by rememberUpdatedState(items)
     val currentNow by rememberUpdatedState(currentIndex)
@@ -111,10 +113,12 @@ fun <T> SubtitleStage(
     val endNow by rememberUpdatedState(endMs)
     val suspendedNow by rememberUpdatedState(followSuspended)
 
-    // 位置跳变（跳转/切轨/重试）才对齐平滑时钟；500ms tick 的正常上报不动它。
+    // 每次位置上报都对表，帧间只是线性外推；不再用“偏差超过阈值才校正”，
+    // 否则小于阈值的漂移会一直累积，扫光就会落后于真实播放进度。
     LaunchedEffect(positionMs, navigationGeneration) {
-        val jump = kotlin.math.abs(smoothPosition.longValue - positionMs) > 1_500L
-        if (jump || navigationGeneration != lastApplied[1]) smoothPosition.longValue = positionMs
+        reportedPosition.longValue = positionMs
+        reportedAtNanos.longValue = System.nanoTime()
+        smoothPosition.longValue = positionMs
     }
 
     LaunchedEffect(listState, allowDragSuspend) {
@@ -146,17 +150,28 @@ fun <T> SubtitleStage(
         }
     }
 
-    // 每帧：推进平滑播放时钟 + 从可见行几何算焦点权重（只有当前行子树会重组）。
+    // 每帧：以最近一次上报为锚点外推播放时钟 + 从可见行几何算焦点权重。
     LaunchedEffect(listState, items.size) {
-        var lastFrame = 0L
         val visible = HashSet<Int>()
         val lastVisible = HashSet<Int>()
+        var wasPlaying = playingNow
+        var wasSpeed = speedNow
         while (true) {
-            withFrameNanos { now ->
-                val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1_000_000_000f).coerceAtMost(0.05f)
-                lastFrame = now
-                if (playingNow && !suspendedNow) {
-                    smoothPosition.longValue += (dt * 1_000f * speedNow).toLong()
+            withFrameNanos {
+                // 暂停/变速的瞬间重置外推锚点，避免把暂停期间的时长算进进度
+                if (playingNow != wasPlaying || speedNow != wasSpeed) {
+                    reportedPosition.longValue = smoothPosition.longValue
+                    reportedAtNanos.longValue = System.nanoTime()
+                    wasPlaying = playingNow
+                    wasSpeed = speedNow
+                }
+                val elapsedMs = (System.nanoTime() - reportedAtNanos.longValue)
+                    .coerceAtLeast(0L) / 1_000_000f
+                // 用户拖动歌词只暂停跟随滚动，不应暂停扫光：扫光永远跟播放时钟走。
+                smoothPosition.longValue = if (playingNow) {
+                    reportedPosition.longValue + (elapsedMs * speedNow).toLong()
+                } else {
+                    reportedPosition.longValue
                 }
                 val info = listState.layoutInfo
                 val vpH = info.viewportSize.height

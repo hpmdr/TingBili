@@ -120,10 +120,12 @@ fun SubtitleFile.toLyricLines(): List<LyricLine> {
         val start = (item.from * 1000).toLong()
         val to = (item.to * 1000).toLong()
         val nextStart = sorted.getOrNull(idx + 1)?.let { (it.from * 1000).toLong() }
-        val end = when {
-            to > start -> to
-            nextStart != null && nextStart > start -> nextStart
-            else -> start + DEFAULT_LINE_DURATION_MS
+        // 行尾取 min(字幕 to, 下一行开头)：AI 字幕的 to 可能越过下一行 from，
+        // 不钳住就会“还没扫完就换行”。两值都无效时才兜底默认时长。
+        val rawEnd = if (to > start) to else Long.MAX_VALUE
+        val next = nextStart ?: Long.MAX_VALUE
+        val end = minOf(rawEnd, next).let {
+            if (it == Long.MAX_VALUE) start + DEFAULT_LINE_DURATION_MS else it
         }
         LyricLine(timeMs = start, text = item.content.trim(), endMs = end)
     }

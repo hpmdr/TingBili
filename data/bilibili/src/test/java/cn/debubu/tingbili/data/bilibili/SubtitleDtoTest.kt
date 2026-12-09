@@ -113,4 +113,17 @@ class SubtitleDtoTest {
         assertEquals(3000L, lines[0].endMs)
         assertEquals(5500L, lines[1].endMs)
     }
+
+    @Test
+    fun `end time is clamped to next line start so sweep finishes before advance`() {
+        val lines = SubtitleFile(
+            body = listOf(
+                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 0.0, to = 5.0, content = "第一行"),
+                cn.debubu.tingbili.data.bilibili.dto.SubtitleBodyItem(from = 2.5, to = 6.0, content = "第二行"),
+            )
+        ).toLyricLines()
+
+        assertEquals(2500L, lines[0].endMs)
+        assertEquals(6000L, lines[1].endMs)
+    }
 }
