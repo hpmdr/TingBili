@@ -319,9 +319,9 @@ fun <T> SubtitleStage(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
+                    .height(2.dp)
                     .offset(y = topPadding)
-                    .background(brightColor.copy(alpha = 0.55f)),
+                    .background(brightColor.copy(alpha = 0.85f)),
             )
         }
     }

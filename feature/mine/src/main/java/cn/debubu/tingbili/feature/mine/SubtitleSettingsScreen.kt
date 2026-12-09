@@ -75,7 +75,7 @@ fun SubtitleSettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = MiniPlayerClearance)
                 .padding(16.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
         ) {
             SubtitlePreviewCard(
                 subtitleScale = subtitleScale,
@@ -86,20 +86,11 @@ fun SubtitleSettingsScreen(
                 sweep = sweep,
             )
 
-            SectionLabel("字号")
-            SettingCard {
-                SettingSliderRow(
-                    title = "字号",
-                    valueText = subtitleScaleLabel(subtitleScale),
-                    value = SUBTITLE_SCALES.indexOf(subtitleScale).coerceAtLeast(0),
-                    valueRange = 0..3,
-                    step = 1,
-                    onValueChange = { vm.setSubtitleScale(SUBTITLE_SCALES[it]) },
-                )
-            }
-
             SectionLabel("参数")
             SettingCard {
+                SettingSliderRow("字号", "${(subtitleScale * 100).toInt()}%", (subtitleScale * 100).toInt(), 85..130, 1) {
+                    vm.setSubtitleScale(it / 100f)
+                }
                 SettingSliderRow("锚点位置", "$anchorRatio%", anchorRatio, 10..55, 1) { vm.setFullscreenAnchorRatio(it) }
                 SettingSliderRow("焦点半径", "$radius%", radius, 20..90, 5) { vm.setFullscreenFocusRadius(it) }
                 SettingSliderRow("最小缩放", "%.2f".format(scaleMin / 100f), scaleMin, 80..100, 1) { vm.setFullscreenScaleMin(it) }
@@ -123,8 +114,6 @@ fun SubtitleSettingsScreen(
     }
 }
 
-private val SUBTITLE_SCALES = listOf(0.85f, 1f, 1.15f, 1.3f)
-
 @Composable
 private fun SectionLabel(text: String) {
     Text(
@@ -144,7 +133,7 @@ private fun SettingCard(content: @Composable () -> Unit) {
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(18.dp),
             )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 7.dp),
     ) { content() }
 }
 
@@ -204,11 +193,11 @@ private fun SubtitlePreviewCard(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 shape = RoundedCornerShape(20.dp),
             )
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(text = "预览 · 锚点 $anchorText", style = MaterialTheme.typography.labelSmall, color = bright)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         listOf("和喜欢的人一起去看海吧", "今晚的月色真美", "风也温柔，你也一样").forEachIndexed { idx, sample ->
             val e = LyricFocusMath.weight(kotlin.math.abs(idx - 1).toFloat(), radiusRows)
             val s = LyricFocusMath.lerpFloat(scaleMin / 100f, scaleMax / 100f, e)
