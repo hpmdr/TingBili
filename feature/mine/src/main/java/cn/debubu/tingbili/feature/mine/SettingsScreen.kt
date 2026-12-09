@@ -142,7 +142,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.ClosedCaption,
                         accent = SettingAccent.PURPLE,
                         title = "字幕",
-                        subtitle = "字号与滚动方式",
+                        subtitle = "字号与全屏效果",
                         value = subtitleScaleLabel(subtitleScale),
                         onClick = onOpenSubtitleSettings,
                     )
