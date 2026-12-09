@@ -52,6 +52,20 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setSubtitleScale(v) }
     }
 
+    /** 全屏歌词锚点位置（10~55%，默认 33） */
+    val fullscreenAnchorRatio: StateFlow<Int> = prefs.fullscreenAnchorRatio
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 33)
+    fun setFullscreenAnchorRatio(v: Int) {
+        viewModelScope.launch { prefs.setFullscreenAnchorRatio(v) }
+    }
+
+    /** 全屏当前行最小缩放（80~100%，默认 88） */
+    val fullscreenScaleMin: StateFlow<Int> = prefs.fullscreenScaleMin
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 88)
+    fun setFullscreenScaleMin(v: Int) {
+        viewModelScope.launch { prefs.setFullscreenScaleMin(v) }
+    }
+
     /** 全屏歌词焦点半径（20~90%，默认 40） */
     val fullscreenFocusRadius: StateFlow<Int> = prefs.fullscreenFocusRadius
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 40)
@@ -78,6 +92,13 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
     fun setEdgeFade(enabled: Boolean) {
         viewModelScope.launch { prefs.setEdgeFade(enabled) }
+    }
+
+    /** 全屏显示歌词锚线（默认关） */
+    val showAnchorLine: StateFlow<Boolean> = prefs.showAnchorLine
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    fun setShowAnchorLine(enabled: Boolean) {
+        viewModelScope.launch { prefs.setShowAnchorLine(enabled) }
     }
 
     /** 小卡行间连续渐变（默认开） */

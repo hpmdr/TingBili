@@ -1,5 +1,6 @@
 package cn.debubu.tingbili.core.ui.subtitle
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -181,7 +184,8 @@ fun <T> SubtitleStage(
                     val anchor = if (isMini) {
                         if (anchorPx != Dp.Unspecified) with(density) { anchorPx.toPx() } else vpH * 0.2f
                     } else {
-                        if (anchorPx != Dp.Unspecified) with(density) { anchorPx.toPx() } else vpH / 3f
+                        if (anchorPx != Dp.Unspecified) with(density) { anchorPx.toPx() }
+                        else vpH * cfg.anchorRatioPercent / 100f
                     }
                     val radiusPx = if (isMini) anchor * 1.3f else vpH * cfg.radiusPercent / 100f
                     visible.clear()
@@ -213,12 +217,14 @@ fun <T> SubtitleStage(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val topPadding = if (anchorPx != Dp.Unspecified) anchorPx else maxHeight / 3f
+        val topPadding = if (anchorPx != Dp.Unspecified) anchorPx
+        else maxHeight * config.anchorRatioPercent / 100f
         val bottomPadding = (maxHeight - topPadding).coerceAtLeast(0.dp)
         // scrollToItem(index, 0) 把行顶放到视口顶端，不是内容 padding 的锚线。
         // 负 offset 让当前行顶正好落在锚线上，焦点权重峰值才会与扫光行是同一行。
         val anchorScrollOffset = -with(density) {
-            if (anchorPx != Dp.Unspecified) anchorPx.toPx() else maxHeight.toPx() / 3f
+            if (anchorPx != Dp.Unspecified) anchorPx.toPx()
+            else maxHeight.toPx() * config.anchorRatioPercent / 100f
         }.toInt()
 
         SideEffect {
@@ -308,6 +314,15 @@ fun <T> SubtitleStage(
             if (footer != null) {
                 item(key = "subtitle-footer") { footer() }
             }
+        }
+        if (config.showAnchorLine && config.variant == SubtitleVariant.FULLSCREEN) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .offset(y = topPadding)
+                    .background(brightColor.copy(alpha = 0.55f)),
+            )
         }
     }
 }

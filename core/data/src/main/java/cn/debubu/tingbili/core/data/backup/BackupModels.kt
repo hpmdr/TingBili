@@ -103,6 +103,10 @@ data class SettingsBackup(
     val randomPlayMode: Int? = null,
     val speed: Float? = null,
     val subtitleScale: Float? = null,
+    /** 全屏歌词锚点位置（10~55，默认 33） */
+    val fullscreenAnchorRatio: Int? = null,
+    /** 全屏当前行最小缩放（80~100，默认 88） */
+    val fullscreenScaleMin: Int? = null,
     /** 全屏歌词焦点半径（20~90，默认 40） */
     val fullscreenFocusRadius: Int? = null,
     /** 全屏当前行最大缩放（100~130，默认 114） */
@@ -113,6 +117,8 @@ data class SettingsBackup(
     val edgeFade: Boolean? = null,
     /** 小卡行间连续渐变（默认开） */
     val miniGradient: Boolean? = null,
+    /** 全屏显示歌词锚线（调试辅助，默认关） */
+    val showAnchorLine: Boolean? = null,
     val audioHwDecode: Boolean? = null,
     val audioOffload: Boolean? = null,
     val audioQuality: Int? = null,

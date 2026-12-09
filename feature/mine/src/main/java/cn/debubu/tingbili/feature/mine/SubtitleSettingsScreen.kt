@@ -1,7 +1,6 @@
 package cn.debubu.tingbili.feature.mine
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,22 +14,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
@@ -43,9 +36,11 @@ import cn.debubu.tingbili.core.ui.component.TingBiliStepSlider
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.subtitle.KaraokeSweep
 import cn.debubu.tingbili.core.ui.subtitle.LyricFocusMath
-import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 
-/** 字幕设置：置顶实时预览 + 字号 chips + 全屏焦点/扫光/渐隐 + 小卡渐变。所有改动即时落盘。 */
+/**
+ * 字幕设置：按交互原型（demo）的参数结构——字号四档滑轨、四个效果滑块、三个显示开关。
+ * 所有改动即时落盘；预览卡与播放页共用同一套焦点公式。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubtitleSettingsScreen(
@@ -53,11 +48,13 @@ fun SubtitleSettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
 ) {
     val subtitleScale by vm.subtitleScale.collectAsStateWithLifecycle()
+    val anchorRatio by vm.fullscreenAnchorRatio.collectAsStateWithLifecycle()
     val radius by vm.fullscreenFocusRadius.collectAsStateWithLifecycle()
+    val scaleMin by vm.fullscreenScaleMin.collectAsStateWithLifecycle()
     val scaleMax by vm.fullscreenScaleMax.collectAsStateWithLifecycle()
     val sweep by vm.karaokeSweep.collectAsStateWithLifecycle()
     val edgeFade by vm.edgeFade.collectAsStateWithLifecycle()
-    val miniGradient by vm.miniGradient.collectAsStateWithLifecycle()
+    val showAnchorLine by vm.showAnchorLine.collectAsStateWithLifecycle()
 
     TingBiliScaffold(
         topBar = {
@@ -78,57 +75,46 @@ fun SubtitleSettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = MiniPlayerClearance)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
         ) {
             SubtitlePreviewCard(
                 subtitleScale = subtitleScale,
+                anchorText = "$anchorRatio%",
                 radius = radius,
+                scaleMin = scaleMin,
                 scaleMax = scaleMax,
                 sweep = sweep,
-                edgeFade = edgeFade,
-                miniGradient = miniGradient,
             )
 
             SectionLabel("字号")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SUBTITLE_SCALE_OPTIONS.forEach { (value, label) ->
-                    FilterChip(
-                        selected = subtitleScale == value,
-                        onClick = { vm.setSubtitleScale(value) },
-                        label = { Text(label) },
-                    )
-                }
+            SettingCard {
+                SettingSliderRow(
+                    title = "字号",
+                    valueText = subtitleScaleLabel(subtitleScale),
+                    value = SUBTITLE_SCALES.indexOf(subtitleScale).coerceAtLeast(0),
+                    valueRange = 0..3,
+                    step = 1,
+                    onValueChange = { vm.setSubtitleScale(SUBTITLE_SCALES[it]) },
+                )
             }
 
-            SectionLabel("全屏效果")
+            SectionLabel("参数")
             SettingCard {
-                SettingSlider(
-                    title = "焦点半径",
-                    valueText = "$radius%",
-                    value = radius,
-                    valueRange = 20..90,
-                    step = 5,
-                    onValueChange = { vm.setFullscreenFocusRadius(it) },
-                )
-                SettingSlider(
-                    title = "放大程度",
-                    valueText = "$scaleMax%",
-                    value = scaleMax,
-                    valueRange = 100..130,
-                    step = 2,
-                    onValueChange = { vm.setFullscreenScaleMax(it) },
-                )
-                SettingSwitch("行内扫光", "当前行随播放进度亮起，可关闭", sweep) { vm.setKaraokeSweep(it) }
-                SettingSwitch("边缘渐隐", "上下行淡入淡出，可关闭", edgeFade) { vm.setEdgeFade(it) }
+                SettingSliderRow("锚点位置", "$anchorRatio%", anchorRatio, 10..55, 1) { vm.setFullscreenAnchorRatio(it) }
+                SettingSliderRow("焦点半径", "$radius%", radius, 20..90, 5) { vm.setFullscreenFocusRadius(it) }
+                SettingSliderRow("最小缩放", "%.2f".format(scaleMin / 100f), scaleMin, 80..100, 1) { vm.setFullscreenScaleMin(it) }
+                SettingSliderRow("最大缩放", "%.2f".format(scaleMax / 100f), scaleMax, 100..130, 1) { vm.setFullscreenScaleMax(it) }
             }
 
-            SectionLabel("小卡字幕")
+            SectionLabel("显示")
             SettingCard {
-                SettingSwitch("渐变过渡", "邻行颜色与字号连续过渡，可关闭", miniGradient) { vm.setMiniGradient(it) }
+                SettingCheckRow("行内扫光", "当前行随播放进度亮起，可关闭", sweep) { vm.setKaraokeSweep(it) }
+                SettingCheckRow("视口边缘渐隐", "上下行淡入淡出，可关闭", edgeFade) { vm.setEdgeFade(it) }
+                SettingCheckRow("显示锚线", "调试辅助：在全屏字幕画出锚线", showAnchorLine) { vm.setShowAnchorLine(it) }
             }
 
             Text(
-                text = "字号对全屏与小卡同时生效，并叠加系统字体大小。所有调整即时保存。",
+                text = "字号对全屏与小卡同时生效，并叠加系统字体大小。缩放只改绘制、不改布局行高，保持顶边锚定。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -137,12 +123,7 @@ fun SubtitleSettingsScreen(
     }
 }
 
-private val SUBTITLE_SCALE_OPTIONS = listOf(
-    0.85f to "小",
-    1f to "标准",
-    1.15f to "大",
-    1.3f to "特大",
-)
+private val SUBTITLE_SCALES = listOf(0.85f, 1f, 1.15f, 1.3f)
 
 @Composable
 private fun SectionLabel(text: String) {
@@ -168,7 +149,7 @@ private fun SettingCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingSlider(
+private fun SettingSliderRow(
     title: String,
     valueText: String,
     value: Int,
@@ -184,7 +165,7 @@ private fun SettingSlider(
 }
 
 @Composable
-private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SettingCheckRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -195,47 +176,27 @@ private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onC
             Text(text = title, style = MaterialTheme.typography.bodyMedium)
             Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Checkbox(checked = checked, onCheckedChange = onChange)
     }
 }
 
-/** 置顶预览：三行样例按当前焦点参数实时渲染；扫光开关决定中行是否显示软边亮层。 */
+/** 实时预览：三行样例按焦点半径与缩放范围渲染；扫光开关决定中行亮层。 */
 @Composable
 private fun SubtitlePreviewCard(
     subtitleScale: Float,
+    anchorText: String,
     radius: Int,
+    scaleMin: Int,
     scaleMax: Int,
     sweep: Boolean,
-    edgeFade: Boolean,
-    miniGradient: Boolean,
 ) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val bright = MaterialTheme.colorScheme.primary
-    // 40% 对应上下各 2 行，半径按行单位换算，预览与实际焦点公式同源
     val radiusRows = radius / 20f
-    val highlightStyle = MaterialTheme.typography.titleMedium.copy(
+    val style = MaterialTheme.typography.titleMedium.copy(
         fontSize = MaterialTheme.typography.titleMedium.fontSize * 1.25f * subtitleScale,
         lineHeight = MaterialTheme.typography.titleMedium.lineHeight * 1.25f * subtitleScale,
     )
-    val bodyStyle = MaterialTheme.typography.bodyMedium.copy(
-        fontSize = MaterialTheme.typography.bodyMedium.fontSize * 1.1f * subtitleScale,
-        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.1f * subtitleScale,
-    )
-    val fade = if (edgeFade) Modifier
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.14f to Color.Black,
-                    0.86f to Color.Black,
-                    1f to Color.Transparent,
-                ),
-                blendMode = BlendMode.DstIn,
-            )
-        } else Modifier
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -246,49 +207,18 @@ private fun SubtitlePreviewCard(
             .padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = "全屏预览", style = MaterialTheme.typography.labelSmall, color = bright)
+        Text(text = "预览 · 锚点 $anchorText", style = MaterialTheme.typography.labelSmall, color = bright)
         Spacer(Modifier.height(8.dp))
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = fade,
-        ) {
-            listOf("和喜欢的人一起去看海吧", "今晚的月色真美", "风也温柔，你也一样").forEachIndexed { idx, sample ->
-                val e = LyricFocusMath.weight(kotlin.math.abs(idx - 1).toFloat(), radiusRows)
-                val s = LyricFocusMath.lerpFloat(0.88f, scaleMax / 100f, e)
-                val a = LyricFocusMath.lerpFloat(0.3f, 1f, e)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = a },
-                ) {
-                    Text(
-                        text = sample,
-                        style = if (idx == 1) highlightStyle else bodyStyle,
-                        color = lerp(dim, bright, e),
-                        textAlign = TextAlign.Center,
-                    )
-                    if (idx == 1 && sweep) {
-                        KaraokeSweep(text = sample, style = highlightStyle, progress = { 0.62f })
-                    }
+        listOf("和喜欢的人一起去看海吧", "今晚的月色真美", "风也温柔，你也一样").forEachIndexed { idx, sample ->
+            val e = LyricFocusMath.weight(kotlin.math.abs(idx - 1).toFloat(), radiusRows)
+            val s = LyricFocusMath.lerpFloat(scaleMin / 100f, scaleMax / 100f, e)
+            val a = LyricFocusMath.lerpFloat(0.3f, 1f, e)
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = a }) {
+                Text(text = sample, style = style, color = lerp(dim, bright, e), textAlign = TextAlign.Center)
+                if (idx == 1 && sweep) {
+                    KaraokeSweep(text = sample, style = style, progress = { 0.62f })
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(text = "小卡预览", style = MaterialTheme.typography.labelSmall, color = bright)
-        Spacer(Modifier.height(6.dp))
-        listOf("上一行 · 夜色穿过窗沿", "上一行 · 落在旧唱片的纹路", "当前行 · 把音量调到刚好").forEachIndexed { idx, sample ->
-            val e = if (miniGradient) {
-                LyricFocusMath.weight(kotlin.math.abs(idx - 2).toFloat(), 2f)
-            } else if (idx == 2) 1f else 0.12f
-            val s = LyricFocusMath.lerpFloat(0.96f, 1.04f, e)
-            Text(
-                text = sample,
-                style = bodyStyle,
-                color = lerp(dim, bright, e),
-                modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = LyricFocusMath.lerpFloat(0.45f, 1f, e) },
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(text = "字幕 · 中文（自动生成）", style = MaterialTheme.typography.labelSmall, color = dim)
     }
 }

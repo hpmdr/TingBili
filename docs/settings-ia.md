@@ -7,10 +7,12 @@
   `QualityScreen` / `CoverSettingsScreen` / `SubtitleSettingsScreen` / `AudioDecodersScreen` 的唯一父入口都是播放设置。
   播放封面（`CoverSettingsScreen`，2026-11-27）是独立子页：单选「BV 封面 / BV 首帧」+
   仅首帧模式下展示的子开关「单 P 仍用 BV 封面」，同屏渐进披露（依赖子项不放进选择弹层）。
-  字幕（`SubtitleSettingsScreen`，2026-12-09 整页重写）独立子页：置顶实时预览（全屏三行 + 小卡三行，
+  字幕（`SubtitleSettingsScreen`，2026-12-09 按交互原型重做）独立子页：顶部实时预览卡（三行样例，
   与 `core/ui/subtitle` 的新视口共用焦点公式，扫光开关决定中行亮层）；
-  字号用横向 chips 四档；全屏效果含焦点半径（20~90%，默认 40）、放大程度（100~130%，默认 114）、
-  行内扫光开关（默认开，可关）、边缘渐隐开关（默认开，可关）；小卡渐变过渡开关（默认开，可关）。
+  字号四档滑轨；参数分组四个滑块：锚点位置（10~55%，默认 33）、焦点半径（20~90%，默认 40）、
+  最小缩放（80~100%，默认 0.88）、最大缩放（100~130%，默认 1.14）；
+  显示分组三个勾选：行内扫光（默认开）、视口边缘渐隐（默认开）、显示锚线（默认关，调试辅助）。
+  小卡固定为方案 2（行号距离连续渐变、0.96~1.04），不单独暴露开关。
   旧 `SubtitleTypography` / `smoothLyricScroll` 已删除，所有改动即时落盘，无「应用」按钮；
 - 存储与缓存（`StorageSettingsScreen` + `StorageSettingsViewModel`，单页）：用量总览 / 分别清理（音频/图片/字幕）/ 音频上限 / 全部清空。
 - 通用（`GeneralSettingsScreen` + `GeneralSettingsViewModel`）：B 站图片格式 / 首页推荐词 / 关于。

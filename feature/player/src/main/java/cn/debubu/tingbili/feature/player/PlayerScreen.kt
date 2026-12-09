@@ -1858,10 +1858,14 @@ private fun FullscreenLyricsList(
     val progress by positionFlow.collectAsStateWithLifecycle()
     val config = SubtitleFocusConfig(
         variant = SubtitleVariant.FULLSCREEN,
+        anchorRatioPercent = state.anchorRatio,
         radiusPercent = state.focusRadius,
+        scaleMinPercent = state.scaleMin,
         scaleMaxPercent = state.scaleMax,
         sweep = state.karaokeSweep,
         edgeFade = state.edgeFade,
+        miniGradient = state.miniGradient,
+        showAnchorLine = state.showAnchorLine,
     )
     Box(
         modifier = Modifier

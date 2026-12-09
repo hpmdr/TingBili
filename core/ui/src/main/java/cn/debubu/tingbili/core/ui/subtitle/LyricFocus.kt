@@ -11,14 +11,17 @@ enum class SubtitleVariant { FULLSCREEN, MINI }
  */
 data class SubtitleFocusConfig(
     val variant: SubtitleVariant,
+    val anchorRatioPercent: Int = 33,
     val radiusPercent: Int = 40,
+    val scaleMinPercent: Int = 88,
     val scaleMaxPercent: Int = 114,
     val sweep: Boolean = true,
     val edgeFade: Boolean = true,
     val miniGradient: Boolean = true,
+    val showAnchorLine: Boolean = false,
 ) {
     val scaleMin: Float
-        get() = if (variant == SubtitleVariant.MINI) 0.96f else 0.88f
+        get() = if (variant == SubtitleVariant.MINI) 0.96f else scaleMinPercent / 100f
 
     val scaleMax: Float
         get() = if (variant == SubtitleVariant.MINI) 1.04f else scaleMaxPercent / 100f

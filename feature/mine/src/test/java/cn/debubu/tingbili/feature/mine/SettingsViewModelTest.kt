@@ -66,29 +66,42 @@ class SettingsViewModelTest {
     }
 
     @Test fun `subtitle effect settings default and persist with clamps`() = runTest(dispatcher) {
+        assertEquals(33, prefs.fullscreenAnchorRatio.first())
         assertEquals(40, prefs.fullscreenFocusRadius.first())
+        assertEquals(88, prefs.fullscreenScaleMin.first())
         assertEquals(114, prefs.fullscreenScaleMax.first())
+        assertEquals(false, prefs.showAnchorLine.first())
         assertEquals(true, prefs.karaokeSweep.first())
         assertEquals(true, prefs.edgeFade.first())
         assertEquals(true, prefs.miniGradient.first())
 
         val vm = SettingsViewModel(prefs)
+        vm.setFullscreenAnchorRatio(45)
         vm.setFullscreenFocusRadius(55)
+        vm.setFullscreenScaleMin(92)
         vm.setFullscreenScaleMax(125)
+        vm.setShowAnchorLine(true)
         vm.setKaraokeSweep(false)
         vm.setEdgeFade(false)
         vm.setMiniGradient(false)
         advanceUntilIdle()
+        assertEquals(45, prefs.fullscreenAnchorRatio.first())
         assertEquals(55, prefs.fullscreenFocusRadius.first())
+        assertEquals(92, prefs.fullscreenScaleMin.first())
         assertEquals(125, prefs.fullscreenScaleMax.first())
+        assertEquals(true, prefs.showAnchorLine.first())
         assertEquals(false, prefs.karaokeSweep.first())
         assertEquals(false, prefs.edgeFade.first())
         assertEquals(false, prefs.miniGradient.first())
 
+        vm.setFullscreenAnchorRatio(99)
         vm.setFullscreenFocusRadius(200)
+        vm.setFullscreenScaleMin(5)
         vm.setFullscreenScaleMax(5)
         advanceUntilIdle()
+        assertEquals(55, prefs.fullscreenAnchorRatio.first())
         assertEquals(90, prefs.fullscreenFocusRadius.first())
+        assertEquals(80, prefs.fullscreenScaleMin.first())
         assertEquals(100, prefs.fullscreenScaleMax.first())
     }
 

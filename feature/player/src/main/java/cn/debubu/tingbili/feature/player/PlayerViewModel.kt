@@ -480,9 +480,12 @@ class PlayerViewModel @Inject constructor(
         val subtitleTracks: List<cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack> = emptyList(),
         val subtitleIndex: Int = 0,
         val subtitleScale: Float = 1f,
+        /** 全屏歌词锚点位置（视口百分比，默认 33） */
+        val anchorRatio: Int = 33,
         /** 全屏歌词焦点半径（视口百分比，默认 40） */
         val focusRadius: Int = 40,
-        /** 全屏当前行最大缩放（百分比，默认 114） */
+        /** 全屏当前行最小/最大缩放（百分比，默认 88 / 114） */
+        val scaleMin: Int = 88,
         val scaleMax: Int = 114,
         /** 全屏行内软边扫光（默认开） */
         val karaokeSweep: Boolean = true,
@@ -490,34 +493,62 @@ class PlayerViewModel @Inject constructor(
         val edgeFade: Boolean = true,
         /** 小卡行间连续渐变（默认开） */
         val miniGradient: Boolean = true,
+        /** 全屏显示歌词锚线（默认关） */
+        val showAnchorLine: Boolean = false,
         /** 导航代数：跳转/切轨/换曲/重试时 +1，强制列表 SNAP 归位而不是飞越长距离 */
         val navigationGeneration: Int = 0,
     )
 
     private data class LyricConfig(
         val subtitleScale: Float,
+        val anchorRatio: Int,
         val focusRadius: Int,
+        val scaleMin: Int,
         val scaleMax: Int,
         val karaokeSweep: Boolean,
         val edgeFade: Boolean,
         val miniGradient: Boolean,
+        val showAnchorLine: Boolean,
     )
 
     val lyricUi: StateFlow<LyricUiState> = buildLyricUi()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun buildLyricUi(): StateFlow<LyricUiState> {
-        val prefsFlow = combine(
+        val visualFlow = combine(
             prefs.subtitleScale,
+            prefs.fullscreenAnchorRatio,
             prefs.fullscreenFocusRadius,
+            prefs.fullscreenScaleMin,
             prefs.fullscreenScaleMax,
+        ) { scale, anchor, radius, min, max ->
+            LyricConfig(
+                subtitleScale = scale,
+                anchorRatio = anchor,
+                focusRadius = radius,
+                scaleMin = min,
+                scaleMax = max,
+                karaokeSweep = true,
+                edgeFade = true,
+                miniGradient = true,
+                showAnchorLine = false,
+            )
+        }
+        val displayFlow = combine(
             prefs.karaokeSweep,
             prefs.edgeFade,
-        ) { scale, radius, max, sweep, fade ->
-            LyricConfig(scale, radius, max, sweep, fade, miniGradient = true)
+            prefs.miniGradient,
+            prefs.showAnchorLine,
+        ) { sweep, fade, mini, anchorLine ->
+            Triple(Triple(sweep, fade, mini), anchorLine, Unit)
         }
-        val configFlow = combine(prefsFlow, prefs.miniGradient) { cfg, mini ->
-            cfg.copy(miniGradient = mini)
+        val configFlow = combine(visualFlow, displayFlow) { visual, display ->
+            visual.copy(
+                karaokeSweep = display.first.first,
+                edgeFade = display.first.second,
+                miniGradient = display.first.third,
+                showAnchorLine = display.second,
+            )
         }
         return combine(
             player.state.map { it.positionMs }.distinctUntilChanged(),
@@ -536,11 +567,14 @@ class PlayerViewModel @Inject constructor(
                 subtitleTracks = sub.tracks,
                 subtitleIndex = sub.index,
                 subtitleScale = cfg.subtitleScale,
+                anchorRatio = cfg.anchorRatio,
                 focusRadius = cfg.focusRadius,
+                scaleMin = cfg.scaleMin,
                 scaleMax = cfg.scaleMax,
                 karaokeSweep = cfg.karaokeSweep,
                 edgeFade = cfg.edgeFade,
                 miniGradient = cfg.miniGradient,
+                showAnchorLine = cfg.showAnchorLine,
                 navigationGeneration = navigationGeneration,
             )
         }.distinctUntilChanged()
