@@ -130,10 +130,10 @@ class SubtitleCache @Inject constructor(
         if (bvid.isBlank()) return
         val prefix = "$bvid:"
         synchronized(lock) {
-            val doomedTracks = tracksCache.keys.filter { it.startsWith(prefix) }
-            val doomedUrls = doomedTracks.flatMap { key -> tracksCache[key].orEmpty().map { it.url } }.toSet()
-            doomedTracks.forEach { tracksCache.remove(it) }
-            doomedUrls.forEach { linesCache.remove(it) }
+            // S2-2：正文 key 是 CDN URL，反查链路在 tracksCache 被 LRU 挤掉后即断裂。
+            // linesCache 仅 5 条，全清成本可忽略；跨 BV 驱逐的代价见计划 §3 S2-2 备注。
+            tracksCache.keys.filter { it.startsWith(prefix) }.forEach { tracksCache.remove(it) }
+            linesCache.clear()
         }
         try {
             disk.deleteByPrefix(prefix)

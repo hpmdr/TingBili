@@ -163,6 +163,22 @@ class SubtitleCacheTest {
     }
 
     @Test
+    fun `invalidateBv clears lines even when tracks entry evicted`() = runTest {
+        // S2-2 回归：轨列表被 LRU 挤掉后，反查链路断裂，旧实现清不掉正文。
+        cache.tracks("BVvictim", 1001L)
+        server.enqueue(MockResponse().setBody("""{"body":[{"from":1.0,"to":2.0,"content":"x"}]}""").setResponseCode(200))
+        cache.lines(subUrl)
+        assertEquals(1, server.requestCount)
+        // 填满 tracksCache（上限 20），把 BVvictim 的轨条目挤掉
+        repeat(SubtitleCache.MAX_TRACK_ENTRIES) { i -> cache.tracks("BVfill$i", 1L) }
+        cache.invalidateBv("BVvictim")
+        // 正文必须已清：再读触发新的下载
+        server.enqueue(MockResponse().setBody("""{"body":[{"from":1.0,"to":2.0,"content":"x"}]}""").setResponseCode(200))
+        cache.lines(subUrl)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun `disk prune keeps newest 50`() = runTest {
         val tracks = listOf(cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack("zh-CN", "中文", subUrl, false))
         val lines = listOf(cn.debubu.tingbili.data.bilibili.model.LyricLine(1000L, "x"))
