@@ -42,6 +42,11 @@ class SubtitleDtoTest {
             "https://x.dev/a.json",
             "https://x.dev/a.json".normalizeSubtitleUrl()
         )
+        // query 里的 http:// 不能一起换（S2-4）
+        assertEquals(
+            "https://x.dev/a.json?sign=http://inner",
+            "http://x.dev/a.json?sign=http://inner".normalizeSubtitleUrl()
+        )
     }
 
     @Test

@@ -78,7 +78,8 @@ data class SubtitleTrack(
  */
 fun String.normalizeSubtitleUrl(): String = when {
     startsWith("//") -> "https:$this"
-    startsWith("http://") -> replaceFirst("http://", "https://")
+    // 只换 scheme 头：query 里若含 http:// 不能一起换（会改签名），S2-4
+    startsWith("http://") -> "https://" + substring("http://".length)
     else -> this
 }
 
