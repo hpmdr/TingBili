@@ -23,4 +23,19 @@ class LyricStateTest {
     fun `no lines means no current index`() {
         assertEquals(-1, LyricState(emptyList()).indexFor(6000))
     }
+
+    @Test
+    fun `before first line means no current index`() {
+        val state = LyricState(listOf(LyricLine(5000, "a"), LyricLine(10000, "b")))
+        assertEquals(-1, state.indexFor(0))
+        assertEquals(-1, state.indexFor(4999))
+        assertEquals(0, state.indexFor(5000))
+    }
+
+    @Test
+    fun `from keeps minus one before first line`() {
+        val lines = listOf(LyricLine(5000, "a"), LyricLine(10000, "b"))
+        assertEquals(-1, LyricState.from(lines, 0).currentIndex)
+        assertEquals(0, LyricState.from(lines, 5000).currentIndex)
+    }
 }

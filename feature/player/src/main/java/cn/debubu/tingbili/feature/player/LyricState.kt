@@ -26,7 +26,9 @@ data class LyricState(
                 hi = mid - 1
             }
         }
-        return ans.coerceAtLeast(0)
+        // 还在第一行前面（ans=-1）保持 -1：调用方（小卡/全屏）已处理 -1（无高亮），
+        // 掰成 0 会在开播前误点亮第一句。
+        return ans
     }
 
     companion object {
