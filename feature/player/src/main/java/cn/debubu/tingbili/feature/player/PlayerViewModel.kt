@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
@@ -142,6 +143,9 @@ enum class SubtitleLoadState {
  */
 const val UNKNOWN_QUALITY_LABEL = "音质"
 
+/** 每集字幕选轨记忆上限（S1-3 M，与 SubtitleCache 轨 LRU 同量级，最久未用逐出） */
+private const val MAX_REMEMBERED_SUBTITLE_INDICES = 20
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -164,7 +168,10 @@ class PlayerViewModel @Inject constructor(
         .map { it.currentTrack }
         .distinctUntilChanged()
 
-    private val selectedSubtitleIndex = MutableStateFlow(0)
+    /** 每集上次选的字幕轨 key=`bvid:cid`（S1-3 M：切集单遍 + 记忆选轨，不再清零跑两遍） */
+    private val selectedSubtitleIndices = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    private fun subtitleKeyOf(track: cn.debubu.tingbili.core.data.model.Track) = "${track.bvid}:${track.cid}"
 
     private data class SubState(
         val tracks: List<cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack> = emptyList(),
@@ -238,8 +245,9 @@ class PlayerViewModel @Inject constructor(
     // 首帧即发 Loading 占位：combine 不等字幕网络，track/进度秒出，字幕到了再补。
     // 否则打开播放页必先闪一帧“未播放”（uiState 初始值 track=null），字幕越慢闪得越明显。
     private val subtitleFlow: Flow<SubState> =
-        combine(trackFlow, selectedSubtitleIndex, _subtitleRetryTick, isLoggedIn) { track, idx, _, loggedIn ->
-            Triple(track, idx, loggedIn)
+        combine(trackFlow, selectedSubtitleIndices, _subtitleRetryTick, isLoggedIn) { track, indices, _, loggedIn ->
+            // S1-3 M：按到播曲目取记忆 idx（没来过即 0），单次发射，无 (新轨, 旧idx) 中间态
+            Triple(track, track?.let { indices[subtitleKeyOf(it)] } ?: 0, loggedIn)
         }
             .flatMapLatest { (track, idx, loggedIn) ->
                 if (track == null) {
@@ -306,8 +314,7 @@ class PlayerViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             trackFlow.collect {
-                selectedSubtitleIndex.value = 0
-                // 换曲/换集：歌词整体替换，列表必须直接归位（不平滑飞越）
+                // 换曲/换集：不清零（记忆每集选轨，S1-3 M）；歌词整体替换，列表必须直接归位
                 _lyricNavigationGeneration.value += 1
             }
         }
@@ -686,9 +693,18 @@ class PlayerViewModel @Inject constructor(
         player.seekTo(line.timeMs)
     }
 
-    /** 字幕轨切换：越界由管线钳制 */
+    /** 字幕轨切换：记到当前集名下（S1-3 M），越界由管线钳制 */
     fun selectSubtitle(index: Int) {
-        selectedSubtitleIndex.value = index
+        player.state.value.currentTrack?.let { track ->
+            val key = subtitleKeyOf(track)
+            selectedSubtitleIndices.update { old ->
+                val next = old + (key to index)
+                if (next.size > MAX_REMEMBERED_SUBTITLE_INDICES) {
+                    next.entries.drop(next.size - MAX_REMEMBERED_SUBTITLE_INDICES)
+                        .associate { it.key to it.value }
+                } else next
+            }
+        }
         _lyricNavigationGeneration.value += 1
     }
 

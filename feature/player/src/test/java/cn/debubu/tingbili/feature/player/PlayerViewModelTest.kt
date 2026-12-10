@@ -28,9 +28,15 @@ import cn.debubu.tingbili.core.data.network.NetworkMonitor
 import cn.debubu.tingbili.data.bilibili.auth.BiliSession
 import cn.debubu.tingbili.data.bilibili.dto.SearchDto
 import cn.debubu.tingbili.data.bilibili.dto.RelatedDto
+import cn.debubu.tingbili.data.bilibili.dto.SubtitleData
 import cn.debubu.tingbili.data.bilibili.dto.SubtitleDto
+import cn.debubu.tingbili.data.bilibili.dto.SubtitleInfo
+import cn.debubu.tingbili.data.bilibili.dto.SubtitleItem
 import cn.debubu.tingbili.data.bilibili.dto.ViewDto
 import cn.debubu.tingbili.data.bilibili.dto.PlayUrlDto
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -525,6 +531,97 @@ class PlayerViewModelTest {
         assertEquals(1.3f, prefs.subtitleScale.first())
         prefs.setSubtitleScale(0f)
         assertEquals(0.85f, prefs.subtitleScale.first())
+    }
+
+    @Test
+    fun `switching episode runs subtitle pipeline once and remembers track`() = runTest(dispatcher) {
+        // S1-3 M 回归：切集不再 (新轨, 旧idx) 跑两遍；回切记住上次选轨。
+        // 全虚拟：轨列表走计数 stub，正文走 OkHttp 拦截器（无真网络），repo.io 走测试调度器。
+        loginAndRebuildAuth()
+        var subtitleCalls = 0
+        var lineCalls = 0
+        val bodies = ArrayDeque<String>()
+        fun body(text: String) = "{\"body\":[{\"from\":0.0,\"to\":1.0,\"content\":\"" + text + "\"}]}"
+        // 每集两轨（先 AI 后人工，管线按中文人工排首轨）
+        val api = object : BiliApi {
+            override suspend fun search(keyword: String, searchType: String, page: Int): SearchDto = SearchDto()
+            override suspend fun view(bvid: String): ViewDto = ViewDto()
+            override suspend fun related(bvid: String): RelatedDto = RelatedDto()
+            override suspend fun playUrl(bvid: String, cid: Long, fnval: Int, qn: Int?, guest: Boolean): PlayUrlDto = PlayUrlDto(code = 0)
+            override suspend fun subtitle(bvid: String, cid: Long): SubtitleDto {
+                subtitleCalls++
+                return SubtitleDto(
+                    code = 0,
+                    data = SubtitleData(
+                        subtitle = SubtitleInfo(
+                            subtitles = listOf(
+                                SubtitleItem(id = 1, lan = "ai-zh", lanDoc = "AI", subtitleUrl = "https://cdn.example/$bvid-ai.json", type = 1),
+                                SubtitleItem(id = 2, lan = "zh-CN", lanDoc = "中文", subtitleUrl = "https://cdn.example/$bvid-m.json", type = 0),
+                            )
+                        )
+                    )
+                )
+            }
+            override suspend fun favFoldersAll(upMid: Long): cn.debubu.tingbili.data.bilibili.dto.FavFolderDto = cn.debubu.tingbili.data.bilibili.dto.FavFolderDto()
+            override suspend fun favMedias(mediaId: Long, pn: Int, ps: Int, keyword: String, order: String, type: Int, tid: Int, platform: String): cn.debubu.tingbili.data.bilibili.dto.FavDetailDto = cn.debubu.tingbili.data.bilibili.dto.FavDetailDto()
+            override suspend fun toview(pn: Int, ps: Int): cn.debubu.tingbili.data.bilibili.dto.ToviewDto = cn.debubu.tingbili.data.bilibili.dto.ToviewDto()
+            override suspend fun historyCursor(type: String, ps: Int, max: Long, viewAt: Long): cn.debubu.tingbili.data.bilibili.dto.BiliHistoryDto = cn.debubu.tingbili.data.bilibili.dto.BiliHistoryDto()
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            lineCalls++
+            okhttp3.Response.Builder()
+                .request(chain.request())
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body(bodies.removeFirst().toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val countRepo = BiliRepository(api, client, testJson, dispatcher)
+        val a = demoTrack().copy(bvid = "BVaaa", cid = 1001, title = "A")
+        val b = demoTrack().copy(bvid = "BVbbb", cid = 1002, title = "B")
+        fun seed(queue: List<Track>, index: Int) {
+            fakePlayQueue.snapshot = cn.debubu.tingbili.core.data.db.PlayQueueSnapshotEntity(
+                tracksJson = cn.debubu.tingbili.core.data.db.PlayQueueJson.encode(queue),
+                currentIndex = index,
+                sourceTitle = "测试书",
+            )
+        }
+        seed(listOf(a), 0)
+        player.restoreLastPlayback()
+        prefs.stepSec.first()
+        val vm = PlayerViewModel(player, SubtitleCache(countRepo, FakeSubtitleDiskDao()), auth, prefs, countRepo, FakeFavoritesRepository(), dispatcher)
+        val collectJob = launch { vm.lyricUi.collect {} }
+        try {
+            // 首集：1 次轨列表 + 1 次正文（0 号人工轨），落 idx 0
+            bodies.addLast(body("A人工"))
+            runCurrent()
+            assertEquals(1, subtitleCalls)
+            assertEquals(1, lineCalls)
+            assertEquals(0, vm.lyricUi.value.subtitleIndex)
+            assertEquals(SubtitleLoadState.Ready, vm.lyricUi.value.subtitleLoadState)
+            // 用户切到 1 号 AI 轨：按需再拉一次
+            bodies.addLast(body("A-AI"))
+            vm.selectSubtitle(1)
+            runCurrent()
+            assertEquals(2, lineCalls)
+            assertEquals(1, vm.lyricUi.value.subtitleIndex)
+            // 切到 B 集：单遍（轨列表 1 次 + 0 号轨正文 1 次），旧实现会先错拉 B-1 号轨再跑第二遍
+            bodies.addLast(body("B人工"))
+            seed(listOf(a, b), 1)
+            player.restoreLastPlayback()
+            runCurrent()
+            assertEquals(2, subtitleCalls)
+            assertEquals(3, lineCalls)
+            assertEquals(0, vm.lyricUi.value.subtitleIndex)
+            // 切回 A：记忆 idx=1，正文命中内存不再下载
+            seed(listOf(a, b), 0)
+            player.restoreLastPlayback()
+            runCurrent()
+            assertEquals(1, vm.lyricUi.value.subtitleIndex)
+            assertEquals(3, lineCalls)
+        } finally {
+            collectJob.cancel()
+        }
     }
 }
 

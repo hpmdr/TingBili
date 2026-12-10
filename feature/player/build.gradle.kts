@@ -60,6 +60,8 @@ dependencies {
     testImplementation(libs.media3.exoplayer)
     testImplementation(libs.datastore.preferences)
     testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.okhttp)
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 kotlin {
