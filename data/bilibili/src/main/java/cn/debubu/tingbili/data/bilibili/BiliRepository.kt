@@ -9,7 +9,6 @@ import cn.debubu.tingbili.data.bilibili.dto.SubtitleFile
 import cn.debubu.tingbili.data.bilibili.dto.toAllFolders
 import cn.debubu.tingbili.data.bilibili.dto.toSpaceVideos
 import cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack
-import cn.debubu.tingbili.data.bilibili.dto.SubtitleResult
 import cn.debubu.tingbili.data.bilibili.dto.ViewData
 import cn.debubu.tingbili.data.bilibili.dto.normalizeBiliImageUrl
 import cn.debubu.tingbili.data.bilibili.dto.DashAudio
@@ -410,30 +409,12 @@ class BiliRepository @Inject constructor(
     }
 
     /**
-     * 取字幕要两跳：`/x/player/wbi/v2` 只给出字幕轨列表，
-     * 选中一条后再去它的 `subtitle_url` 下载正文 `{"body":[...]}`。
+     * 取字幕要两跳：`/x/player/wbi/v2` 只给出字幕轨列表，选中一条后再去它的
+     * `subtitle_url` 下载正文。两跳编排收口在 `SubtitleCache`（内存 LRU + 磁盘 SWR +
+     * 用户选轨），这里只暴露单跳原语。S2-3 删掉了绕过缓存的旧 `getSubtitle`。
      *
      * 视频压根没有字幕时返回空列表，不算错误。
      */
-    suspend fun getSubtitle(bvid: String, cid: Long): Result<SubtitleResult> = try {
-        when (val tracks = listSubtitleTracks(bvid, cid)) {
-            is Result.Error -> tracks
-            is Result.Success -> {
-                val track = tracks.data.firstOrNull()
-                if (track == null) {
-                    Result.Success(SubtitleResult())
-                } else {
-                    // 正文为空（404/被清理）按没字幕处理，label 也不带
-                    val lines = loadSubtitleLines(track.url)
-                    if (lines.isEmpty()) Result.Success(SubtitleResult())
-                    else Result.Success(SubtitleResult(lines, track.displayLabel, track.isAi))
-                }
-            }
-        }
-    } catch (e: Exception) {
-        Result.Error(e.message ?: "subtitle failed", e)
-    }
-
     /** 列出可用字幕轨（已按中文优先、人工优先排好，供字幕切换用） */
     suspend fun listSubtitleTracks(bvid: String, cid: Long): Result<List<SubtitleTrack>> = try {
         val dto = api.subtitle(bvid, cid)

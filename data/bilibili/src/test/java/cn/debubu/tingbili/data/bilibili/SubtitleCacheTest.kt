@@ -178,6 +178,68 @@ class SubtitleCacheTest {
         assertEquals(2, server.requestCount)
     }
 
+    /** 按给定轨列表构造缓存（迁移自 BiliRepositoryTest.getSubtitle 系列，S2-3） */
+    private fun cacheWithTracks(items: List<SubtitleItem>): SubtitleCache {
+        val stub = object : BiliApi {
+            override suspend fun search(keyword: String, searchType: String, page: Int): SearchDto = SearchDto()
+            override suspend fun view(bvid: String): ViewDto = ViewDto()
+            override suspend fun related(bvid: String): RelatedDto = RelatedDto()
+            override suspend fun playUrl(bvid: String, cid: Long, fnval: Int, qn: Int?, guest: Boolean): PlayUrlDto = PlayUrlDto(code = 0)
+            override suspend fun favFoldersAll(upMid: Long): FavFolderDto = FavFolderDto()
+            override suspend fun favMedias(mediaId: Long, pn: Int, ps: Int, keyword: String, order: String, type: Int, tid: Int, platform: String): FavDetailDto = FavDetailDto()
+            override suspend fun toview(pn: Int, ps: Int): ToviewDto = ToviewDto()
+            override suspend fun historyCursor(type: String, ps: Int, max: Long, viewAt: Long): BiliHistoryDto = BiliHistoryDto()
+            override suspend fun subtitle(bvid: String, cid: Long): SubtitleDto =
+                SubtitleDto(code = 0, data = SubtitleData(subtitle = SubtitleInfo(subtitles = items)))
+        }
+        val j = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        return SubtitleCache(BiliRepository(stub, OkHttpClient(), j), fakeDisk)
+    }
+
+    @Test
+    fun `manual track sorted first over ai without downloading`() = runTest {
+        // 迁移自 getSubtitle prefers manual track over ai：首轨即最佳轨，管线只下首轨。
+        // 注：toTracks() 把 http 归一成 https，明文 MockServer 测不了下载；下载侧由
+        // `lines downloaded once per url` 覆盖，这里只断言排序 + 列表本身零网络。
+        val c = cacheWithTracks(
+            listOf(
+                SubtitleItem(id = 1, lan = "ai-zh", lanDoc = "中文（自动生成）", subtitleUrl = "//x/ai.json", type = 1),
+                SubtitleItem(id = 2, lan = "zh-CN", lanDoc = "中文", subtitleUrl = "//x/manual.json", type = 0),
+            )
+        )
+        val tracks = c.tracks("BV1xx", 1001L)
+        assertEquals(2, tracks.size)
+        assertEquals("zh-CN", tracks[0].lan)
+        assertEquals(false, tracks[0].isAi)
+        assertEquals(true, tracks[1].isAi)
+        // 列轨不碰正文 CDN
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `empty subtitle list yields no tracks`() = runTest {
+        val c = cacheWithTracks(emptyList())
+        assertEquals(0, c.tracks("BV1xx", 1001L).size)
+    }
+
+    @Test
+    fun `tracksResult propagates failure code`() = runTest {
+        val stub = object : BiliApi {
+            override suspend fun search(keyword: String, searchType: String, page: Int): SearchDto = SearchDto()
+            override suspend fun view(bvid: String): ViewDto = ViewDto()
+            override suspend fun related(bvid: String): RelatedDto = RelatedDto()
+            override suspend fun playUrl(bvid: String, cid: Long, fnval: Int, qn: Int?, guest: Boolean): PlayUrlDto = PlayUrlDto(code = 0)
+            override suspend fun favFoldersAll(upMid: Long): FavFolderDto = FavFolderDto()
+            override suspend fun favMedias(mediaId: Long, pn: Int, ps: Int, keyword: String, order: String, type: Int, tid: Int, platform: String): FavDetailDto = FavDetailDto()
+            override suspend fun toview(pn: Int, ps: Int): ToviewDto = ToviewDto()
+            override suspend fun historyCursor(type: String, ps: Int, max: Long, viewAt: Long): BiliHistoryDto = BiliHistoryDto()
+            override suspend fun subtitle(bvid: String, cid: Long): SubtitleDto = SubtitleDto(code = -404, message = "not found", data = null)
+        }
+        val j = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        val c = SubtitleCache(BiliRepository(stub, OkHttpClient(), j), fakeDisk)
+        assertEquals(true, c.tracksResult("BV1xx", 1001L) is cn.debubu.tingbili.core.data.Result.Error)
+    }
+
     @Test
     fun `disk prune keeps newest 50`() = runTest {
         val tracks = listOf(cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack("zh-CN", "中文", subUrl, false))

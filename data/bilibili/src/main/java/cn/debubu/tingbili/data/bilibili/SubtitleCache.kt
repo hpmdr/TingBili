@@ -72,7 +72,7 @@ class SubtitleCache @Inject constructor(
         return result
     }
 
-    /** 字幕正文。空正文按无字幕处理且不缓存（与 getSubtitle 语义一致）。 */
+    /** 字幕正文。空正文按无字幕处理且不缓存（视频后补字幕靠 TTL 过期重拉捡回）。 */
     suspend fun lines(url: String): List<LyricLine> =
         when (val r = linesResult(url)) {
             is Result.Success -> r.data

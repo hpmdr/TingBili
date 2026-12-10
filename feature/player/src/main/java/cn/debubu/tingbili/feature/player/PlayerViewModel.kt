@@ -289,7 +289,7 @@ class PlayerViewModel @Inject constructor(
                                             emit(SubState(tracks, safeIdx, status = SubtitleLoadState.Error))
                                         }
                                     } else {
-                                        // 正文为空按没字幕处理，label 也不带（与 getSubtitle 语义一致）
+                                        // 正文为空按没字幕处理，label 也不带
                                         subtitleFailed = false
                                         emit(SubState(tracks, safeIdx, status = SubtitleLoadState.Empty))
                                     }

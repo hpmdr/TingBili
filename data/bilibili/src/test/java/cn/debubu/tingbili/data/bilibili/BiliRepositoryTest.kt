@@ -141,46 +141,8 @@ class BiliRepositoryTest {
         assertEquals("https://durl.example.com/v.mp4", (r as Result.Success).data)
     }
 
-    /** 第一跳返回字幕轨列表，第二跳返回正文——这才是 /x/player/wbi/v2 的真实两步流程 */
-    @Test
-    fun `getSubtitle fetches subtitle_url then parses body`() = runTest {
-        val fileUrl = server.url("/subtitle.json").toString()
-        server.enqueue(
-            jsonResponse(
-                """{"code":0,"data":{"subtitle":{"lan":"","lan_doc":"","subtitles":[
-                   {"id":1,"lan":"ai-zh","lan_doc":"中文（自动生成）","type":1,"subtitle_url":"$fileUrl"}
-                ]}}}"""
-            )
-        )
-        server.enqueue(
-            jsonResponse(
-                """{"body":[{"from":0.0,"to":1.5,"content":"你好"},{"from":1.5,"to":3.0,"content":"世界"}]}"""
-            )
-        )
-        val r = repo.getSubtitle("BV1xx", 1001)
-        assertTrue(r is Result.Success)
-        val lines = (r as Result.Success).data.lines
-        assertEquals(2, lines.size)
-        assertEquals(0L, lines[0].timeMs)
-        assertEquals("你好", lines[0].text)
-        assertEquals(1500L, lines[1].timeMs)
-        assertEquals(2, server.requestCount)
-    }
-
-    @Test
-    fun `getSubtitle marks ai track label`() = runTest {
-        val fileUrl = server.url("/ai2.json").toString()
-        server.enqueue(
-            jsonResponse(
-                "{\"code\":0,\"data\":{\"subtitle\":{\"subtitles\":[{\"lan\":\"ai-zh\",\"lan_doc\":\"ZH\",\"type\":1,\"subtitle_url\":\"" + fileUrl + "\"}]}}}"
-            )
-        )
-        server.enqueue(jsonResponse("{\"body\":[{\"from\":0.0,\"to\":1.0,\"content\":\"AI\"}]}"))
-        val r = repo.getSubtitle("BV1xx", 1001) as Result.Success
-        assertEquals(true, r.data.isAi)
-        assertEquals("ZH（AI）", r.data.label)
-    }
-
+    // S2-3：getSubtitle 已删除（分叉收口到 SubtitleCache）。两跳集成覆盖迁至
+    // SubtitleCacheTest（manual 优先 / 空列表 / 失败码）；listSubtitleTracks 单测保留。
     @Test
     fun `listSubtitleTracks returns sorted tracks without downloading`() = runTest {
         val aiUrl = server.url("/ai.json").toString()
@@ -194,59 +156,6 @@ class BiliRepositoryTest {
         assertEquals(2, r.data.size)
         assertEquals(false, r.data[0].isAi)
         assertEquals(1, server.requestCount)
-    }
-
-    @Test
-    fun `getSubtitle prefers manual track over ai`() = runTest {
-        val aiUrl = server.url("/ai.json").toString()
-        val manualUrl = server.url("/manual.json").toString()
-        server.enqueue(
-            jsonResponse(
-                """{"code":0,"data":{"subtitle":{"subtitles":[
-                   {"lan":"ai-zh","lan_doc":"中文（自动生成）","type":1,"subtitle_url":"$aiUrl"},
-                   {"lan":"zh-CN","lan_doc":"中文","type":0,"subtitle_url":"$manualUrl"}
-                ]}}}"""
-            )
-        )
-        server.enqueue(jsonResponse("""{"body":[{"from":0.0,"to":1.0,"content":"人工字幕"}]}"""))
-        val r = repo.getSubtitle("BV1xx", 1001) as Result.Success
-        assertEquals("人工字幕", r.data.lines[0].text)
-        assertEquals(false, r.data.isAi)
-        // 第一跳取列表，第二跳只下载人工那条，AI 那条不该被请求
-        assertEquals(2, server.requestCount)
-        assertEquals("/x/player/wbi/v2", server.takeRequest().requestUrl?.encodedPath)
-        assertEquals("/manual.json", server.takeRequest().requestUrl?.encodedPath)
-    }
-
-    @Test
-    fun `getSubtitle returns empty when video has no subtitle`() = runTest {
-        server.enqueue(jsonResponse("""{"code":0,"data":{"subtitle":{"subtitles":[]}}}"""))
-        val r = repo.getSubtitle("BV1xx", 1001)
-        assertTrue(r is Result.Success)
-        assertEquals(0, (r as Result.Success).data.lines.size)
-        assertEquals(null, (r as Result.Success).data.label)
-        assertEquals(1, server.requestCount)
-    }
-
-    /** CDN 上该文件可能已被清理，按「没字幕」处理而不是抛错 */
-    @Test
-    fun `getSubtitle tolerates 404 on subtitle file`() = runTest {
-        val fileUrl = server.url("/gone.json").toString()
-        server.enqueue(
-            jsonResponse("""{"code":0,"data":{"subtitle":{"subtitles":[{"lan":"ai-zh","type":1,"subtitle_url":"$fileUrl"}]}}}""")
-        )
-        server.enqueue(MockResponse().setResponseCode(404))
-        val r = repo.getSubtitle("BV1xx", 1001)
-        assertTrue(r is Result.Success)
-        assertEquals(0, (r as Result.Success).data.lines.size)
-        assertEquals(null, (r as Result.Success).data.label)
-    }
-
-    @Test
-    fun `getSubtitle returns Error on failure code`() = runTest {
-        server.enqueue(jsonResponse("""{"code":-404,"message":"not found","data":null}"""))
-        val r = repo.getSubtitle("BV1xx", 1001)
-        assertTrue(r is Result.Error)
     }
 
     @Test
