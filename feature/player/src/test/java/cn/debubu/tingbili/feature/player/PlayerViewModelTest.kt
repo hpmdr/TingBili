@@ -537,8 +537,10 @@ private class FakeSubtitleDiskDao(
     override suspend fun get(key: String) = map[key]
     override suspend fun save(e: cn.debubu.tingbili.core.data.db.SubtitleDiskEntity) { map[e.cacheKey] = e }
     override suspend fun prune(keep: Int) {
-        map.values.sortedByDescending { it.fetchedAt }.drop(keep).forEach { map.remove(it.cacheKey) }
+        map.values.sortedByDescending { it.lastAccess }.drop(keep).forEach { map.remove(it.cacheKey) }
     }
+    override suspend fun touch(key: String, now: Long) { map[key]?.let { map[key] = it.copy(lastAccess = now) } }
+    override suspend fun count(): Int = map.size
     override suspend fun clear() = map.clear()
     override suspend fun deleteByPrefix(prefix: String) { map.keys.filter { it.startsWith(prefix) }.forEach { map.remove(it) } }
     override suspend fun rowSizes(): List<cn.debubu.tingbili.core.data.db.SubtitleRowSize> = map.values.map { cn.debubu.tingbili.core.data.db.SubtitleRowSize(it.tracksJson, it.linesJson) }

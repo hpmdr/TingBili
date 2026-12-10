@@ -106,11 +106,18 @@ class SubtitleCache @Inject constructor(
      */
     suspend fun cached(bvid: String, cid: Long): CachedSubtitle? {
         if (bvid.isBlank()) return null
+        val key = "$bvid:$cid"
         val e = try {
-            disk.get("$bvid:$cid")
+            disk.get(key)
         } catch (_: Exception) {
             null
         } ?: return null
+        // S2-1：命中刷新 LRU 位（lastAccess），不碰 fetchedAt（TTL 语义不变）。
+        // 快照读是纯加速：touch 失败不影响正文返回。
+        try {
+            disk.touch(key, System.currentTimeMillis())
+        } catch (_: Exception) {
+        }
         return try {
             val tracks = json.decodeFromString(ListSerializer(SubtitleTrack.serializer()), e.tracksJson)
             val lines = json.decodeFromString(ListSerializer(LyricLine.serializer()), e.linesJson)
@@ -141,7 +148,10 @@ class SubtitleCache @Inject constructor(
         }
     }
 
-    /** 写快照（网络成功非空后由管线调）+ 顺手裁到 50 集 */
+    /**
+     * 写快照（网络成功非空后由管线调）。存量超 55 才裁到 50（hysteresis，防 50/51
+     * 边界每次存都全表删）；两列时间戳同写：fetchedAt 定 TTL 起点，lastAccess 定 LRU。
+     */
     suspend fun store(
         bvid: String,
         cid: Long,
@@ -162,9 +172,10 @@ class SubtitleCache @Inject constructor(
                     label = label,
                     isAi = isAi,
                     fetchedAt = System.currentTimeMillis(),
+                    lastAccess = System.currentTimeMillis(),
                 )
             )
-            disk.prune(MAX_DISK_ENTRIES)
+            if (disk.count() > MAX_DISK_ENTRIES + 5) disk.prune(MAX_DISK_ENTRIES)
         } catch (_: Exception) {
             // 快照是纯加速：写失败不影响正文显示
         }

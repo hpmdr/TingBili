@@ -27,7 +27,10 @@ data class SubtitleDiskEntity(
     val linesJson: String = "[]",
     val label: String = "",
     val isAi: Boolean = false,
+    /** 写入版本：TTL（7 天）只看它，命中不刷新，后补字幕靠过期重拉捡回（S2-1） */
     val fetchedAt: Long = 0L,
+    /** LRU 位：每次命中刷新，裁剪只看它（S2-1；与 fetchedAt 解耦） */
+    val lastAccess: Long = 0L,
 )
 
 @Dao
@@ -38,9 +41,17 @@ interface SubtitleDiskDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(e: SubtitleDiskEntity)
 
-    /** 按新旧只留 [keep] 集，裁掉最旧的（调用方每次存完调一次） */
-    @Query("DELETE FROM SubtitleDiskEntity WHERE cacheKey NOT IN (SELECT cacheKey FROM SubtitleDiskEntity ORDER BY fetchedAt DESC LIMIT :keep)")
+    /** 按最近访问只留 [keep] 集，裁掉最久未访问的（S2-1：按 lastAccess，不是 fetchedAt） */
+    @Query("DELETE FROM SubtitleDiskEntity WHERE cacheKey NOT IN (SELECT cacheKey FROM SubtitleDiskEntity ORDER BY lastAccess DESC LIMIT :keep)")
     suspend fun prune(keep: Int)
+
+    /** 命中即刷新 LRU 位（不碰 fetchedAt，TTL 语义不变） */
+    @Query("UPDATE SubtitleDiskEntity SET lastAccess = :now WHERE cacheKey = :key")
+    suspend fun touch(key: String, now: Long)
+
+    /** 存量 gating 用：凑够 55 才裁，避免 50/51 边界每次存都全表删 */
+    @Query("SELECT COUNT(*) FROM SubtitleDiskEntity")
+    suspend fun count(): Int
 
     /** 删掉整个 BV 的快照（刷新时强制重拉用，前缀 `bvid:`） */
     @Query("DELETE FROM SubtitleDiskEntity WHERE cacheKey LIKE :prefix || '%'")

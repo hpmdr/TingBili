@@ -244,8 +244,28 @@ class SubtitleCacheTest {
     fun `disk prune keeps newest 50`() = runTest {
         val tracks = listOf(cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack("zh-CN", "中文", subUrl, false))
         val lines = listOf(cn.debubu.tingbili.data.bilibili.model.LyricLine(1000L, "x"))
-        repeat(55) { i -> cache.store("BV$i", 1L, tracks, 0, lines, "中文", false) }
+        // S2-1 gating：超 55 才裁（56 = 55 + 1，第 56 存触发 prune 到 50）
+        repeat(56) { i -> cache.store("BV$i", 1L, tracks, 0, lines, "中文", false) }
         assertEquals(SubtitleCache.MAX_DISK_ENTRIES, fakeDisk.size())
+    }
+
+    @Test
+    fun `hit refreshes lru without extending ttl`() = runTest {
+        // S2-1 核心：命中刷 lastAccess（LRU），不碰 fetchedAt（TTL）。
+        val tracks = listOf(cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack("zh-CN", "中文", subUrl, false))
+        val lines = listOf(cn.debubu.tingbili.data.bilibili.model.LyricLine(1000L, "x"))
+        cache.store("BVA", 1L, tracks, 0, lines, "中文", false)
+        cache.store("BVB", 1L, tracks, 0, lines, "中文", false)
+        // 都摆成旧戳：A 更旧，但 A 被命中一次
+        fakeDisk.backdate("BVA:1", fetchedAt = 1000L, lastAccess = 1000L)
+        fakeDisk.backdate("BVB:1", fetchedAt = 2000L, lastAccess = 2000L)
+        assertEquals("x", cache.cached("BVA", 1L)!!.lines[0].text)
+        // 按 lastAccess 裁到 1：刚被访问的 A 留下
+        fakeDisk.prune(1)
+        assertNotNull(cache.cached("BVA", 1L))
+        assertNull(cache.cached("BVB", 1L))
+        // A 的 TTL 仍按旧 fetchedAt 算：早已过期，命中不延寿
+        assertEquals(false, cache.cached("BVA", 1L)!!.isFresh())
     }
 }
 
@@ -255,8 +275,15 @@ private class FakeSubtitleDiskDao : SubtitleDiskDao {
     override suspend fun get(key: String): SubtitleDiskEntity? = map[key]
     override suspend fun save(e: SubtitleDiskEntity) { map[e.cacheKey] = e }
     override suspend fun prune(keep: Int) {
-        val drop = map.values.sortedByDescending { it.fetchedAt }.drop(keep).map { it.cacheKey }
+        // 语义对齐 Room（S2-1：按 lastAccess，不是 fetchedAt）
+        val drop = map.values.sortedByDescending { it.lastAccess }.drop(keep).map { it.cacheKey }
         drop.forEach { map.remove(it) }
+    }
+    override suspend fun touch(key: String, now: Long) { map[key]?.let { map[key] = it.copy(lastAccess = now) } }
+    override suspend fun count(): Int = map.size
+    /** 单测摆拍时间：只改两列戳，不动 JSON */
+    fun backdate(key: String, fetchedAt: Long, lastAccess: Long) {
+        map[key]?.let { map[key] = it.copy(fetchedAt = fetchedAt, lastAccess = lastAccess) }
     }
     override suspend fun clear() = map.clear()
     override suspend fun deleteByPrefix(prefix: String) { map.keys.filter { it.startsWith(prefix) }.forEach { map.remove(it) } }
