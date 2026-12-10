@@ -129,7 +129,7 @@
 
 > 基线 B-1（Janky 口径 4.41%），目标 ~2%。S3 开工前先跑 Perfetto 确认瓶颈在帧循环还是离屏层，不要凭 Slow UI/Draw 归因。
 
-### S3-1 `SubtitleStage` 帧循环（P1）
+### S3-1 `SubtitleStage` 帧循环（P1）——(2)已落地 `71192b8`，(3)确认早已在代码中，(1)暂缓
 
 - **现象**：B-1 中 Slow UI 29/658；logcat 约 13s 一次 sticky GC（是否与此循环有关待剖析确认）。
 - **根因**（`core/ui/subtitle/SubtitleStage.kt` 的 `LaunchedEffect(listState, items.size)` 内 `while(true) + withFrameNanos`）：每帧 `HashSet(visible.size)`；`weights[idx].floatValue = e` 无条件写；`scrollDelta` 渐近收敛永不到 0，`scrollBy(ε)` 常驻。
