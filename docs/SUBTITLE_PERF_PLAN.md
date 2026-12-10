@@ -142,7 +142,14 @@
   3. （可选，P2）暂停门控：`paused && settled && !isScrollInProgress` 时 `delay(250)` 心跳（实现：`delay` 分支内 `prevNanos=0; continue`，不注册 `withFrameNanos`）。验收看 CPU（B-4 口径），不看帧数。
 - **验证**：B-1 修订口径复测（3 次中位数）；切集/跳转 SNAP 归位肉眼确认；暂停 10s 依然 0 帧 + CPU 无增长。
 
-### S3-2 `KaraokeSweep` + `edgeFade` 离屏（P1）
+### S3-2 `KaraokeSweep` + `edgeFade` 离屏（P1）——A/B 中止记
+
+> 2026-12-10 晚尝试用设置开关做 A/B（扫光开/关 × 渐隐开/关，全屏 20s）：**中止，无效**。
+> 原因：① 台词密度随位置漂移主导帧耗时（95th 在 12ms↔40ms 间跳），单轮对比会被内容污染；
+> ② `gfxinfo Total frames` 在此机上非单调（疑似滚动窗口口径），reset 语义不可靠，跨轮可比性存疑。
+> 有效做法：固定位置（点歌词行跳转到同一行开头）后各条件跑 3 轮，或 Perfetto 抓帧时间线直接归因。
+> 附带发现：该机 FrameInterval 8.3ms（120Hz），预算比假设的 16.7ms 紧一半——95th 40ms 的伤害比预期大。
+> 用户设置已原样恢复（扫光关、渐隐开），实验零残留。
 
 - **现象**：B-1 中 Slow draw 22/658。
 - **根因**：`eraseAfter()` 每帧 `Brush.horizontalGradient(…)`；亮字层 `shadow(blurRadius=8) + Offscreen + DstIn`；**漏网：`edgeFadeModifier()` 全屏默认开，每帧全视口 Offscreen + DstIn，很可能比 Karaoke 更贵（初版未提，本次补上）**。
