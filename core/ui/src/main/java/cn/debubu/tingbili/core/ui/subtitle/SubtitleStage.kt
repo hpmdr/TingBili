@@ -266,7 +266,9 @@ fun <T> SubtitleStage(
                         val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
                         if (idx == cur) 1f else base.coerceAtMost(0.5f)
                     }
-                    weights[idx].floatValue = e
+                    // S3-1(2)：微抖不写回，挡掉无意义重组
+                    val w = weights[idx]
+                    if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
                 }
                 weights.forEachIndexed { idx, w ->
                     if (idx !in seen && w.floatValue != 0f) w.floatValue = 0f

@@ -35,6 +35,17 @@ data class SubtitleFocusConfig(
  * 纯函数无 Compose 依赖，便于 JVM 单测穷举边界。
  */
 object LyricFocusMath {
+    /**
+     * 焦点权重更新阈值（S3-1(2)）：抖动小于此值不写 State，挡掉无意义重组。
+     * 0.005 对应 scale ~0.001、alpha ~0.004，低于视觉阈值；经 followFactor 放大后
+     * 约 4px 锚点残留（与 scroll 死区 0.5px 同量级，可接受）。
+     */
+    const val FOCUS_EPSILON = 0.005f
+
+    /** 权重变化是否值得写回（触发重组）；相等/微抖返回 false */
+    fun focusChanged(old: Float, new: Float, eps: Float = FOCUS_EPSILON): Boolean =
+        kotlin.math.abs(new - old) > eps
+
     fun weight(distancePx: Float, radiusPx: Float): Float {
         if (radiusPx <= 0f) return 0f
         val t = (1f - distancePx / radiusPx).coerceIn(0f, 1f)

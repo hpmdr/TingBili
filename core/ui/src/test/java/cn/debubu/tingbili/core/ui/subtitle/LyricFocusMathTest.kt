@@ -49,6 +49,14 @@ class LyricFocusMathTest {
     }
 
     @Test
+    fun `focus epsilon filters jitter but passes real change`() {
+        assertEquals(false, LyricFocusMath.focusChanged(0.5f, 0.502f))
+        assertEquals(false, LyricFocusMath.focusChanged(0.5f, 0.5f))
+        assertEquals(true, LyricFocusMath.focusChanged(0.5f, 0.506f))
+        assertEquals(true, LyricFocusMath.focusChanged(0f, 1f))
+    }
+
+    @Test
     fun `follow factor rises with dt and saturates`() {
         assertEquals(0f, LyricFocusMath.followFactor(0f), 0.0001f)
         assertEquals(1f - kotlin.math.exp(-(1f / 60f) * 8f), LyricFocusMath.followFactor(1f / 60f), 0.0001f)
