@@ -154,6 +154,20 @@ object DatabaseModule {
         }
     }
 
+    /**
+     * v24：字幕快照 LRU 与 TTL 解耦（S2-1）：补 `lastAccess`（命中刷新），TTL 仍只看 `fetchedAt`。
+     * 纯加列，旧行 `lastAccess` 默认为 0（下次命中即刷新），数据零丢失。
+     * 发版纪律：此后每次改表必须追加 Migration + 迁移单测（见 SubtitleMigrationTest），
+     * 禁止靠 `fallbackToDestructiveMigration` 蒙混过关——那是测试期特权，发版即全量清库。
+     */
+    internal val MIGRATION_23_24 = object : Migration(23, 24) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `SubtitleDiskEntity` ADD COLUMN `lastAccess` INTEGER NOT NULL DEFAULT 0"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): TingBiliDatabase =
@@ -169,6 +183,7 @@ object DatabaseModule {
                 MIGRATION_20_21,
                 MIGRATION_21_22,
                 MIGRATION_22_23,
+                MIGRATION_23_24,
             )
             // 注意：不要再接 fallbackToDestructiveMigrationOnDowngrade(true)，
             // 它会把 requireMigration 重新设为 true，导致升级 fallback 失效。
