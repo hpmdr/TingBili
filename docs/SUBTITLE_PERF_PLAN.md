@@ -150,6 +150,13 @@
 > 有效做法：固定位置（点歌词行跳转到同一行开头）后各条件跑 3 轮，或 Perfetto 抓帧时间线直接归因。
 > 附带发现：该机 FrameInterval 8.3ms（120Hz），预算比假设的 16.7ms 紧一半——95th 40ms 的伤害比预期大。
 > 用户设置已原样恢复（扫光关、渐隐开），实验零残留。
+>
+> 2026-12-10 深夜 framestats 口径复测（同集、扫光关/渐隐开 vs 双关，n=120 帧环形窗口）：
+> O（渐隐开）：18.6fps，p50 8.33ms / p95 399ms，>16.6ms 间隔占 33.6%；
+> B（双关）：17.5fps，p50 8.33ms / p95 283ms，占比 37.0% —— 两条件无实质差异。
+> 结论：p50 健康（vsync 锁定），伤害全在数百毫秒级周期性 stall（疑似 sticky GC，S3-1(1) 早有 logcat 佐证），
+> 与逐帧 brush/edgeFade 成本无关。**S3-2 方向修正：砍掉 brush 缓存与 edgeFade 开关，改为 stall 猎杀（GC/分配热点）；**
+> 固定行 A/B 因回跳手段缺失暂缓（scroll-to-find 走不通），待补 lyric tap 回跳或 Perfetto 再战。
 
 - **现象**：B-1 中 Slow draw 22/658。
 - **根因**：`eraseAfter()` 每帧 `Brush.horizontalGradient(…)`；亮字层 `shadow(blurRadius=8) + Offscreen + DstIn`；**漏网：`edgeFadeModifier()` 全屏默认开，每帧全视口 Offscreen + DstIn，很可能比 Karaoke 更贵（初版未提，本次补上）**。
