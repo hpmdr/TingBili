@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -99,6 +102,8 @@ fun <T> SubtitleStage(
     anchorPx: Dp = Dp.Unspecified,
     lineSpacing: Dp = 2.dp,
     allowDragSuspend: Boolean = false,
+    /** 扫光偏移（ms；正数提前、负数延后，只影响扫光进度，不影响行切换与滚动） */
+    sweepOffsetMs: Long = 0L,
     onRowClick: ((Int) -> Unit)? = null,
     key: (index: Int, item: T) -> Any,
     text: (T) -> String,
@@ -303,6 +308,20 @@ fun <T> SubtitleStage(
         val isMini = config.variant == SubtitleVariant.MINI
         // 小卡字小，扫光对比弱：沿用 demo 小卡渐变 alpha 上限更高的映射。
         val dimAlpha = if (isMini) 0.45f else 0.25f
+        // 焦点放大是绕行中心的外扩：行宽上限卡在 视口宽/scaleMax，放大后恰好填满视口，
+        // 长句不再左右被裁。widthIn 只设上限不撑满，短句仍包裹内容，点击区不扩大。
+        val rowMaxWidth = maxWidth / config.scaleMax
+        // 小卡单行放不下时自动缩小字号代替省略号：字号只降不升，行高不变，网格锚点不受影响。
+        // 全屏保持两行 + 省略，不启用自适应。
+        val rowAutoSize: TextAutoSize? = if (isMini) {
+            TextAutoSize.StepBased(
+                minFontSize = style.fontSize * 0.7f,
+                maxFontSize = style.fontSize,
+                stepSize = 1.sp,
+            )
+        } else {
+            null
+        }
 
         LazyColumn(
             state = listState,
@@ -324,6 +343,7 @@ fun <T> SubtitleStage(
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier
+                            .widthIn(max = rowMaxWidth)
                             .graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale
@@ -336,15 +356,10 @@ fun <T> SubtitleStage(
                             // 全屏 2dp、小卡 1dp，0dp 时即正文行高本身，不再有额外留白。
                             .padding(horizontal = if (isMini) 2.dp else 12.dp, vertical = if (isMini) 1.dp else 2.dp),
                     ) {
-                        Text(
-                            text = label,
-                            style = style,
-                            color = color,
-                            textAlign = TextAlign.Center,
-                            // 小卡强制单行：行高统一才能和精确网格锚点对齐；全屏保持两行。
-                            maxLines = if (isMini) 1 else 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        // 小卡强制单行 + 自适应缩小：行高统一才能和精确网格锚点对齐，超长句降字号不断行；
+                        // 全屏保持两行 + 省略。当前行开扫光时走 KaraokeSweep 双层（暗底 + 亮面），
+                        // 版式参数与单层完全一致，避免“底层省略、扫光层漏出第二行”。
+                        val rowMaxLines = if (isMini) 1 else 2
                         if (config.sweep && idx == currentIndex) {
                             val start = startNow(item)
                             val fallback = items.getOrNull(idx + 1)?.let { startNow(it) }?.takeIf { it > start }
@@ -353,15 +368,31 @@ fun <T> SubtitleStage(
                                 text = label,
                                 style = style,
                                 progress = {
-                                    LyricFocusMath.lineProgress(
+                                    // 偏移走“提前完成”映射而非整体平移：行首恒为 0，不会跳过前几个字。
+                                    LyricFocusMath.sweepProgress(
                                         smoothClock.longValue,
                                         start,
                                         endNow(item),
                                         fallback,
+                                        sweepOffsetMs,
                                     )
                                 },
-                                // 与 demo ⑤ 一致：扫光层用焦点主题色，不用白色。
-                                litColor = brightColor,
+                                // 未唱用暗色打底、已唱用焦点主题色揭示：扫过前后颜色完全不同才看得见。
+                                unsungColor = dimColor,
+                                sungColor = brightColor,
+                                maxLines = rowMaxLines,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = rowAutoSize,
+                            )
+                        } else {
+                            Text(
+                                text = label,
+                                style = style,
+                                color = color,
+                                textAlign = TextAlign.Center,
+                                maxLines = rowMaxLines,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = rowAutoSize,
                             )
                         }
                     }

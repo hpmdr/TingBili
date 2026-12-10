@@ -349,8 +349,10 @@ fun PlayerScreen(
                     fontScale = lyrUi.subtitleScale,
                     navigationGeneration = lyrUi.navigationGeneration,
                     lineSpacingDp = lyrUi.lineSpacingDp,
+                    sweepOffsetMs = lyrUi.sweepOffsetMs.toLong(),
                     config = SubtitleFocusConfig(
                         variant = SubtitleVariant.MINI,
+                        sweep = lyrUi.karaokeSweep,
                         miniGradient = lyrUi.miniGradient,
                     ),
                     positionFlow = progressFlow,
@@ -1679,6 +1681,8 @@ private fun MiniLyricCard(
     speed: Float = 1f,
     /** 行间距 dp（设置页统一下发；小卡网格锚点按它推导，见内层注释） */
     lineSpacingDp: Int = 2,
+    /** 扫光偏移 ms（正数提前，小卡与全屏共用） */
+    sweepOffsetMs: Long = 0L,
 ) {
     val progress by positionFlow.collectAsStateWithLifecycle()
     val current = lyrics.getOrNull(currentIndex)?.text
@@ -1832,6 +1836,7 @@ private fun MiniLyricCard(
                         speed = speed,
                         anchorPx = bodyLineHeight * 2 + (2.dp + spacing) * 2,
                         lineSpacing = spacing,
+                        sweepOffsetMs = sweepOffsetMs,
                         key = { idx, line -> line.timeMs * 100 + idx },
                         text = { it.text },
                         startMs = { it.timeMs },
@@ -1901,6 +1906,7 @@ private fun FullscreenLyricsList(
             endMs = { it.endMs },
             anchorPx = Dp.Unspecified,
             lineSpacing = state.lineSpacingDp.dp,
+            sweepOffsetMs = state.sweepOffsetMs.toLong(),
             allowDragSuspend = true,
             // 只有文字可点：包装层用 exact 尺寸且行两侧空白留给“点空白退出”
             onRowClick = { idx ->

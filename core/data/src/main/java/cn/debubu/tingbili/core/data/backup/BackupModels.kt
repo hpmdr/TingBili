@@ -115,6 +115,7 @@ data class SettingsBackup(
     val subtitleLineSpacing: Int? = null,
     /** 全屏行内软边扫光（默认开） */
     val karaokeSweep: Boolean? = null,
+    val karaokeSweepOffsetMs: Int? = null,
     /** 全屏视口上下渐隐（默认开） */
     val edgeFade: Boolean? = null,
     /** 小卡行间连续渐变（默认开） */

@@ -87,11 +87,18 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setSubtitleLineSpacing(v) }
     }
 
-    /** 全屏行内软边扫光（默认开，可关） */
+    /** 行内软边扫光（小卡与全屏共用，默认开，可关） */
     val karaokeSweep: StateFlow<Boolean> = prefs.karaokeSweep
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
     fun setKaraokeSweep(enabled: Boolean) {
         viewModelScope.launch { prefs.setKaraokeSweep(enabled) }
+    }
+
+    /** 扫光偏移（ms；正数提前、负数延后，默认提前 1000） */
+    val karaokeSweepOffsetMs: StateFlow<Int> = prefs.karaokeSweepOffsetMs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1000)
+    fun setKaraokeSweepOffsetMs(v: Int) {
+        viewModelScope.launch { prefs.setKaraokeSweepOffsetMs(v) }
     }
 
     /** 全屏视口上下渐隐（默认开） */

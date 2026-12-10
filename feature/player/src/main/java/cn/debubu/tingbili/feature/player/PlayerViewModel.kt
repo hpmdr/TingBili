@@ -489,8 +489,10 @@ class PlayerViewModel @Inject constructor(
         val scaleMax: Int = 114,
         /** 字幕行间距（小卡与全屏共用，dp，默认 2） */
         val lineSpacingDp: Int = 2,
-        /** 全屏行内软边扫光（默认开） */
+        /** 行内软边扫光（小卡与全屏共用，默认开） */
         val karaokeSweep: Boolean = true,
+        /** 扫光偏移（ms；正数提前、负数延后，默认提前 1000） */
+        val sweepOffsetMs: Int = 1000,
         /** 全屏视口上下渐隐（默认开） */
         val edgeFade: Boolean = true,
         /** 小卡行间连续渐变（默认开） */
@@ -509,6 +511,7 @@ class PlayerViewModel @Inject constructor(
         val scaleMax: Int,
         val lineSpacingDp: Int,
         val karaokeSweep: Boolean,
+        val sweepOffsetMs: Int,
         val edgeFade: Boolean,
         val miniGradient: Boolean,
         val showAnchorLine: Boolean,
@@ -533,6 +536,7 @@ class PlayerViewModel @Inject constructor(
                 scaleMax = max,
                 lineSpacingDp = 2,
                 karaokeSweep = true,
+                sweepOffsetMs = 1000,
                 edgeFade = true,
                 miniGradient = true,
                 showAnchorLine = false,
@@ -547,8 +551,9 @@ class PlayerViewModel @Inject constructor(
             prefs.edgeFade,
             prefs.miniGradient,
             prefs.showAnchorLine,
-        ) { sweep, fade, mini, anchorLine ->
-            Triple(Triple(sweep, fade, mini), anchorLine, Unit)
+            prefs.karaokeSweepOffsetMs,
+        ) { sweep, fade, mini, anchorLine, offsetMs ->
+            Triple(Triple(sweep, fade, mini), anchorLine, offsetMs)
         }
         val configFlow = combine(spacedFlow, displayFlow) { visual, display ->
             visual.copy(
@@ -556,6 +561,7 @@ class PlayerViewModel @Inject constructor(
                 edgeFade = display.first.second,
                 miniGradient = display.first.third,
                 showAnchorLine = display.second,
+                sweepOffsetMs = display.third,
             )
         }
         return combine(
@@ -581,6 +587,7 @@ class PlayerViewModel @Inject constructor(
                 scaleMax = cfg.scaleMax,
                 lineSpacingDp = cfg.lineSpacingDp,
                 karaokeSweep = cfg.karaokeSweep,
+                sweepOffsetMs = cfg.sweepOffsetMs,
                 edgeFade = cfg.edgeFade,
                 miniGradient = cfg.miniGradient,
                 showAnchorLine = cfg.showAnchorLine,

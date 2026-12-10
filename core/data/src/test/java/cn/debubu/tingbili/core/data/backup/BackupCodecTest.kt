@@ -26,6 +26,7 @@ class BackupCodecTest {
                     fullscreenScaleMax = 120,
                     showAnchorLine = true,
                     karaokeSweep = false,
+                    karaokeSweepOffsetMs = 1500,
                     edgeFade = false,
                     miniGradient = false,
                     homeKeywords = listOf("悬疑", "有声书"),

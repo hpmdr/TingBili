@@ -113,6 +113,8 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val subtitleLineSpacing: Flow<Int> = ds.data.map { (it[SUBTITLE_LINE_SPACING] ?: 2).coerceIn(0, 12) }
     /** 全屏当前行行内软边扫光（默认开） */
     val karaokeSweep: Flow<Boolean> = ds.data.map { it[KARAOKE_SWEEP] ?: true }
+    /** 扫光偏移（ms；正数提前、负数延后，-2000~2000，默认提前 1000） */
+    val karaokeSweepOffsetMs: Flow<Int> = ds.data.map { (it[KARAOKE_SWEEP_OFFSET_MS] ?: 1000).coerceIn(-2000, 2000) }
     /** 全屏视口上下渐隐（默认开） */
     val edgeFade: Flow<Boolean> = ds.data.map { it[EDGE_FADE] ?: true }
     /** 全屏显示歌词锚线（调试辅助，默认关） */
@@ -262,6 +264,10 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
 
     suspend fun setKaraokeSweep(enabled: Boolean) {
         ds.edit { it[KARAOKE_SWEEP] = enabled }
+    }
+
+    suspend fun setKaraokeSweepOffsetMs(v: Int) {
+        ds.edit { it[KARAOKE_SWEEP_OFFSET_MS] = v.coerceIn(-2000, 2000) }
     }
 
     suspend fun setEdgeFade(enabled: Boolean) {
@@ -514,6 +520,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             fullscreenScaleMax = p[FULLSCREEN_SCALE_MAX],
             subtitleLineSpacing = p[SUBTITLE_LINE_SPACING],
             karaokeSweep = p[KARAOKE_SWEEP],
+            karaokeSweepOffsetMs = p[KARAOKE_SWEEP_OFFSET_MS],
             edgeFade = p[EDGE_FADE],
             miniGradient = p[MINI_GRADIENT],
             showAnchorLine = p[SHOW_ANCHOR_LINE],
@@ -556,6 +563,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             s.fullscreenScaleMax?.let { p[FULLSCREEN_SCALE_MAX] = it.coerceIn(100, 130) }
             s.subtitleLineSpacing?.let { p[SUBTITLE_LINE_SPACING] = it.coerceIn(0, 12) }
             s.karaokeSweep?.let { p[KARAOKE_SWEEP] = it }
+            s.karaokeSweepOffsetMs?.let { p[KARAOKE_SWEEP_OFFSET_MS] = it.coerceIn(-2000, 2000) }
             s.edgeFade?.let { p[EDGE_FADE] = it }
             s.miniGradient?.let { p[MINI_GRADIENT] = it }
             s.showAnchorLine?.let { p[SHOW_ANCHOR_LINE] = it }
@@ -617,6 +625,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val FULLSCREEN_SCALE_MAX = intPreferencesKey("fullscreen_scale_max")
         val SUBTITLE_LINE_SPACING = intPreferencesKey("subtitle_line_spacing")
         val KARAOKE_SWEEP = booleanPreferencesKey("karaoke_sweep")
+        val KARAOKE_SWEEP_OFFSET_MS = intPreferencesKey("karaoke_sweep_offset_ms")
         val EDGE_FADE = booleanPreferencesKey("edge_fade")
         val MINI_GRADIENT = booleanPreferencesKey("mini_gradient")
         val SHOW_ANCHOR_LINE = booleanPreferencesKey("show_anchor_line")

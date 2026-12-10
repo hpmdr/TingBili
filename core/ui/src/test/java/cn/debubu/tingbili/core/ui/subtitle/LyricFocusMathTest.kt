@@ -33,6 +33,22 @@ class LyricFocusMathTest {
     }
 
     @Test
+    fun `sweep progress starts at zero and finishes early with lead`() {
+        // 无偏移 = 原逻辑。
+        assertEquals(0f, LyricFocusMath.sweepProgress(200, 200, 1200, 1500, 0), 0.0001f)
+        assertEquals(0.5f, LyricFocusMath.sweepProgress(700, 200, 1200, 1500, 0), 0.0001f)
+        // 提前 400：行首仍为 0（不跳过前几个字），中段更快，行尾提前亮满。
+        assertEquals(0f, LyricFocusMath.sweepProgress(200, 200, 1200, 1500, 400), 0.0001f)
+        assertEquals(0.5f, LyricFocusMath.sweepProgress(500, 200, 1200, 1500, 400), 0.0001f)
+        assertEquals(1f, LyricFocusMath.sweepProgress(800, 200, 1200, 1500, 400), 0.0001f)
+        // 延后：行首钳在 0，整体慢半拍。
+        assertEquals(0f, LyricFocusMath.sweepProgress(200, 200, 1200, 1500, -400), 0.0001f)
+        assertEquals(0.1f, LyricFocusMath.sweepProgress(700, 200, 1200, 1500, -400), 0.0001f)
+        // 短句配大提前量：有效时长兜底为整行 1/4，不瞬满。
+        assertEquals(0.5f, LyricFocusMath.sweepProgress(250, 200, 600, 600, 1000), 0.0001f)
+    }
+
+    @Test
     fun `follow factor rises with dt and saturates`() {
         assertEquals(0f, LyricFocusMath.followFactor(0f), 0.0001f)
         assertEquals(1f - kotlin.math.exp(-(1f / 60f) * 8f), LyricFocusMath.followFactor(1f / 60f), 0.0001f)

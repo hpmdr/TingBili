@@ -58,4 +58,30 @@ object LyricFocusMath {
         if (end <= startMs) return 0f
         return ((positionMs - startMs).toFloat() / (end - startMs).toFloat()).coerceIn(0f, 1f)
     }
+
+    /**
+     * 带偏移的扫光进度：解决“整体平移时间轴会导致行首跳变（前几个字直接点亮）”。
+     *
+     * - leadMs > 0（提前）：压缩分母，扫光提前 lead 完成、行首恒为 0。
+     *   起点不跳变，中段跑得稍快，行尾提前亮满等下一句（SPlayer 同款 BUFFER_RATIO 思路）。
+     * - leadMs <= 0（延后/关闭）：整体后移，行首自然钳在 0，无跳变。
+     *
+     * 有效时长下限为整行的 1/4：短句配大提前量时最多 4 倍速扫完，不会一进 cutting 瞬满。
+     */
+    fun sweepProgress(
+        positionMs: Long,
+        startMs: Long,
+        endMs: Long,
+        fallbackEndMs: Long,
+        leadMs: Long,
+    ): Float {
+        val end = if (endMs > startMs) endMs else fallbackEndMs
+        if (end <= startMs) return 0f
+        val total = end - startMs
+        if (leadMs <= 0L) {
+            return ((positionMs + leadMs - startMs).toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+        val effective = (total - leadMs).coerceAtLeast(total / 4)
+        return ((positionMs - startMs).toFloat() / effective.toFloat()).coerceIn(0f, 1f)
+    }
 }

@@ -40,7 +40,7 @@ import cn.debubu.tingbili.core.ui.subtitle.LyricFocusMath
 import cn.debubu.tingbili.core.ui.subtitle.TIGHT_LINE_HEIGHT
 
 /**
- * 字幕设置：按交互原型（demo）的参数结构——字号四档滑轨、四个效果滑块、三个显示开关。
+ * 字幕设置：分三组——通用（小卡与全屏共用）、全屏字幕、小卡。
  * 所有改动即时落盘；预览卡与播放页共用同一套焦点公式。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +56,8 @@ fun SubtitleSettingsScreen(
     val scaleMax by vm.fullscreenScaleMax.collectAsStateWithLifecycle()
     val lineSpacing by vm.subtitleLineSpacing.collectAsStateWithLifecycle()
     val sweep by vm.karaokeSweep.collectAsStateWithLifecycle()
+    val sweepOffsetMs by vm.karaokeSweepOffsetMs.collectAsStateWithLifecycle()
+    val miniGradient by vm.miniGradient.collectAsStateWithLifecycle()
     val edgeFade by vm.edgeFade.collectAsStateWithLifecycle()
     val showAnchorLine by vm.showAnchorLine.collectAsStateWithLifecycle()
 
@@ -90,32 +92,54 @@ fun SubtitleSettingsScreen(
                 lineSpacingDp = lineSpacing,
             )
 
+            SectionLabel("通用（小卡与全屏共用）")
             SettingCard {
                 SettingSliderRow("字号", "${(subtitleScale * 100).toInt()}%", (subtitleScale * 100).toInt(), 85..130, 1) {
                     vm.setSubtitleScale(it / 100f)
                 }
+                SettingSliderRow("行间距", "${lineSpacing}dp", lineSpacing, 0..12, 1) { vm.setSubtitleLineSpacing(it) }
+                SettingCheckRow("行内扫光", "小卡与全屏当前行随播放进度亮起", sweep) { vm.setKaraokeSweep(it) }
+                if (sweep) {
+                    SettingSliderRow(
+                        "扫光偏移",
+                        sweepOffsetText(sweepOffsetMs),
+                        sweepOffsetMs / 100,
+                        -20..20,
+                        1,
+                    ) { vm.setKaraokeSweepOffsetMs(it * 100) }
+                }
+            }
+
+            SectionLabel("全屏字幕")
+            SettingCard {
                 SettingSliderRow("锚点位置", "$anchorRatio%", anchorRatio, 10..55, 1) { vm.setFullscreenAnchorRatio(it) }
                 SettingSliderRow("焦点半径", "$radius%", radius, 20..90, 5) { vm.setFullscreenFocusRadius(it) }
                 SettingSliderRow("最小缩放", "%.2f".format(scaleMin / 100f), scaleMin, 80..100, 1) { vm.setFullscreenScaleMin(it) }
                 SettingSliderRow("最大缩放", "%.2f".format(scaleMax / 100f), scaleMax, 100..130, 1) { vm.setFullscreenScaleMax(it) }
-                SettingSliderRow("行间距", "${lineSpacing}dp", lineSpacing, 0..12, 1) { vm.setSubtitleLineSpacing(it) }
-            }
-
-            SectionLabel("显示")
-            SettingCard {
-                SettingCheckRow("行内扫光", "当前行随播放进度亮起，可关闭", sweep) { vm.setKaraokeSweep(it) }
                 SettingCheckRow("视口边缘渐隐", "上下行淡入淡出，可关闭", edgeFade) { vm.setEdgeFade(it) }
                 SettingCheckRow("显示锚线", "调试辅助：在全屏字幕画出锚线", showAnchorLine) { vm.setShowAnchorLine(it) }
             }
 
+            SectionLabel("小卡")
+            SettingCard {
+                SettingCheckRow("行间连续渐变", "开：按离锚线距离连续渐变；关：只分三档明暗", miniGradient) { vm.setMiniGradient(it) }
+            }
+
             Text(
-                text = "字号对全屏与小卡同时生效，并叠加系统字体大小。缩放只改绘制、不改布局行高，保持顶边锚定。",
+                text = "字号叠加系统字体大小；缩放只改绘制、不改布局行高，保持顶边锚定。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
     }
+}
+
+/** 扫光偏移文案：正数提前、负数延后，100ms 一档。 */
+private fun sweepOffsetText(offsetMs: Int): String = when {
+    offsetMs > 0 -> "+%.1fs".format(offsetMs / 1000f)
+    offsetMs < 0 -> "-%.1fs".format(-offsetMs / 1000f)
+    else -> "0s"
 }
 
 @Composable
@@ -141,7 +165,7 @@ private fun SettingCard(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** 单行调节项：标题 + 滑杆 + 数值挤在一行，标题与数值定宽保证五排滑杆左右对齐。 */
+/** 单行调节项：标题 + 滑杆 + 数值挤在一行，标题与数值定宽保证各组滑杆左右对齐。 */
 @Composable
 private fun SettingSliderRow(
     title: String,
@@ -224,9 +248,16 @@ private fun SubtitlePreviewCard(
             val s = LyricFocusMath.lerpFloat(scaleMin / 100f, scaleMax / 100f, e)
             val a = LyricFocusMath.lerpFloat(0.25f, 1f, e)
             Box(contentAlignment = Alignment.Center, modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = a }) {
-                Text(text = sample, style = style, color = lerp(dim, bright, e), textAlign = TextAlign.Center)
                 if (idx == 1 && sweep) {
-                    KaraokeSweep(text = sample, style = style, progress = { 0.62f }, litColor = bright)
+                    KaraokeSweep(
+                        text = sample,
+                        style = style,
+                        progress = { 0.62f },
+                        unsungColor = dim,
+                        sungColor = bright,
+                    )
+                } else {
+                    Text(text = sample, style = style, color = lerp(dim, bright, e), textAlign = TextAlign.Center)
                 }
             }
         }
