@@ -598,9 +598,14 @@ class PlayerViewModel @Inject constructor(
     }
 
 
-    /** 播放信息快照: 解码器/方式/offload/格式/倍速, 右上播放信息入口读取. */
+    /**
+     * 播放信息快照: 解码器/方式/offload/格式/倍速, 右上播放信息入口读取.
+     * 上游只收 speed（distinct 后）：positionMs 每 500ms tick 不能拖着 combine 重跑
+     * PipelineInfo.of()（S1-2；stateIn 的 equals 只能挡下发，挡不住本次计算）。
+     */
+    private val pipeSpeed = player.state.map { it.speed }.distinctUntilChanged()
     val pipelineInfo: StateFlow<cn.debubu.tingbili.core.media.PipelineInfo> = combine(
-        player.state,
+        pipeSpeed,
         cn.debubu.tingbili.core.media.AudioPipelineMonitor.decoderName,
         combine(
             cn.debubu.tingbili.core.media.AudioPipelineMonitor.offloadSleeping,
@@ -609,16 +614,16 @@ class PlayerViewModel @Inject constructor(
         ) { sleeping, active, speedSupported -> Triple(sleeping, active, speedSupported) },
         cn.debubu.tingbili.core.media.AudioPipelineMonitor.audioFormat,
         prefs.audioOffload,
-    ) { s, decoder, offload, format, offloadOn ->
+    ) { speed, decoder, offload, format, offloadOn ->
         cn.debubu.tingbili.core.media.PipelineInfo.of(
-            decoder, offload.first, offload.second, offloadOn, format, s.speed,
+            decoder, offload.first, offload.second, offloadOn, format, speed,
             offloadSpeedChangeSupported = offload.third,
             // 运行时探测的本机能力（不预设机型）；未探测过则为空表，界面据此不给结论
             offloadCapability = cn.debubu.tingbili.core.media.OffloadProbe.capability.value.orEmpty(),
             // 解码器清单：让"解码方式"按系统标志判定，与"本机对此格式有硬解"同源
             decoders = cn.debubu.tingbili.core.media.AudioCapability.state.value?.decoders.orEmpty(),
         )
-    }
+    }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), cn.debubu.tingbili.core.media.PipelineInfo())
 
     /**
@@ -825,11 +830,12 @@ class PlayerViewModel @Inject constructor(
      * 偏好是「用户想要什么」，不是「实际放了什么」，后者未知只能诚实说未知。
      */
     val audioQualityLabel: StateFlow<String> = combine(
-        player.state,
+        // 上游只收 track（trackFlow 自带 distinct）：positionMs tick 不重算（S1-2）
+        trackFlow,
         // 注册表写入后版本号递增，驱动这里重组刷新标签（map 本身不是响应式的）
         cn.debubu.tingbili.core.media.AudioBitrateRegistry.version,
-    ) { s, _ ->
-        val effective = s.currentTrack?.let {
+    ) { track, _ ->
+        val effective = track?.let {
             // 目标档优先（暂停态切换后立即反馈），否则实际生效档
             cn.debubu.tingbili.core.media.AudioBitrateRegistry.displayCodeOf(it.bvid, it.cid)
         }

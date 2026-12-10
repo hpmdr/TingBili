@@ -206,7 +206,8 @@ fun PlayerScreen(
     // 各子组件自己收（见 ProgressBarSection / PlayerAuxBarSection / SleepTimerSheetSection）。
     val lyrUi by vm.lyricUi.collectAsStateWithLifecycle()
     val progressFlow = vm.progressUi
-    val pipelineInfo by vm.pipelineInfo.collectAsStateWithLifecycle()
+    // pipelineInfo 只在信息页打开时订阅：500ms tick 的上游已在 VM 内按 speed 去重，
+    // 这里再省掉关闭期间的订阅（WhileSubscribed 5s 后上游停）。抄 SleepTimerSheetSection 模式。
     val qualityLabel by vm.audioQualityLabel.collectAsStateWithLifecycle()
     val audioOptions by vm.audioOptions.collectAsStateWithLifecycle()
     val loggedIn by vm.isLoggedIn.collectAsStateWithLifecycle()
@@ -614,6 +615,7 @@ fun PlayerScreen(
         )
     }
     if (showInfoSheet) {
+        val pipelineInfo by vm.pipelineInfo.collectAsStateWithLifecycle()
         PlaybackInfoSheet(
             info = pipelineInfo,
             hasTrack = trackUi.track != null,
