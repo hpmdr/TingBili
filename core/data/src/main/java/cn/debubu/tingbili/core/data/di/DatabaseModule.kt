@@ -25,6 +25,9 @@ import javax.inject.Singleton
  * 收藏系统这次是明确的“全库清空”升级：旧版（v11 及以前）不再提供 Migration，
  * 升级时由 Room 直接 drop 所有表并重建当前 schema。
  * v12→v13 只给播放队列快照补 `sourceFolderId`（队列跟随收藏夹），手写 Migration 保数据。
+ *
+ * 删库 fallback 仅 debuggable 包可用（provideDatabase 内门控）：v12 起所有公开版本跳跃
+ * 都有手写 Migration；release 缺 Migration 当场崩，不静默清库。
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -170,8 +173,8 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext ctx: Context): TingBiliDatabase =
-        Room.databaseBuilder(ctx, TingBiliDatabase::class.java, "tingbili.db")
+    fun provideDatabase(@ApplicationContext ctx: Context): TingBiliDatabase {
+        val builder = Room.databaseBuilder(ctx, TingBiliDatabase::class.java, "tingbili.db")
             .addMigrations(
                 MIGRATION_12_13,
                 MIGRATION_13_14,
@@ -185,11 +188,16 @@ object DatabaseModule {
                 MIGRATION_22_23,
                 MIGRATION_23_24,
             )
-            // 注意：不要再接 fallbackToDestructiveMigrationOnDowngrade(true)，
-            // 它会把 requireMigration 重新设为 true，导致升级 fallback 失效。
-            // 这个重载本身已设置 allowDestructiveMigrationOnDowngrade = true。
-            .fallbackToDestructiveMigration(true)
-            .build()
+        // 发版纪律：删库只允许可调试包（debug；perfDebug 是 isDebuggable=false，视同 release）。
+        // release 缺 Migration 必须当场崩（fail fast 进测试报告），绝不允许静默清全量用户数据。
+        // 判定走 ApplicationInfo（跟随构建类型），不走 BuildConfig（library 模块的 DEBUG 语义不可靠）。
+        // 注意：不要再接 fallbackToDestructiveMigrationOnDowngrade(true)，
+        // 它会把 requireMigration 重新设为 true，导致升级 fallback 失效。
+        if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            builder.fallbackToDestructiveMigration()
+        }
+        return builder.build()
+    }
 
     @Provides
     fun provideFavoriteDao(db: TingBiliDatabase): FavoriteDao = db.favoriteDao()
