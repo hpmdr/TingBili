@@ -122,7 +122,7 @@ fun SubtitleSettingsScreen(
 
             SectionLabel("小卡")
             SettingCard {
-                SettingCheckRow("行间连续渐变", "开：按离锚线距离连续渐变；关：只分三档明暗（省电，小卡与全屏通用）", miniGradient) { vm.setMiniGradient(it) }
+                SettingCheckRow("行间连续渐变", "开：按离锚线距离连续渐变；关：只分三档明暗（小卡与全屏通用）", miniGradient) { vm.setMiniGradient(it) }
             }
 
             Text(
