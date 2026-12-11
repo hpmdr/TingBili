@@ -1687,7 +1687,6 @@ private fun MiniLyricCard(
     sweepOffsetMs: Long = 0L,
 ) {
     val progress by positionFlow.collectAsStateWithLifecycle()
-    val current = lyrics.getOrNull(currentIndex)?.text
     Surface(
         onClick = onCardClick,
         shape = RoundedCornerShape(16.dp),
@@ -1808,7 +1807,10 @@ private fun MiniLyricCard(
                     )
                     }
                 }
-                SubtitleLoadState.Ready -> if (current == null) {
+                // Ready + currentIndex==-1（进度在首行之前）走列表头、无高亮，与全屏一致：
+                // SubtitleStage 对 -1 已处理（不滚动、全行封顶 0.5，无行锁满亮）。
+                // “暂无字幕”只留给列表真空（Ready 不应发生，防竞态兜底）。
+                SubtitleLoadState.Ready -> if (lyrics.isEmpty()) {
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.Center,
