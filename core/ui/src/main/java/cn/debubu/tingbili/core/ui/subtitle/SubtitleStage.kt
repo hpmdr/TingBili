@@ -284,7 +284,9 @@ fun <T> SubtitleStage(
                     val idx = item.index - 1
                     if (idx !in weights.indices) return@forEach
                     seen.add(idx)
-                    val e = if (isMini && !cfg.miniGradient) {
+                    // 离散三档（设置页“行间连续渐变”关）：只在切行瞬间变化，切行之间零重组，省电；
+                    // 开则按离锚线距离连续渐变。之前仅小卡走离散，现全屏同样适用。
+                    val e = if (!cfg.miniGradient) {
                         when {
                             idx == cur -> 1f
                             idx == cur - 1 -> 0.45f
