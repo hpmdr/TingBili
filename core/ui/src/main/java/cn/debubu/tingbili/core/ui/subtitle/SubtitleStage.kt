@@ -58,22 +58,28 @@ private const val TOP_SPACER_KEY = "subtitle-top-spacer"
 private const val BOTTOM_SPACER_KEY = "subtitle-bottom-spacer"
 private const val FOOTER_KEY = "subtitle-footer"
 
-/** 上下 edge fade：DstIn 只做渐隐不改变色相；只盖首尾约 11% 视口（与 demo 一致）。 */
-private fun edgeFadeModifier(): Modifier =
-    Modifier
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.11f to Color.Black,
-                    0.89f to Color.Black,
-                    1f to Color.Transparent,
-                ),
-                blendMode = BlendMode.DstIn,
-            )
-        }
+/**
+ * 上下 edge fade：只盖首尾约 11% 视口（与 demo 一致）。
+ * 之前是 DstIn 离屏（每帧全视口 offscreen + 新建 brush）；歌词区背后是页面纯色 bg，
+ * 等价于直接罩一层 bg 色渐变（SrcOver，无 offscreen），brush 只随主题变、remember 缓存。
+ */
+@Composable
+private fun edgeFadeModifier(): Modifier {
+    val bg = MaterialTheme.colorScheme.background
+    // 用 bg.copy(alpha=0) 而不是 Transparent：避免经黑色的插值发灰边。
+    val scrim = remember(bg) {
+        Brush.verticalGradient(
+            0f to bg,
+            0.11f to bg.copy(alpha = 0f),
+            0.89f to bg.copy(alpha = 0f),
+            1f to bg,
+        )
+    }
+    return Modifier.drawWithContent {
+        drawContent()
+        drawRect(brush = scrim)
+    }
+}
 
 /**
  * 字幕视口：全屏与小卡共用同一套连续焦点渲染，差异只在配置和锚点。
