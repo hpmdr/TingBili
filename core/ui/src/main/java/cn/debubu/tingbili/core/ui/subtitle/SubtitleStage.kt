@@ -184,15 +184,30 @@ fun <T> SubtitleStage(
     }
 
     // 每帧：外推播放时钟 + 连续跟随滚动 + 从可见行几何刷新焦点权重。
+    // 暂停 park：暂停且收敛后挂起零唤醒（2026-12-11 perfDebug 实测：不 park 时播放页暂停态
+    // 主线程空转约 28%/核、0 帧渲染，推翻 S3-1(4)“只剩算术、收益≈0”的估计）。唤醒条件仅四个：
+    // 恢复播放 / 切行（暂停态跳转）/ 用户开始拖动 / 跟随暂停态翻转（拖后 4s 恢复计时到）。
     LaunchedEffect(listState, items.size) {
         var prevNanos = 0L
         var wasPlaying = playingNow
         var wasSpeed = speedNow
+        var settled = false
         // S3-2 stall 猎杀：帧循环零分配。seen 复用（clear 不释放 backing，只在扩容时分配一次）；
         // pitch 只在小卡算（全屏走视口百分比，旧代码白算两份临时 list），且单遍手写求和代替 filter+map+average。
         val seen = HashSet<Int>(32)
         while (true) {
+            if (!playingNow && settled && !listState.isScrollInProgress) {
+                val parkedCur = currentNow
+                val parkedSusp = suspendedNow
+                snapshotFlow {
+                    playingNow || currentNow != parkedCur ||
+                        listState.isScrollInProgress || suspendedNow != parkedSusp
+                }.first { it }
+                // 出 park 后至少跑一帧再重新判定收敛。
+                settled = false
+            }
             var scrollDelta = 0f
+            var worked = playingNow
             withFrameNanos { now ->
                 val dt = if (prevNanos == 0L) 1f / 60f else ((now - prevNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 prevNanos = now
@@ -282,10 +297,16 @@ fun <T> SubtitleStage(
                     }
                     // S3-1(2)：微抖不写回，挡掉无意义重组
                     val w = weights[idx]
-                    if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
+                    if (LyricFocusMath.focusChanged(w.floatValue, e)) {
+                        w.floatValue = e
+                        worked = true
+                    }
                 }
                 weights.forEachIndexed { idx, w ->
-                    if (idx !in seen && w.floatValue != 0f) w.floatValue = 0f
+                    if (idx !in seen && w.floatValue != 0f) {
+                        w.floatValue = 0f
+                        worked = true
+                    }
                 }
             }
             if (scrollDelta.isNaN()) {
@@ -304,11 +325,15 @@ fun <T> SubtitleStage(
                     }
                 }
             } else if (scrollDelta != 0f && !listState.isScrollInProgress) {
+                worked = true
                 try {
                     listState.scroll { scrollBy(scrollDelta) }
                 } catch (_: CancellationException) {
                 }
             }
+            // SNAP 分支（scrollDelta.isNaN）同样算做功：不可见行多跑几帧直到滚回可视。
+            if (scrollDelta.isNaN()) worked = true
+            settled = !worked
         }
     }
 
