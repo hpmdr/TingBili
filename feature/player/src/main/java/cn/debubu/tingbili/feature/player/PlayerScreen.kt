@@ -1840,6 +1840,8 @@ private fun MiniLyricCard(
                         speed = speed,
                         anchorPx = bodyLineHeight * 2 + (2.dp + spacing) * 2,
                         lineSpacing = spacing,
+                        // 与全屏一致：手动拖动时暂停跟随 4 秒，松手不立即跳回当前行。
+                        allowDragSuspend = true,
                         sweepOffsetMs = sweepOffsetMs,
                         key = { idx, line -> line.timeMs * 100 + idx },
                         text = { it.text },
