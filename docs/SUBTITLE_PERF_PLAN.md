@@ -139,7 +139,7 @@
 - **改动**：
   1. 权重 epsilon：`if (abs(e - old) > 0.005f)` 才写（对应 scale ~0.001、alpha ~0.004，低于视觉阈值；抽成常量 + 单测）；
   2. `|delta| < 0.5px` 视为 0（注：经 `followFactor(dt)≈0.125` 放大后死区实际 ~4px 锚点残留，可接受）；
-  3. （可选，P2）暂停门控：`paused && settled && !isScrollInProgress` 时 `delay(250)` 心跳（实现：`delay` 分支内 `prevNanos=0; continue`，不注册 `withFrameNanos`）。验收看 CPU（B-4 口径），不看帧数。
+  3. （已砍 2026-12-11：S3-2 零分配落地后，暂停期帧循环只剩算术无分配，`delay(250)` 省的只是 vsync 回调，收益≈0，不值得加状态机复杂度）暂停门控：不做。
 - **验证**：B-1 修订口径复测（3 次中位数）；切集/跳转 SNAP 归位肉眼确认；暂停 10s 依然 0 帧 + CPU 无增长。
 
 ### S3-2 `KaraokeSweep` + `edgeFade` 离屏（P1）——A/B 中止记

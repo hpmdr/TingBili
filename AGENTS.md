@@ -87,7 +87,7 @@ nice -n 19 ./gradlew assembleDebug --console=plain
 - `feature` 之间禁止互相依赖，复用下沉到 `core`。UI 用 `collectAsStateWithLifecycle()` 收 `StateFlow`；错误用 `Result.Error` / `UiState` 表达，不要把堆栈抛到界面。
 - 导航：路由只定义在 `Routes.kt`，`AppRootNavHost` 是唯一入口；改路由必须同步改 `NavigationTest`。
 - 高频状态（播放进度/位置 tick）只在真正消费的叶子 Composable 里 `collectAsStateWithLifecycle()`；**禁止在页面或导航壳顶层订阅**——10-23 修过的隔离被后续提交抵消过一次（见 `docs/FIX_PLAN.md` F4a）。
-- Room：**单人测试期允许破坏性升级**（抬 DB 版本 + `fallbackToDestructiveMigration`，升级即清库；没有其他用户），对外发版前再补手写 `Migration`；新增/修改实体必须补索引。改动最小化，收尾前跑通构建和相关测试。
+- Room：**破坏性升级仅 debuggable 包**（`DatabaseModule.provideDatabase` 内按 `FLAG_DEBUGGABLE` 门控；perfDebug 视同 release）。测试期也不许无预警升库：动手前先问用户（导出备份或确认可丢），优先手写 `Migration` + 迁移单测（见 `SubtitleMigrationTest`）；release 缺 `Migration` 当场崩，不静默清库。新增/修改实体必须补索引。改动最小化，收尾前跑通构建和相关测试。
 - 需求不确定时多问用户：先给建议方案和利弊，等用户拍板再动手，不要自行定需求、定范围、定交互。
 - **真机操作默认用 1.1+ 的 `android` CLI，不要直接用 `adb`**（CLI 未覆盖的操作见下方例外）：
   - **读状态/控件树**：`android layout --flat -p --device=<serial>` 拿 JSON，**自带 `center` 坐标**，
