@@ -43,6 +43,12 @@ object LyricFocusMath {
     const val FOCUS_EPSILON = 0.005f
 
     /**
+     * 扫光亮字层辉光模糊半径（px）。Skia 对整行文字做模糊，每帧烧 RenderThread；
+     * 8→4 降一半（真机 jiffies A/B 待补），视觉保留一圈光晕。0 为完全关闭。
+     */
+    const val SWEEP_GLOW_BLUR_PX = 4f
+
+    /**
      * 非当前行权重上限：当前行 e=1 锁满亮，其余行封顶于此（见 SubtitleStage 帧循环）。
      * 扫光未唱底色与它同源（= 邻行封顶色），扫过/未扫过才连贯。
      */

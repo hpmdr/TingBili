@@ -77,7 +77,7 @@ fun KaraokeSweep(
                 shadow = Shadow(
                     color = sungColor.copy(alpha = 0.35f),
                     offset = Offset.Zero,
-                    blurRadius = 8f,
+                    blurRadius = LyricFocusMath.SWEEP_GLOW_BLUR_PX,
                 ),
             ),
             color = sungColor,
