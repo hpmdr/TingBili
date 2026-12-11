@@ -58,6 +58,7 @@ fun SubtitleSettingsScreen(
     val sweep by vm.karaokeSweep.collectAsStateWithLifecycle()
     val sweepOffsetMs by vm.karaokeSweepOffsetMs.collectAsStateWithLifecycle()
     val miniGradient by vm.miniGradient.collectAsStateWithLifecycle()
+    val staticLyrics by vm.staticLyrics.collectAsStateWithLifecycle()
     val edgeFade by vm.edgeFade.collectAsStateWithLifecycle()
     val showAnchorLine by vm.showAnchorLine.collectAsStateWithLifecycle()
 
@@ -123,6 +124,7 @@ fun SubtitleSettingsScreen(
             SectionLabel("小卡")
             SettingCard {
                 SettingCheckRow("行间连续渐变", "开：按离锚线距离连续渐变；关：只分三档明暗（小卡与全屏通用）", miniGradient) { vm.setMiniGradient(it) }
+                SettingCheckRow("静态歌词", "无滚动扫光动画，行切换直接闪现（最省电，小卡与全屏通用）", staticLyrics) { vm.setStaticLyrics(it) }
             }
 
             Text(

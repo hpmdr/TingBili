@@ -120,6 +120,8 @@ data class SettingsBackup(
     val edgeFade: Boolean? = null,
     /** 小卡行间连续渐变（默认开） */
     val miniGradient: Boolean? = null,
+    /** 静态歌词无动画闪现（默认关） */
+    val staticLyrics: Boolean? = null,
     /** 全屏显示歌词锚线（调试辅助，默认关） */
     val showAnchorLine: Boolean? = null,
     val audioHwDecode: Boolean? = null,

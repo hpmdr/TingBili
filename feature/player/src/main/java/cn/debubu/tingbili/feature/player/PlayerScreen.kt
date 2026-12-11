@@ -355,6 +355,7 @@ fun PlayerScreen(
                         variant = SubtitleVariant.MINI,
                         sweep = lyrUi.karaokeSweep,
                         miniGradient = lyrUi.miniGradient,
+                        staticMode = lyrUi.staticLyrics,
                     ),
                     positionFlow = progressFlow,
                     isPlaying = trackUi.isPlaying,
@@ -1883,6 +1884,7 @@ private fun FullscreenLyricsList(
         sweep = state.karaokeSweep,
         edgeFade = state.edgeFade,
         miniGradient = state.miniGradient,
+        staticMode = state.staticLyrics,
         showAnchorLine = state.showAnchorLine,
     )
     Box(

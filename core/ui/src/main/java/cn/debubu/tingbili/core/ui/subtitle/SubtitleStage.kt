@@ -189,11 +189,39 @@ fun <T> SubtitleStage(
         }
     }
 
+    // 静态模式：无动画闪现。行切换/切歌/跳转时 SNAP + 权重一次写死（当前满亮、其余全暗），
+    // 行间零帧；拖动浏览保留，松手按现有 4 秒逻辑 SNAP 回当前行（复用 followSuspended）。
+    // 静态优先于渐变与扫光：权重不再连续计算（调用点另行门控扫光层）。
+    if (config.staticMode) {
+        LaunchedEffect(currentIndex, items.size, navigationGeneration, followSuspended, config.staticMode) {
+            if (listState.isScrollInProgress) return@LaunchedEffect
+            if (followSuspended) return@LaunchedEffect
+            weights.forEachIndexed { idx, w ->
+                val e = if (idx == currentIndex) 1f else 0f
+                if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
+            }
+            val cur = currentIndex
+            if (cur !in items.indices) return@LaunchedEffect
+            try {
+                val anchorInt = if (anchorParamNow != Dp.Unspecified) {
+                    with(density) { anchorParamNow.roundToPx() }
+                } else {
+                    val vpH = listState.layoutInfo.viewportSize.height
+                    (vpH * configNow.anchorRatioPercent / 100f).roundToInt()
+                }
+                listState.scrollToItem(cur + 1, scrollOffset = -anchorInt)
+            } catch (_: CancellationException) {
+            }
+        }
+    }
+
     // 每帧：外推播放时钟 + 连续跟随滚动 + 从可见行几何刷新焦点权重。
     // 暂停 park：暂停且收敛后挂起零唤醒（2026-12-11 perfDebug 实测：不 park 时播放页暂停态
     // 主线程空转约 28%/核、0 帧渲染，推翻 S3-1(4)“只剩算术、收益≈0”的估计）。唤醒条件仅四个：
     // 恢复播放 / 切行（暂停态跳转）/ 用户开始拖动 / 跟随暂停态翻转（拖后 4s 恢复计时到）。
-    LaunchedEffect(listState, items.size) {
+    // 静态模式不跑此循环（切模式时重启 effect 顺带取消旧循环）。
+    LaunchedEffect(listState, items.size, config.staticMode) {
+        if (config.staticMode) return@LaunchedEffect
         var prevNanos = 0L
         var wasPlaying = playingNow
         var wasSpeed = speedNow
@@ -407,8 +435,9 @@ fun <T> SubtitleStage(
                     ) {
                         // 小卡与全屏同样最多两行 + 省略（换行优先，超两行才缩字）。当前行开扫光时走
                         // KaraokeSweep 双层（暗底 + 亮面），版式参数与单层完全一致，避免“底层省略、扫光层漏出第三行”。
+                        // 静态模式不画扫光层（逐帧 progress 是 RenderThread 大头之一）：直接高亮单层。
                         val rowMaxLines = 2
-                        if (config.sweep && idx == currentIndex) {
+                        if (config.sweep && !config.staticMode && idx == currentIndex) {
                             val start = startNow(item)
                             val fallback = items.getOrNull(idx + 1)?.let { startNow(it) }?.takeIf { it > start }
                                 ?: (start + DEFAULT_LINE_DURATION_MS)

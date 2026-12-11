@@ -121,6 +121,8 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val showAnchorLine: Flow<Boolean> = ds.data.map { it[SHOW_ANCHOR_LINE] ?: false }
     /** 小卡行间连续渐变（默认开；关闭为固定灰阶） */
     val miniGradient: Flow<Boolean> = ds.data.map { it[MINI_GRADIENT] ?: true }
+    /** 静态歌词：无滚动/扫光动画，行切换直接闪现（默认关） */
+    val staticLyrics: Flow<Boolean> = ds.data.map { it[STATIC_LYRICS] ?: false }
     /** 音频优先硬解（设置页开关，默认开；开则硬解优先、失败自动回落软解） */
     val audioHwDecode: Flow<Boolean> = ds.data.map { it[AUDIO_HW_DECODE] ?: true }
     /** DSP 音频卸载（设置页开关，默认开；开后条件满足时整条管线交 DSP，AP 休眠） */
@@ -276,6 +278,10 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
 
     suspend fun setMiniGradient(enabled: Boolean) {
         ds.edit { it[MINI_GRADIENT] = enabled }
+    }
+
+    suspend fun setStaticLyrics(enabled: Boolean) {
+        ds.edit { it[STATIC_LYRICS] = enabled }
     }
 
     suspend fun setSleepFinishChapter(v: Boolean) {
@@ -523,6 +529,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             karaokeSweepOffsetMs = p[KARAOKE_SWEEP_OFFSET_MS],
             edgeFade = p[EDGE_FADE],
             miniGradient = p[MINI_GRADIENT],
+            staticLyrics = p[STATIC_LYRICS],
             showAnchorLine = p[SHOW_ANCHOR_LINE],
             audioHwDecode = p[AUDIO_HW_DECODE],
             audioOffload = p[AUDIO_OFFLOAD],
@@ -566,6 +573,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             s.karaokeSweepOffsetMs?.let { p[KARAOKE_SWEEP_OFFSET_MS] = it.coerceIn(-2000, 2000) }
             s.edgeFade?.let { p[EDGE_FADE] = it }
             s.miniGradient?.let { p[MINI_GRADIENT] = it }
+            s.staticLyrics?.let { p[STATIC_LYRICS] = it }
             s.showAnchorLine?.let { p[SHOW_ANCHOR_LINE] = it }
             s.audioHwDecode?.let { p[AUDIO_HW_DECODE] = it }
             s.audioOffload?.let {
@@ -628,6 +636,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val KARAOKE_SWEEP_OFFSET_MS = intPreferencesKey("karaoke_sweep_offset_ms")
         val EDGE_FADE = booleanPreferencesKey("edge_fade")
         val MINI_GRADIENT = booleanPreferencesKey("mini_gradient")
+        val STATIC_LYRICS = booleanPreferencesKey("static_lyrics")
         val SHOW_ANCHOR_LINE = booleanPreferencesKey("show_anchor_line")
         val AUDIO_HW_DECODE = androidx.datastore.preferences.core.booleanPreferencesKey("audio_hw_decode")
         val AUDIO_OFFLOAD = androidx.datastore.preferences.core.booleanPreferencesKey("audio_offload")

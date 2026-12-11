@@ -122,6 +122,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setMiniGradient(enabled) }
     }
 
+    /** 静态歌词：无滚动/扫光动画，行切换直接闪现（默认关） */
+    val staticLyrics: StateFlow<Boolean> = prefs.staticLyrics
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    fun setStaticLyrics(enabled: Boolean) {
+        viewModelScope.launch { prefs.setStaticLyrics(enabled) }
+    }
+
     val coverDisplayMode: StateFlow<CoverDisplayMode> = prefs.coverDisplayMode.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), CoverDisplayMode.BV_COVER
     )

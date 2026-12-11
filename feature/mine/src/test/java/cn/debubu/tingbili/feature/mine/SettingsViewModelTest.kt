@@ -74,6 +74,7 @@ class SettingsViewModelTest {
         assertEquals(true, prefs.karaokeSweep.first())
         assertEquals(true, prefs.edgeFade.first())
         assertEquals(true, prefs.miniGradient.first())
+        assertEquals(false, prefs.staticLyrics.first())
 
         val vm = SettingsViewModel(prefs)
         vm.setFullscreenAnchorRatio(45)
@@ -84,6 +85,7 @@ class SettingsViewModelTest {
         vm.setKaraokeSweep(false)
         vm.setEdgeFade(false)
         vm.setMiniGradient(false)
+        vm.setStaticLyrics(true)
         advanceUntilIdle()
         assertEquals(45, prefs.fullscreenAnchorRatio.first())
         assertEquals(55, prefs.fullscreenFocusRadius.first())
@@ -93,6 +95,7 @@ class SettingsViewModelTest {
         assertEquals(false, prefs.karaokeSweep.first())
         assertEquals(false, prefs.edgeFade.first())
         assertEquals(false, prefs.miniGradient.first())
+        assertEquals(true, prefs.staticLyrics.first())
 
         vm.setFullscreenAnchorRatio(99)
         vm.setFullscreenFocusRadius(200)

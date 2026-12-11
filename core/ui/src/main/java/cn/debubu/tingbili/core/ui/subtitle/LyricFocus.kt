@@ -18,6 +18,8 @@ data class SubtitleFocusConfig(
     val sweep: Boolean = true,
     val edgeFade: Boolean = true,
     val miniGradient: Boolean = true,
+    /** 静态歌词：无滚动/扫光动画，行切换直接闪现（默认关） */
+    val staticMode: Boolean = false,
     val showAnchorLine: Boolean = false,
 ) {
     val scaleMin: Float

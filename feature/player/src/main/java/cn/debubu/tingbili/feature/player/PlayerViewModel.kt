@@ -504,6 +504,8 @@ class PlayerViewModel @Inject constructor(
         val edgeFade: Boolean = true,
         /** 小卡行间连续渐变（默认开） */
         val miniGradient: Boolean = true,
+        /** 静态歌词无动画闪现（默认关） */
+        val staticLyrics: Boolean = false,
         /** 全屏显示歌词锚线（默认关） */
         val showAnchorLine: Boolean = false,
         /** 导航代数：跳转/切轨/换曲/重试时 +1，强制列表 SNAP 归位而不是飞越长距离 */
@@ -521,6 +523,7 @@ class PlayerViewModel @Inject constructor(
         val sweepOffsetMs: Int,
         val edgeFade: Boolean,
         val miniGradient: Boolean,
+        val staticLyrics: Boolean,
         val showAnchorLine: Boolean,
     )
 
@@ -546,6 +549,7 @@ class PlayerViewModel @Inject constructor(
                 sweepOffsetMs = 1000,
                 edgeFade = true,
                 miniGradient = true,
+                staticLyrics = false,
                 showAnchorLine = false,
             )
         }
@@ -562,11 +566,13 @@ class PlayerViewModel @Inject constructor(
         ) { sweep, fade, mini, anchorLine, offsetMs ->
             Triple(Triple(sweep, fade, mini), anchorLine, offsetMs)
         }
-        val configFlow = combine(spacedFlow, displayFlow) { visual, display ->
+        // displayFlow 5 个流已占满 combine 重载：静态开关单独叠一层，避免掉进 vararg 推导。
+        val configFlow = combine(spacedFlow, displayFlow, prefs.staticLyrics) { visual, display, static ->
             visual.copy(
                 karaokeSweep = display.first.first,
                 edgeFade = display.first.second,
                 miniGradient = display.first.third,
+                staticLyrics = static,
                 showAnchorLine = display.second,
                 sweepOffsetMs = display.third,
             )
@@ -597,6 +603,7 @@ class PlayerViewModel @Inject constructor(
                 sweepOffsetMs = cfg.sweepOffsetMs,
                 edgeFade = cfg.edgeFade,
                 miniGradient = cfg.miniGradient,
+                staticLyrics = cfg.staticLyrics,
                 showAnchorLine = cfg.showAnchorLine,
                 navigationGeneration = navigationGeneration,
             )
