@@ -1822,9 +1822,9 @@ private fun MiniLyricCard(
                         )
                     }
                 } else {
-                    // 小卡锚点必须是整两节行距，停稳时视口上沿正好落在行分界上，顶部不再出现半截行：
+                    // 小卡锚点取整两节行距：单行时停稳视口上沿正好落在行分界上，顶部不出现半截行。
                     // 一节 = 正文行高 + 上下各 1dp 行内边距 + 行间距。正文行高与 SubtitleStage 内同源
-                    // （字号 × TIGHT_LINE_HEIGHT），小卡行强制单行，行高统一才对得齐；不加边缘渐隐。
+                    // （字号 × TIGHT_LINE_HEIGHT）。小卡现允许换行（最多两行），长句行顶部偶见半截行是已知代价；不加边缘渐隐。
                     val bodyLineHeight = with(LocalDensity.current) {
                         (MaterialTheme.typography.bodyMedium.fontSize * TIGHT_LINE_HEIGHT * fontScale).toDp()
                     }

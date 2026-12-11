@@ -352,8 +352,8 @@ fun <T> SubtitleStage(
         // 焦点放大是绕行中心的外扩：行宽上限卡在 视口宽/scaleMax，放大后恰好填满视口，
         // 长句不再左右被裁。widthIn 只设上限不撑满，短句仍包裹内容，点击区不扩大。
         val rowMaxWidth = maxWidth / config.scaleMax
-        // 小卡单行放不下时自动缩小字号代替省略号：字号只降不升，行高不变，网格锚点不受影响。
-        // 全屏保持两行 + 省略，不启用自适应。
+        // 小卡与全屏同样最多两行 + 省略：优先换行；只有超两行的极端长句才缩字（保卡片高度有界）。
+        // 字号只降不升，行高尽量统一，网格锚点在 ±1 行内对齐（换行后顶部偶见半截行是已知代价）。
         val rowAutoSize: TextAutoSize? = if (isMini) {
             TextAutoSize.StepBased(
                 minFontSize = style.fontSize * 0.7f,
@@ -397,10 +397,9 @@ fun <T> SubtitleStage(
                             // 全屏 2dp、小卡 1dp，0dp 时即正文行高本身，不再有额外留白。
                             .padding(horizontal = if (isMini) 2.dp else 12.dp, vertical = if (isMini) 1.dp else 2.dp),
                     ) {
-                        // 小卡强制单行 + 自适应缩小：行高统一才能和精确网格锚点对齐，超长句降字号不断行；
-                        // 全屏保持两行 + 省略。当前行开扫光时走 KaraokeSweep 双层（暗底 + 亮面），
-                        // 版式参数与单层完全一致，避免“底层省略、扫光层漏出第二行”。
-                        val rowMaxLines = if (isMini) 1 else 2
+                        // 小卡与全屏同样最多两行 + 省略（换行优先，超两行才缩字）。当前行开扫光时走
+                        // KaraokeSweep 双层（暗底 + 亮面），版式参数与单层完全一致，避免“底层省略、扫光层漏出第三行”。
+                        val rowMaxLines = 2
                         if (config.sweep && idx == currentIndex) {
                             val start = startNow(item)
                             val fallback = items.getOrNull(idx + 1)?.let { startNow(it) }?.takeIf { it > start }
