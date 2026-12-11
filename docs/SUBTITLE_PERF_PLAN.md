@@ -157,6 +157,11 @@
 > 结论：p50 健康（vsync 锁定），伤害全在数百毫秒级周期性 stall（疑似 sticky GC，S3-1(1) 早有 logcat 佐证），
 > 与逐帧 brush/edgeFade 成本无关。**S3-2 方向修正：砍掉 brush 缓存与 edgeFade 开关，改为 stall 猎杀（GC/分配热点）；**
 > 固定行 A/B 因回跳手段缺失暂缓（scroll-to-find 走不通），待补 lyric tap 回跳或 Perfetto 再战。
+>
+> 2026-12-11 落地验证（新包，零分配帧循环：seen 复用 + 小卡 pitch 单遍手算，`c32f694`）：
+> 同集三轮 framestats：118.1 / 118.1 / 114.3fps，p50 8.33ms，p95 8.33/8.33/8.5ms，掉帧 0.84/0.84/4.2% ——
+> 数百毫秒 stall 消失（旧包同口径 p95 283~399ms、掉帧 ~35%）。注意集/位置与旧包不同，GC 日志在 user 包上无信号，
+> 严格同位 3 轮中位数待补，但三轮自洽 + 量级变化（p95 399→8.3ms）超出内容漂移能解释的范围，判有效。
 
 - **现象**：B-1 中 Slow draw 22/658。
 - **根因**：`eraseAfter()` 每帧 `Brush.horizontalGradient(…)`；亮字层 `shadow(blurRadius=8) + Offscreen + DstIn`；**漏网：`edgeFadeModifier()` 全屏默认开，每帧全视口 Offscreen + DstIn，很可能比 Karaoke 更贵（初版未提，本次补上）**。
