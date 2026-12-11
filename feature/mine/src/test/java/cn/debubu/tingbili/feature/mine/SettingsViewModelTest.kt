@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -106,6 +107,36 @@ class SettingsViewModelTest {
         assertEquals(90, prefs.fullscreenFocusRadius.first())
         assertEquals(80, prefs.fullscreenScaleMin.first())
         assertEquals(100, prefs.fullscreenScaleMax.first())
+    }
+
+    @Test fun `playback mode derives from static and gradient prefs`() = runTest(dispatcher) {
+        val vm = SettingsViewModel(prefs)
+        // WhileSubscribed 无订阅不启动：后台 collect 激活。
+        backgroundScope.launch { vm.playbackMode.collect {} }
+        advanceUntilIdle()
+        // 默认：渐变开 + 静态关 = 流畅。
+        assertEquals(SubtitlePlaybackMode.SMOOTH, vm.playbackMode.value)
+        vm.setPlaybackMode(SubtitlePlaybackMode.ECO)
+        advanceUntilIdle()
+        assertEquals(SubtitlePlaybackMode.ECO, vm.playbackMode.value)
+        assertEquals(false, prefs.miniGradient.first())
+        assertEquals(false, prefs.staticLyrics.first())
+        // 进静态只置 static 位，渐变原值保留，退出自动回到离散。
+        vm.setPlaybackMode(SubtitlePlaybackMode.STATIC)
+        advanceUntilIdle()
+        assertEquals(SubtitlePlaybackMode.STATIC, vm.playbackMode.value)
+        assertEquals(true, prefs.staticLyrics.first())
+        // 退出静态点回离散：miniGradient 原值保留，直接回到之前档。
+        vm.setPlaybackMode(SubtitlePlaybackMode.ECO)
+        advanceUntilIdle()
+        assertEquals(SubtitlePlaybackMode.ECO, vm.playbackMode.value)
+        assertEquals(false, prefs.miniGradient.first())
+        assertEquals(false, prefs.staticLyrics.first())
+        vm.setPlaybackMode(SubtitlePlaybackMode.SMOOTH)
+        advanceUntilIdle()
+        assertEquals(SubtitlePlaybackMode.SMOOTH, vm.playbackMode.value)
+        assertEquals(true, prefs.miniGradient.first())
+        assertEquals(false, prefs.staticLyrics.first())
     }
 
     @Test fun `step coerced in range 5 to 60`() = runTest(dispatcher) {

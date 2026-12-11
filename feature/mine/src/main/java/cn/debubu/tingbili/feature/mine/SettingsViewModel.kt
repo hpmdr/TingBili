@@ -10,8 +10,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/**
+ * 字幕播放模式（设置页字幕组顶部三段总开关；见 SUBTITLE_SETTINGS_REDESIGN 方案 A）。
+ * 由两个底层 pref 推导，不新增 key，零数据迁移：static 开→STATIC；否则渐变关→ECO；否则 SMOOTH。
+ */
+enum class SubtitlePlaybackMode { SMOOTH, ECO, STATIC }
 
 /** 「播放设置」：步长 + 字幕字号 + 播放封面 + 随机与循环 + 睡眠偏好 + 解码开关 + 默认音质（播放页 ⋮→播放设置跳这里，唯一入口）。图片格式与推荐词在其他设置，缓存在存储设置。 */
 @HiltViewModel
@@ -127,6 +134,31 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     fun setStaticLyrics(enabled: Boolean) {
         viewModelScope.launch { prefs.setStaticLyrics(enabled) }
+    }
+
+    /** 播放模式总开关：写两个底层 pref（进 STATIC 只置 static 位，miniGradient 原值保留，退出时自动回到之前档）。 */
+    val playbackMode: StateFlow<SubtitlePlaybackMode> =
+        combine(prefs.staticLyrics, prefs.miniGradient) { static, gradient ->
+            when {
+                static -> SubtitlePlaybackMode.STATIC
+                !gradient -> SubtitlePlaybackMode.ECO
+                else -> SubtitlePlaybackMode.SMOOTH
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SubtitlePlaybackMode.SMOOTH)
+    fun setPlaybackMode(mode: SubtitlePlaybackMode) {
+        viewModelScope.launch {
+            when (mode) {
+                SubtitlePlaybackMode.SMOOTH -> {
+                    prefs.setMiniGradient(true)
+                    prefs.setStaticLyrics(false)
+                }
+                SubtitlePlaybackMode.ECO -> {
+                    prefs.setMiniGradient(false)
+                    prefs.setStaticLyrics(false)
+                }
+                SubtitlePlaybackMode.STATIC -> prefs.setStaticLyrics(true)
+            }
+        }
     }
 
     val coverDisplayMode: StateFlow<CoverDisplayMode> = prefs.coverDisplayMode.stateIn(

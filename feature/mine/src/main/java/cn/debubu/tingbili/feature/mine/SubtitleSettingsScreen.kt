@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Checkbox
@@ -20,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,8 +59,7 @@ fun SubtitleSettingsScreen(
     val lineSpacing by vm.subtitleLineSpacing.collectAsStateWithLifecycle()
     val sweep by vm.karaokeSweep.collectAsStateWithLifecycle()
     val sweepOffsetMs by vm.karaokeSweepOffsetMs.collectAsStateWithLifecycle()
-    val miniGradient by vm.miniGradient.collectAsStateWithLifecycle()
-    val staticLyrics by vm.staticLyrics.collectAsStateWithLifecycle()
+    val playbackMode by vm.playbackMode.collectAsStateWithLifecycle()
     val edgeFade by vm.edgeFade.collectAsStateWithLifecycle()
     val showAnchorLine by vm.showAnchorLine.collectAsStateWithLifecycle()
 
@@ -91,7 +92,16 @@ fun SubtitleSettingsScreen(
                 scaleMax = scaleMax,
                 sweep = sweep,
                 lineSpacingDp = lineSpacing,
+                staticMode = playbackMode == SubtitlePlaybackMode.STATIC,
             )
+
+            SectionLabel("播放模式")
+            SettingCard {
+                PlaybackModeSegmented(
+                    mode = playbackMode,
+                    onSelect = { vm.setPlaybackMode(it) },
+                )
+            }
 
             SectionLabel("通用（小卡与全屏共用）")
             SettingCard {
@@ -99,7 +109,11 @@ fun SubtitleSettingsScreen(
                     vm.setSubtitleScale(it / 100f)
                 }
                 SettingSliderRow("行间距", "${lineSpacing}dp", lineSpacing, 0..12, 1) { vm.setSubtitleLineSpacing(it) }
-                SettingCheckRow("行内扫光", "小卡与全屏当前行随播放进度亮起", sweep) { vm.setKaraokeSweep(it) }
+                SettingCheckRow(
+                    "行内扫光", "小卡与全屏当前行随播放进度亮起", sweep,
+                    enabled = playbackMode != SubtitlePlaybackMode.STATIC,
+                    onChange = { vm.setKaraokeSweep(it) },
+                )
                 if (sweep) {
                     SettingSliderRow(
                         "扫光偏移",
@@ -107,24 +121,28 @@ fun SubtitleSettingsScreen(
                         sweepOffsetMs / 100,
                         -20..20,
                         1,
+                        enabled = playbackMode != SubtitlePlaybackMode.STATIC,
                     ) { vm.setKaraokeSweepOffsetMs(it * 100) }
                 }
             }
 
             SectionLabel("全屏字幕")
             SettingCard {
-                SettingSliderRow("锚点位置", "$anchorRatio%", anchorRatio, 10..55, 1) { vm.setFullscreenAnchorRatio(it) }
-                SettingSliderRow("焦点半径", "$radius%", radius, 20..90, 5) { vm.setFullscreenFocusRadius(it) }
-                SettingSliderRow("最小缩放", "%.2f".format(scaleMin / 100f), scaleMin, 80..100, 1) { vm.setFullscreenScaleMin(it) }
-                SettingSliderRow("最大缩放", "%.2f".format(scaleMax / 100f), scaleMax, 100..130, 1) { vm.setFullscreenScaleMax(it) }
-                SettingCheckRow("视口边缘渐隐", "上下行淡入淡出，可关闭", edgeFade) { vm.setEdgeFade(it) }
-                SettingCheckRow("显示锚线", "调试辅助：在全屏字幕画出锚线", showAnchorLine) { vm.setShowAnchorLine(it) }
+                val staticOff = playbackMode != SubtitlePlaybackMode.STATIC
+                SettingSliderRow("锚点位置", "$anchorRatio%", anchorRatio, 10..55, 1, enabled = staticOff) { vm.setFullscreenAnchorRatio(it) }
+                SettingSliderRow("焦点半径", "$radius%", radius, 20..90, 5, enabled = staticOff) { vm.setFullscreenFocusRadius(it) }
+                SettingSliderRow("最小缩放", "%.2f".format(scaleMin / 100f), scaleMin, 80..100, 1, enabled = staticOff) { vm.setFullscreenScaleMin(it) }
+                SettingSliderRow("最大缩放", "%.2f".format(scaleMax / 100f), scaleMax, 100..130, 1, enabled = staticOff) { vm.setFullscreenScaleMax(it) }
+                SettingCheckRow(
+                    "视口边缘渐隐", "上下行淡入淡出，可关闭", edgeFade,
+                    enabled = staticOff,
+                    onChange = { vm.setEdgeFade(it) },
+                )
             }
 
-            SectionLabel("小卡")
+            SectionLabel("高级")
             SettingCard {
-                SettingCheckRow("行间连续渐变", "开：按离锚线距离连续渐变；关：只分三档明暗（小卡与全屏通用）", miniGradient) { vm.setMiniGradient(it) }
-                SettingCheckRow("静态歌词", "无滚动扫光动画，行切换直接闪现（最省电，小卡与全屏通用）", staticLyrics) { vm.setStaticLyrics(it) }
+                SettingCheckRow("显示锚线", "调试辅助：在全屏字幕画出锚线", showAnchorLine) { vm.setShowAnchorLine(it) }
             }
 
             Text(
@@ -175,15 +193,20 @@ private fun SettingSliderRow(
     value: Int,
     valueRange: IntRange,
     step: Int,
+    enabled: Boolean = true,
     onValueChange: (Int) -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f),
+    ) {
         Text(text = title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
         TingBiliStepSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
             step = step,
+            enabled = enabled,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -197,18 +220,79 @@ private fun SettingSliderRow(
 }
 
 @Composable
-private fun SettingCheckRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SettingCheckRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 8.dp)
+            .alpha(if (enabled) 1f else 0.38f),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MaterialTheme.typography.bodyMedium)
-            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = if (enabled) subtitle else "$subtitle（静态歌词下不生效）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Checkbox(checked = checked, onCheckedChange = onChange)
+        Checkbox(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+/** 播放模式三段总开关（方案 A）：唯一的渲染模式入口，替代原来的两个分散开关。 */
+@Composable
+private fun PlaybackModeSegmented(
+    mode: SubtitlePlaybackMode,
+    onSelect: (SubtitlePlaybackMode) -> Unit,
+) {
+    val items = listOf(
+        SubtitlePlaybackMode.SMOOTH to "流畅",
+        SubtitlePlaybackMode.ECO to "离散",
+        SubtitlePlaybackMode.STATIC to "静态",
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { (value, label) ->
+            val selected = value == mode
+            Surface(
+                onClick = { onSelect(value) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = when (value) {
+                            SubtitlePlaybackMode.SMOOTH -> "连续+扫光"
+                            SubtitlePlaybackMode.ECO -> "三档+扫光"
+                            SubtitlePlaybackMode.STATIC -> "闪现·最省电"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -223,6 +307,7 @@ private fun SubtitlePreviewCard(
     scaleMax: Int,
     sweep: Boolean,
     lineSpacingDp: Int,
+    staticMode: Boolean = false,
 ) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val bright = MaterialTheme.colorScheme.primary
@@ -250,7 +335,8 @@ private fun SubtitlePreviewCard(
             val s = LyricFocusMath.lerpFloat(scaleMin / 100f, scaleMax / 100f, e)
             val a = LyricFocusMath.lerpFloat(0.25f, 1f, e)
             Box(contentAlignment = Alignment.Center, modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s; alpha = a }) {
-                if (idx == 1 && sweep) {
+                // 静态预览：中行直接全亮单层，不画扫光（与播放页静态分支同语义）。
+                if (idx == 1 && sweep && !staticMode) {
                     KaraokeSweep(
                         text = sample,
                         style = style,
