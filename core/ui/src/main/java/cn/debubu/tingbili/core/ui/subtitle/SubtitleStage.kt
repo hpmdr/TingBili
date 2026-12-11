@@ -188,6 +188,9 @@ fun <T> SubtitleStage(
         var prevNanos = 0L
         var wasPlaying = playingNow
         var wasSpeed = speedNow
+        // S3-2 stall 猎杀：帧循环零分配。seen 复用（clear 不释放 backing，只在扩容时分配一次）；
+        // pitch 只在小卡算（全屏走视口百分比，旧代码白算两份临时 list），且单遍手写求和代替 filter+map+average。
+        val seen = HashSet<Int>(32)
         while (true) {
             var scrollDelta = 0f
             withFrameNanos { now ->
@@ -220,11 +223,22 @@ fun <T> SubtitleStage(
                 val spacingPx = with(density) { spacingNow.toPx() }
                 val visible = info.visibleItemsInfo
                 val radiusPx = if (isMini) {
-                    // spacer 占位条不计入行距：只统计歌词行。
-                    val pitch = visible
-                        .filter { it.key != TOP_SPACER_KEY && it.key != BOTTOM_SPACER_KEY && it.key != FOOTER_KEY }
-                        .map { it.size }.average().takeIf { it.isFinite() && it > 0 }
-                        ?.toFloat()?.plus(spacingPx) ?: (vpH / 3f)
+                    // spacer 占位条不计入行距：只统计歌词行。单遍求和，零分配。
+                    // 等价旧语义：filtered 为空或全 0 → 回落 vpH/3f（旧 average()=NaN/0 被 takeIf 挡掉同理）。
+                    var pitchSum = 0
+                    var pitchCount = 0
+                    for (v in visible) {
+                        val k = v.key
+                        if (k != TOP_SPACER_KEY && k != BOTTOM_SPACER_KEY && k != FOOTER_KEY) {
+                            pitchSum += v.size
+                            pitchCount++
+                        }
+                    }
+                    val pitch = if (pitchCount > 0 && pitchSum > 0) {
+                        pitchSum.toFloat() / pitchCount + spacingPx
+                    } else {
+                        vpH / 3f
+                    }
                     pitch * 2.6f
                 } else {
                     vpH * cfg.radiusPercent / 100f
@@ -250,7 +264,7 @@ fun <T> SubtitleStage(
                 // 纯距离公式算出来一个 0.94 一个 0.92（半径 55% 下甚至 0.98 对 0.97），
                 // 颜色大小糊在一起分不清谁是当前句——设置页预览卡中行 e=1 写死就是这个道理。
                 // 代价是换行瞬间新行先亮（约 0.4 秒后滚动跟上），比之前差三行的两拍错位轻得多。
-                val seen = HashSet<Int>(visible.size)
+                seen.clear()
                 visible.forEach { item ->
                     val idx = item.index - 1
                     if (idx !in weights.indices) return@forEach
