@@ -278,7 +278,7 @@ fun <T> SubtitleStage(
                     } else {
                         val center = item.offset + item.size / 2f
                         val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
-                        if (idx == cur) 1f else base.coerceAtMost(0.5f)
+                        if (idx == cur) 1f else base.coerceAtMost(LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
                     }
                     // S3-1(2)：微抖不写回，挡掉无意义重组
                     val w = weights[idx]
@@ -393,8 +393,10 @@ fun <T> SubtitleStage(
                                         sweepOffsetMs,
                                     )
                                 },
-                                // 未唱用暗色打底、已唱用焦点主题色揭示：扫过前后颜色完全不同才看得见。
-                                unsungColor = dimColor,
+                                // 未唱用次级色打底（= 邻行封顶色 + 同级透明度，未扫部分与邻行连贯）、
+                                // 已唱用焦点主题色揭示：落差减半，不再是灰底上突然 wipe 高亮。
+                                unsungColor = lerp(dimColor, brightColor, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
+                                    .copy(alpha = LyricFocusMath.lerpFloat(dimAlpha, 1f, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)),
                                 sungColor = brightColor,
                                 maxLines = rowMaxLines,
                                 overflow = TextOverflow.Ellipsis,

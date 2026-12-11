@@ -42,6 +42,12 @@ object LyricFocusMath {
      */
     const val FOCUS_EPSILON = 0.005f
 
+    /**
+     * 非当前行权重上限：当前行 e=1 锁满亮，其余行封顶于此（见 SubtitleStage 帧循环）。
+     * 扫光未唱底色与它同源（= 邻行封顶色），扫过/未扫过才连贯。
+     */
+    const val NON_CURRENT_WEIGHT_MAX = 0.5f
+
     /** 权重变化是否值得写回（触发重组）；相等/微抖返回 false */
     fun focusChanged(old: Float, new: Float, eps: Float = FOCUS_EPSILON): Boolean =
         kotlin.math.abs(new - old) > eps
