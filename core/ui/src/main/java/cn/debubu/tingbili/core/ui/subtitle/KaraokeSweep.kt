@@ -55,6 +55,8 @@ fun KaraokeSweep(
 ) {
     // 底层排版结果：行数、每行字符区间与坐标都从这里取，双层同版式可共用。
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // 擦除渐变刷缓存：同行内单例即可（多行分支一次只擦正在唱的一行）。
+    val eraseCache = remember { EraseBrushCache() }
     Box(modifier = modifier.fillMaxWidth()) {
         // 未唱：暗字打底，决定行高与省略/自适应位置。
         Text(
@@ -107,7 +109,7 @@ fun KaraokeSweep(
                     val lr = layout
                     if (lr == null || lr.lineCount <= 1 || text.isEmpty()) {
                         // 单行（或排版结果还没回来）：整宽一刀切，cut = p * w。
-                        eraseAfter(cutX = w, fraction = p, left = 0f, right = w, bottom = h)
+                        eraseAfter(eraseCache, cutX = w, fraction = p, left = 0f, right = w, bottom = h)
                         return@drawWithContent
                     }
                     // 多行：进度按字符数匀速推进，逐行分别裁剪。
@@ -135,7 +137,7 @@ fun KaraokeSweep(
                                 // 正在唱的行：分界线落在字边界上。
                                 val idx = (sungUpTo - 1).coerceIn(start, (end - 1).coerceAtLeast(start))
                                 val cutX = lr.getBoundingBox(idx).right.coerceIn(left, right)
-                                eraseAfter(cutX = cutX, fraction = 1f, left = left, right = right, top = top, bottom = bottom)
+                                eraseAfter(eraseCache, cutX = cutX, fraction = 1f, left = left, right = right, top = top, bottom = bottom)
                             }
                         }
                     }
@@ -144,8 +146,37 @@ fun KaraokeSweep(
     }
 }
 
+/**
+ * 扫光擦除渐变刷的单入口缓存：cut/edge/width 按 4px 量化组 key（羽化本是 8% 行宽，
+ * 4px 误差不可见），命中直接复用，避免逐帧 new shader。几何仍用精确值，只量化刷子 stops。
+ */
+private class EraseBrushCache {
+    private var key = Long.MIN_VALUE
+    private var brush: Brush? = null
+
+    fun get(width: Float, cut: Float, edge: Float, left: Float): Brush {
+        // 各分量 4px 量化后打包：w 12bit | cut 12bit | edge 8bit | left 12bit。
+        val k = ((((width / 4f).toInt().toLong() and 0xFFF) shl 32) or
+            ((((cut / 4f).toInt().toLong() and 0xFFF) shl 20)) or
+            ((((edge / 4f).toInt().toLong() and 0xFF) shl 12)) or
+            (((left / 4f).toInt().toLong() and 0xFFF)))
+        brush?.let { if (k == key) return it }
+        val qw = (width / 4f).toInt() * 4f
+        val qc = (cut / 4f).toInt() * 4f
+        val qe = (edge / 4f).toInt() * 4f
+        val ql = (left / 4f).toInt() * 4f
+        return Brush.horizontalGradient(
+            0f to Color.Black,
+            ((qc - qe - ql) / qw).coerceIn(0f, 1f) to Color.Black,
+            ((qc - ql) / qw).coerceIn(0f, 1f) to Color.Transparent,
+            1f to Color.Transparent,
+        ).also { key = k; brush = it }
+    }
+}
+
 /** 在同一行内擦掉 [cutX, right] 区间，[cutX - edge, cutX] 留一条窄羽化。 */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.eraseAfter(
+    cache: EraseBrushCache,
     cutX: Float,
     fraction: Float,
     left: Float,
@@ -159,12 +190,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.eraseAfter(
     val edge = (0.08f * width).coerceAtLeast(2f)
     val cut = (left + (cutX - left) * fraction).coerceIn(left, right)
     drawRect(
-        brush = Brush.horizontalGradient(
-            0f to Color.Black,
-            ((cut - edge - left) / width).coerceIn(0f, 1f) to Color.Black,
-            ((cut - left) / width).coerceIn(0f, 1f) to Color.Transparent,
-            1f to Color.Transparent,
-        ),
+        brush = cache.get(width, cut, edge, left),
         topLeft = Offset(left, top),
         size = Size(width, bottom - top),
         blendMode = BlendMode.DstIn,
