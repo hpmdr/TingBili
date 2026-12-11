@@ -712,8 +712,8 @@ private fun PlayerMoreSheet(
             )
             MoreGroupTitle("播放")
             MoreBareRow(
-                title = "字幕字号",
-                subtitle = "全屏与迷你字幕同步缩放",
+                title = "字幕设置",
+                subtitle = "播放模式 · 字号扫光 · 全屏效果",
                 onClick = onSubtitleSettings,
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
