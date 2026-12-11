@@ -462,7 +462,7 @@ debug 包 StrictMode 抓到应用自身的一处主线程磁盘读：
 | F0–F2、F5–F6 | ✅ 关闭 | 提交均在库；F1 刚复验 CI（全量 `testDebugUnitTest --continue` + `lintDebug` + 45min + 失败传报告，与 §0 门禁一致）。F7 已关 |
 | F3 | 基本关闭 | F3a 待一次真实登录——**明确不为验证而登出**（会丢登录态，§7 已记），用户日常登录成功即视为覆盖；F3b✅；F3c✅（TalkBack 走查有条件可补）；F3d✅（决策保留竖屏）；**F3e❌未做**（HyperOS 黑条风险，需真机逐页） |
 | F4 | 基本关闭 | F4a✅（且被字幕 S 计划超越：lyricUi 隔离+上游去重）；F4b✅；**F4c 部分 open**：编译器报告当时不可用 → `@Immutable`/网格 key 去 index 未加 |
-| §5 拍板 | #1✅ #2✅（同 F3a） #3 默认生效 | **P1「通知点击直达播放页」留待下一批——是本计划唯一明确递延的产品项** |
+| §5 拍板 | #1✅ #2✅（同 F3a） #3 默认生效 | P1「通知点击直达播放页」**已落地**（Service 拼 `EXTRA_OPEN_PLAYER` 直达 intent → `MainActivity.consumeOpenPlayerExtra` → `requestOpenPlayer()`，用户真机确认行为正常）。§7.5 那句“留待下一批”是 F2d/A-03 落地前写的，未同步——本次审计更正，原递延项关闭 |
 | 递延 | F8（64ms 缓存目录主线程）、通知 `onPlaybackResumption`/自定义按钮（P2） | F8 触发条件未到（未动播放服务外壳）；P2 按 NOTIFICATION_DESIGN 排队 |
 
 **本文档 4 处与现行 AGENTS/代码冲突（留档不改原文，执行以 AGENTS 为准）：**
