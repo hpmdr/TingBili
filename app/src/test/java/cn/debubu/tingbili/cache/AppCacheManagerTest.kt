@@ -1,4 +1,4 @@
-﻿package cn.debubu.tingbili.cache
+package cn.debubu.tingbili.cache
 
 import android.content.Context
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -52,6 +52,8 @@ class AppCacheManagerTest {
         override suspend fun clear() { rows.clear() }
         override suspend fun rowSizes(): List<SubtitleRowSize> =
             rows.values.map { SubtitleRowSize(it.tracksJson, it.linesJson) }
+        override suspend fun touch(key: String, now: Long) {}
+        override suspend fun count(): Int = rows.size
     }
 
     class FakeBiliApi : BiliApi {
