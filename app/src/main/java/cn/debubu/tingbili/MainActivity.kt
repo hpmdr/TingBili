@@ -81,6 +81,7 @@ import cn.debubu.tingbili.navigation.MainTabsRoute
 import cn.debubu.tingbili.navigation.MainViewModel
 import cn.debubu.tingbili.navigation.LoginRoute
 import cn.debubu.tingbili.navigation.PlayerRoute
+import cn.debubu.tingbili.navigation.hasPlayerInBackStack
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
@@ -261,9 +262,12 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         // 全局 mini：除全屏播放页/登录页外，二级页（详情、UP、设置…）也常驻，
         // 不随页面切换重建，转场时保持连续
         val inTabs = cn.debubu.tingbili.navigation.isMainTabDestination(destination)
-        val showMini = destination?.hierarchy?.any {
+        val onPlayerOrLogin = destination?.hierarchy?.any {
             it.hasRoute<PlayerRoute>() || it.hasRoute<LoginRoute>()
-        } != true
+        } == true
+        // 有播放页垫底的二级页不显示迷你条：掐掉“播放页→二级页→迷你条→播放页”的成环入口。
+        val playerBelowTop = !onPlayerOrLogin && navController.hasPlayerInBackStack()
+        val showMini = !onPlayerOrLogin && !playerBelowTop
         inTabs to showMini
     }
 

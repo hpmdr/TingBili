@@ -77,10 +77,15 @@ fun MainTabsScaffold(
     val miniPlayerVisibility = rememberMiniPlayerVisibility()
     // 壳常驻、NavHost 调用点唯一：在 tab 与独立页之间导航时不重建，转场动画才跑得起来
     val inTabs = isMainTabDestination(destination)
-    // 与手机壳一致：除全屏播放页/登录页外，二级页也常驻 mini
-    val showMiniPlayer = destination?.hierarchy?.any {
+    // 与手机壳一致：除全屏播放页/登录页外，二级页也常驻 mini；
+    // 有播放页垫底的二级页不显示（掐掉“播放页→二级页→迷你条→播放页”的成环入口）。
+    val onPlayerOrLogin = destination?.hierarchy?.any {
         it.hasRoute<PlayerRoute>() || it.hasRoute<LoginRoute>()
-    } != true
+    } == true
+    val playerBelowTop = remember(navBackStackEntry) {
+        !onPlayerOrLogin && navController.hasPlayerInBackStack()
+    }
+    val showMiniPlayer = !onPlayerOrLogin && !playerBelowTop
     if (layoutType == NavigationSuiteType.NavigationBar) {
         Scaffold(
             modifier = Modifier.nestedScroll(miniPlayerVisibility.connection),
@@ -226,7 +231,7 @@ private fun TabletMiniPlayer(
             isPlaying = state.isPlaying,
             isLoading = state.isLoading,
             onToggle = { playerManager.toggle() },
-            onOpen = { navController.navigate(PlayerRoute) { launchSingleTop = true } },
+            onOpen = { navController.navigateToPlayer() },
             modifier = modifier,
             positionMs = state.positionMs,
             durationMs = state.durationMs,

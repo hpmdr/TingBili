@@ -73,7 +73,7 @@ fun AppRootNavHost(
             LaunchedEffect(openPlayer) {
                 if (openPlayer) {
                     mainViewModel.consumeOpenPlayer()
-                    navController.navigate(PlayerRoute) { launchSingleTop = true }
+                    navController.navigateToPlayer()
                 }
             }
             MainTabsPager(
@@ -177,7 +177,7 @@ fun AppRootNavHost(
             ImageFormatScope(mainViewModel) {
                 DetailScreen(
                     onBack = { navController.popBackStack() },
-                    onPlayNavigate = { navController.navigate(PlayerRoute) { launchSingleTop = true } },
+                    onPlayNavigate = { navController.navigateToPlayer() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                     onUpClick = { mid -> navController.navigate(UpSpaceRoute(mid)) },
                     onCommentsClick = { target ->
@@ -229,7 +229,7 @@ fun AppRootNavHost(
             ImageFormatScope(mainViewModel) {
                 FavoriteFolderScreen(
                     onBack = { navController.popBackStack() },
-                    onPlayNavigate = { navController.navigate(PlayerRoute) { launchSingleTop = true } },
+                    onPlayNavigate = { navController.navigateToPlayer() },
                 )
             }
         }
@@ -239,7 +239,7 @@ fun AppRootNavHost(
                 BvFavoriteScreen(
                     bvid = args.bvid,
                     onBack = { navController.popBackStack() },
-                    onPlayNavigate = { navController.navigate(PlayerRoute) { launchSingleTop = true } },
+                    onPlayNavigate = { navController.navigateToPlayer() },
                 )
             }
         }

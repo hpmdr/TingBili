@@ -22,7 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavController
+import androidx.navigation.NavHostController
 import cn.debubu.tingbili.core.media.PlayerManager
 import kotlinx.coroutines.launch
 
@@ -105,7 +105,7 @@ fun MainBottomNav(
  */
 @Composable
 fun MiniPlayerOverlay(
-    navController: NavController,
+    navController: NavHostController,
     visibility: MiniPlayerVisibility,
     modifier: Modifier = Modifier,
     viewModel: MainViewModel = hiltViewModel(),
@@ -129,7 +129,7 @@ fun MiniPlayerOverlay(
 @Composable
 private fun MiniPlayerSlot(
     playerManager: PlayerManager,
-    navController: NavController,
+    navController: NavHostController,
     visibility: MiniPlayerVisibility,
     modifier: Modifier = Modifier,
     floating: Boolean = false,
@@ -146,7 +146,7 @@ private fun MiniPlayerSlot(
         isLoading = state.isLoading,
         onToggle = { playerManager.toggle() },
         onOpen = {
-            navController.navigate(PlayerRoute) { launchSingleTop = true }
+            navController.navigateToPlayer()
         },
         positionMs = state.positionMs,
         durationMs = state.durationMs,

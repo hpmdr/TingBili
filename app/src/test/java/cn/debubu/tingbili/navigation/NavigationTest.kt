@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.testing.TestNavHostController
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import cn.debubu.tingbili.core.data.model.Track
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -445,5 +447,64 @@ class NavigationTest {
         }
         composeTestRule.runOnIdle { navController.navigate(ShuffleRepeatSettingsRoute) }
         composeTestRule.onNodeWithText("shuffle repeat settings").assertIsDisplayed()
+    }
+    @Test
+    fun `navigateToPlayer pushes when absent`() {
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<PlayerRoute> { Text("player") }
+                composable<UpSpaceRoute> { Text("space") }
+            }
+        }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.navigateToPlayer() }
+        composeTestRule.onNodeWithText("player").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
     }
+
+    @Test
+    fun `navigateToPlayer pops back to existing player instead of duplicating`() {
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<PlayerRoute> { Text("player") }
+                composable<UpSpaceRoute> { Text("space") }
+            }
+        }
+        composeTestRule.runOnIdle { navController.navigate(PlayerRoute) }
+        composeTestRule.runOnIdle { navController.navigate(UpSpaceRoute(42L)) }
+        composeTestRule.onNodeWithText("space").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.navigateToPlayer() }
+        composeTestRule.onNodeWithText("player").assertIsDisplayed()
+        // 二级页已弹出：上一条回到主页容器；重复调用不再压栈
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        composeTestRule.runOnIdle { navController.navigateToPlayer() }
+        composeTestRule.onNodeWithText("player").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+    }
+
+    @Test
+    fun `hasPlayerInBackStack tracks player entries`() {
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<PlayerRoute> { Text("player") }
+                composable<UpSpaceRoute> { Text("space") }
+            }
+        }
+        composeTestRule.runOnIdle { assertTrue(!navController.hasPlayerInBackStack()) }
+        composeTestRule.runOnIdle { navController.navigate(PlayerRoute) }
+        composeTestRule.runOnIdle { assertTrue(navController.hasPlayerInBackStack()) }
+    }
+
 }
