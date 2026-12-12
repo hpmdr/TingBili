@@ -2,10 +2,11 @@ package cn.debubu.tingbili.core.ui.subtitle
 
 import androidx.compose.ui.graphics.Color
 import cn.debubu.tingbili.core.data.model.SweepStyle
+import cn.debubu.tingbili.core.ui.theme.lyricSweepSung
 
 /**
- * 扫光双层配色：经典=暗底+主题色揭示；亮扫=整行先上主题色，亮/深层随进度盖过去。
- * 深色模式用白色亮层，浅色模式用深色层，保证与主题底的对比度。纯函数，可单测。
+ * 扫光双层配色：经典=暗底+主题色揭示；亮扫=整行先上主题色，同色相派生层盖过去
+ *（浅色加深 / 深色提亮，见主题 [lyricSweepSung]）。纯函数，可单测。
  */
 fun sweepPalette(
     style: SweepStyle,
@@ -14,7 +15,7 @@ fun sweepPalette(
     dimUnsung: Color,
 ): Pair<Color, Color> = when (style) {
     SweepStyle.CLASSIC -> dimUnsung to primary
-    SweepStyle.BRIGHT -> primary to if (darkTheme) Color.White else Color(0xFF1A1C1E)
+    SweepStyle.BRIGHT -> primary to lyricSweepSung(primary, darkTheme)
 }
 
 /** 字幕视口形态：全屏走像素距离焦点，小卡走行号距离 + 克制缩放。 */

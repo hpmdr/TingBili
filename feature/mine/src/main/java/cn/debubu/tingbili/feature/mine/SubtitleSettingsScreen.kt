@@ -37,7 +37,7 @@ import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliStepSlider
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
-import androidx.compose.foundation.isSystemInDarkTheme
+import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
 import cn.debubu.tingbili.core.data.model.SweepStyle
 import cn.debubu.tingbili.core.ui.subtitle.KaraokeSweep
 import cn.debubu.tingbili.core.ui.subtitle.sweepPalette
@@ -394,8 +394,8 @@ private fun SubtitlePreviewCard(
                         text = sample,
                         style = style,
                         progress = { 0.62f },
-                        unsungColor = sweepPalette(sweepStyle, isSystemInDarkTheme(), bright, dim).first,
-                        sungColor = sweepPalette(sweepStyle, isSystemInDarkTheme(), bright, dim).second,
+                        unsungColor = sweepPalette(sweepStyle, LocalDarkTheme.current, bright, dim).first,
+                        sungColor = sweepPalette(sweepStyle, LocalDarkTheme.current, bright, dim).second,
                     )
                 } else {
                     Text(text = sample, style = style, color = lerp(dim, bright, e), textAlign = TextAlign.Center)

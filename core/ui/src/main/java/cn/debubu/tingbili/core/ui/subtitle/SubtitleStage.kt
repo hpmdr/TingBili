@@ -1,6 +1,6 @@
 package cn.debubu.tingbili.core.ui.subtitle
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -446,7 +446,7 @@ fun <T> SubtitleStage(
                             // 经典=暗底+主题色揭示；亮扫=整行主题色打底、亮/深层揭示（深/浅色模式自适应）。
                             val (unsungSweep, sungSweep) = sweepPalette(
                                 style = config.sweepStyle,
-                                darkTheme = isSystemInDarkTheme(),
+                                darkTheme = LocalDarkTheme.current,
                                 primary = brightColor,
                                 dimUnsung = lerp(dimColor, brightColor, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
                                     .copy(alpha = LyricFocusMath.lerpFloat(dimAlpha, 1f, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)),

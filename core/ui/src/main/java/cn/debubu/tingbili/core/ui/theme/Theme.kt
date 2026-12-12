@@ -107,6 +107,19 @@ internal fun applyAmoledBlack(scheme: ColorScheme): ColorScheme {
     )
 }
 
+/**
+ * 亮扫唱过层：主题色同色相派生（浅色向黑加深 / 深色向白提亮），色相不断，
+ * 唱过是"更浓/更亮的同款主题色"。换自定义色、动态取色自动跟，不写死黑/白。
+ */
+fun lyricSweepSung(primary: Color, darkTheme: Boolean): Color =
+    if (darkTheme) blend(primary, Color.White, LYRIC_SWEEP_LIGHTEN_FRACTION)
+    else blend(primary, Color.Black, LYRIC_SWEEP_DEEPEN_FRACTION)
+
+/** 亮扫浅色加深比例：粉 seed 下 #FF6699 → 深粉，底/扫可辨且同色相。 */
+const val LYRIC_SWEEP_DEEPEN_FRACTION = 0.35f
+/** 亮扫深色提亮比例：深色 primary 本就偏亮，55% 到近白粉，保持辉光感。 */
+const val LYRIC_SWEEP_LIGHTEN_FRACTION = 0.55f
+
 private fun contentColor(background: Color): Color {
     // 按 WCAG 对比度在黑/白中取更高的一个：中间亮度的品牌粉配白字只有 2.76:1（H3）。
     val luminance = background.luminance()
