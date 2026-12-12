@@ -102,7 +102,7 @@ fun MeScreen(
     val totalListenMs by vm.totalListenMs.collectAsStateWithLifecycle()
     val darkMode by vm.darkMode.collectAsStateWithLifecycle()
     val stepSec by vm.stepSec.collectAsStateWithLifecycle()
-    val subtitleScale by vm.subtitleScale.collectAsStateWithLifecycle()
+    val subtitlePlaybackMode by vm.subtitlePlaybackMode.collectAsStateWithLifecycle()
     val audioQuality by vm.audioQuality.collectAsStateWithLifecycle()
     val imageFormat by vm.imageFormat.collectAsStateWithLifecycle()
     val homeKeywords by vm.homeKeywords.collectAsStateWithLifecycle()
@@ -169,7 +169,7 @@ fun MeScreen(
                     icon = Icons.Filled.Settings,
                     accent = SettingAccent.GREEN,
                     title = "播放设置",
-                    subtitle = "步长 ${stepSec}s · 字幕${subtitleScaleLabel(subtitleScale)} · ${AudioQuality.fromCode(audioQuality).shortDesc}",
+                    subtitle = "步长 ${stepSec}s · 字幕${subtitleModeLabel(subtitlePlaybackMode)} · ${AudioQuality.fromCode(audioQuality).shortDesc}",
                     onClick = onOpenSettings
                 )
             }

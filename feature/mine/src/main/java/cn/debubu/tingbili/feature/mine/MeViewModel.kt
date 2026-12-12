@@ -14,6 +14,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Calendar
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,13 +44,14 @@ class MeViewModel @Inject constructor(
         viewModelScope, SharingStarted.WhileSubscribed(5000), DarkMode.FOLLOW_SYSTEM
     )
 
-    /** 设置入口动态副标题用：播放步长 / 字幕缩放 / 音质偏好 / 图片格式 / 推荐词 / 缓存上限 / 主题模式（其他设置） */
+    /** 设置入口动态副标题用：播放步长 / 字幕模式 / 音质偏好 / 图片格式 / 推荐词 / 缓存上限 / 主题模式（其他设置） */
     val stepSec: StateFlow<Int> = prefs.stepSec.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), 15
     )
-    val subtitleScale: StateFlow<Float> = prefs.subtitleScale.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), 1f
-    )
+    /** 我的页播放设置副标题用：与设置页同一推导 */
+    val subtitlePlaybackMode: StateFlow<SubtitlePlaybackMode> =
+        combine(prefs.staticLyrics, prefs.karaokeSweep, ::playbackModeOf)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SubtitlePlaybackMode.FULL)
     val audioQuality: StateFlow<Int> = prefs.audioQuality.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), PreferencesRepository.DEFAULT_AUDIO_QUALITY
     )

@@ -142,7 +142,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.ClosedCaption,
                         accent = SettingAccent.PURPLE,
                         title = "字幕",
-                        subtitle = "字号与全屏效果",
+                        subtitle = "播放模式与全屏效果",
                         value = subtitleModeLabel(subtitleMode),
                         onClick = onOpenSubtitleSettings,
                     )
@@ -161,7 +161,8 @@ fun SettingsScreen(
                         accent = SettingAccent.BLUE,
                         title = "随机与循环",
                         subtitle = "随机决定下一首怎么挑，播完是否回头单独设置",
-                        value = "${randomModeShort(randomPlayMode)} · ${if (loopAfterListEnd) "播完循环" else "播完停止"}",
+                        value = if (randomPlayMode == RandomPlayMode.PURE_RANDOM) "纯随机 · 无限续播"
+                        else randomModeShort(randomPlayMode) + " · " + if (loopAfterListEnd) "播完循环" else "播完停止",
                         onClick = onOpenShuffleRepeat,
                     )
                     SettingDivider()

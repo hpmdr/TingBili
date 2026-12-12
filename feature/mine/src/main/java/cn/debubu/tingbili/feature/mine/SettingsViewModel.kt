@@ -141,13 +141,8 @@ class SettingsViewModel @Inject constructor(
 
     /** 播放模式总开关：写两个底层 pref（进 POWER_SAVER 只置 static 位，sweep 原值保留，退出时自动回到之前档）。 */
     val playbackMode: StateFlow<SubtitlePlaybackMode> =
-        combine(prefs.staticLyrics, prefs.karaokeSweep) { static, sweep ->
-            when {
-                static -> SubtitlePlaybackMode.POWER_SAVER
-                sweep -> SubtitlePlaybackMode.FULL
-                else -> SubtitlePlaybackMode.BALANCED
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SubtitlePlaybackMode.FULL)
+        combine(prefs.staticLyrics, prefs.karaokeSweep, ::playbackModeOf)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SubtitlePlaybackMode.FULL)
     fun setPlaybackMode(mode: SubtitlePlaybackMode) {
         viewModelScope.launch {
             when (mode) {
@@ -235,10 +230,9 @@ class SettingsViewModel @Inject constructor(
     }
 }
 
-/** 字幕缩放系数 → 四档中文名（就近匹配，兜底标准；播放设置行内值与我的页副标题共用） */
-fun subtitleScaleLabel(scale: Float): String = when {
-    scale < 0.925f -> "小"
-    scale < 1.075f -> "标准"
-    scale < 1.225f -> "大"
-    else -> "特大"
+/** 底层双 pref → 播放模式（我的页与设置页共用，零 key 零迁移） */
+internal fun playbackModeOf(static: Boolean, sweep: Boolean): SubtitlePlaybackMode = when {
+    static -> SubtitlePlaybackMode.POWER_SAVER
+    sweep -> SubtitlePlaybackMode.FULL
+    else -> SubtitlePlaybackMode.BALANCED
 }
