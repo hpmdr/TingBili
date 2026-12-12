@@ -79,7 +79,7 @@ fun SettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
 ) {
     val step by vm.stepSec.collectAsStateWithLifecycle()
-    val subtitleScale by vm.subtitleScale.collectAsStateWithLifecycle()
+    val subtitleMode by vm.playbackMode.collectAsStateWithLifecycle()
     val coverDisplayMode by vm.coverDisplayMode.collectAsStateWithLifecycle()
     val showQueueNumber by vm.showQueueNumber.collectAsStateWithLifecycle()
     val audioHwDecode by vm.audioHwDecode.collectAsStateWithLifecycle()
@@ -143,7 +143,7 @@ fun SettingsScreen(
                         accent = SettingAccent.PURPLE,
                         title = "字幕",
                         subtitle = "字号与全屏效果",
-                        value = "${(subtitleScale * 100).toInt()}%",
+                        value = subtitleModeLabel(subtitleMode),
                         onClick = onOpenSubtitleSettings,
                     )
                     SettingDivider()
@@ -368,3 +368,10 @@ private fun isMediaNotificationExempt(context: android.content.Context): Boolean
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
+
+/** 字幕播放模式简称（播放设置字幕行右侧值用） */
+internal fun subtitleModeLabel(mode: SubtitlePlaybackMode): String = when (mode) {
+    SubtitlePlaybackMode.FULL -> "完整"
+    SubtitlePlaybackMode.BALANCED -> "均衡"
+    SubtitlePlaybackMode.POWER_SAVER -> "省电"
+}
