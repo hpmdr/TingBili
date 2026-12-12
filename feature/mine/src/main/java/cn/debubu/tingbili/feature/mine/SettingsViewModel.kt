@@ -56,7 +56,7 @@ class SettingsViewModel @Inject constructor(
 
     /** 字幕字号四档（相对系数，跟随系统缩放；0.85 小 / 1.0 标准 / 1.15 大 / 1.3 特大） */
     val subtitleScale: StateFlow<Float> = prefs.subtitleScale
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1f)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1.1f)
     fun setSubtitleScale(v: Float) {
         viewModelScope.launch { prefs.setSubtitleScale(v) }
     }
@@ -77,21 +77,21 @@ class SettingsViewModel @Inject constructor(
 
     /** 全屏歌词焦点半径（20~90%，默认 40） */
     val fullscreenFocusRadius: StateFlow<Int> = prefs.fullscreenFocusRadius
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 40)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 60)
     fun setFullscreenFocusRadius(v: Int) {
         viewModelScope.launch { prefs.setFullscreenFocusRadius(v) }
     }
 
     /** 全屏当前行最大缩放（100~130%，默认 114） */
     val fullscreenScaleMax: StateFlow<Int> = prefs.fullscreenScaleMax
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 114)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 115)
     fun setFullscreenScaleMax(v: Int) {
         viewModelScope.launch { prefs.setFullscreenScaleMax(v) }
     }
 
     /** 字幕行间距（小卡与全屏共用，dp 0~12，默认 2） */
     val subtitleLineSpacing: StateFlow<Int> = prefs.subtitleLineSpacing
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 2)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     fun setSubtitleLineSpacing(v: Int) {
         viewModelScope.launch { prefs.setSubtitleLineSpacing(v) }
     }
@@ -99,7 +99,7 @@ class SettingsViewModel @Inject constructor(
     /** 行内软边扫光（小卡与全屏共用，默认开，可关） */
     /** 扫光偏移（ms；正数提前、负数延后，默认提前 1000） */
     val karaokeSweepOffsetMs: StateFlow<Int> = prefs.karaokeSweepOffsetMs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1000)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 600)
     fun setKaraokeSweepOffsetMs(v: Int) {
         viewModelScope.launch { prefs.setKaraokeSweepOffsetMs(v) }
     }

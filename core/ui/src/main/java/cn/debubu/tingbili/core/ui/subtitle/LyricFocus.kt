@@ -30,9 +30,9 @@ enum class SubtitleVariant { FULLSCREEN, MINI }
 data class SubtitleFocusConfig(
     val variant: SubtitleVariant,
     val anchorRatioPercent: Int = 33,
-    val radiusPercent: Int = 40,
+    val radiusPercent: Int = 60,
     val scaleMinPercent: Int = 88,
-    val scaleMaxPercent: Int = 114,
+    val scaleMaxPercent: Int = 115,
     val sweep: Boolean = true,
     /** 行内扫光样式（默认经典） */
     val sweepStyle: SweepStyle = SweepStyle.CLASSIC,

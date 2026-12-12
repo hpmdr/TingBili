@@ -101,21 +101,21 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         if (raw.isNaN() || raw.isInfinite()) 1f else raw.coerceIn(MIN_SPEED, MAX_SPEED)
     }
     /** 字幕字号缩放（全屏+迷你一起跟，默认 1.0，落盘钳制防极端值） */
-    val subtitleScale: Flow<Float> = ds.data.map { (it[SUBTITLE_SCALE] ?: 1f).coerceIn(0.85f, 1.3f) }
+    val subtitleScale: Flow<Float> = ds.data.map { (it[SUBTITLE_SCALE] ?: 1.1f).coerceIn(0.85f, 1.3f) }
     /** 全屏歌词锚点位置（视口高度百分比 10~55，默认 33） */
     val fullscreenAnchorRatio: Flow<Int> = ds.data.map { (it[FULLSCREEN_ANCHOR_RATIO] ?: 33).coerceIn(10, 55) }
     /** 全屏歌词焦点半径（视口高度百分比 20~90，默认 40） */
-    val fullscreenFocusRadius: Flow<Int> = ds.data.map { (it[FULLSCREEN_FOCUS_RADIUS] ?: 40).coerceIn(20, 90) }
+    val fullscreenFocusRadius: Flow<Int> = ds.data.map { (it[FULLSCREEN_FOCUS_RADIUS] ?: 60).coerceIn(20, 90) }
     /** 全屏当前行最小缩放（百分比 80~100，默认 88） */
     val fullscreenScaleMin: Flow<Int> = ds.data.map { (it[FULLSCREEN_SCALE_MIN] ?: 88).coerceIn(80, 100) }
     /** 全屏当前行最大缩放（百分比 100~130，默认 114） */
-    val fullscreenScaleMax: Flow<Int> = ds.data.map { (it[FULLSCREEN_SCALE_MAX] ?: 114).coerceIn(100, 130) }
+    val fullscreenScaleMax: Flow<Int> = ds.data.map { (it[FULLSCREEN_SCALE_MAX] ?: 115).coerceIn(100, 130) }
     /** 字幕行间距（小卡与全屏共用，dp 0~12，默认 2） */
-    val subtitleLineSpacing: Flow<Int> = ds.data.map { (it[SUBTITLE_LINE_SPACING] ?: 2).coerceIn(0, 12) }
+    val subtitleLineSpacing: Flow<Int> = ds.data.map { (it[SUBTITLE_LINE_SPACING] ?: 0).coerceIn(0, 12) }
     /** 全屏当前行行内软边扫光（默认开） */
     val karaokeSweep: Flow<Boolean> = ds.data.map { it[KARAOKE_SWEEP] ?: true }
     /** 扫光偏移（ms；正数提前、负数延后，-2000~2000，默认提前 1000） */
-    val karaokeSweepOffsetMs: Flow<Int> = ds.data.map { (it[KARAOKE_SWEEP_OFFSET_MS] ?: 1000).coerceIn(-2000, 2000) }
+    val karaokeSweepOffsetMs: Flow<Int> = ds.data.map { (it[KARAOKE_SWEEP_OFFSET_MS] ?: 600).coerceIn(-2000, 2000) }
     /** 扫光样式：经典=暗底粉扫；亮扫=主题底亮层（默认经典） */
     val sweepStyle: Flow<SweepStyle> = ds.data.map { SweepStyle.fromKey(it[SWEEP_STYLE]) }
     /** 全屏视口上下渐隐（默认开） */

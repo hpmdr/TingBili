@@ -69,9 +69,9 @@ class SettingsViewModelTest {
 
     @Test fun `subtitle effect settings default and persist with clamps`() = runTest(dispatcher) {
         assertEquals(33, prefs.fullscreenAnchorRatio.first())
-        assertEquals(40, prefs.fullscreenFocusRadius.first())
+        assertEquals(60, prefs.fullscreenFocusRadius.first())
         assertEquals(88, prefs.fullscreenScaleMin.first())
-        assertEquals(114, prefs.fullscreenScaleMax.first())
+        assertEquals(115, prefs.fullscreenScaleMax.first())
         assertEquals(false, prefs.showAnchorLine.first())
         assertEquals(true, prefs.karaokeSweep.first())
         assertEquals(true, prefs.edgeFade.first())

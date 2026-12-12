@@ -524,7 +524,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `subtitle scale defaults persists and clamps`() = runTest(dispatcher) {
-        assertEquals(1f, prefs.subtitleScale.first())
+        assertEquals(1.1f, prefs.subtitleScale.first())
         prefs.setSubtitleScale(1.15f)
         assertEquals(1.15f, prefs.subtitleScale.first())
         prefs.setSubtitleScale(99f)
