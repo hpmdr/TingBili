@@ -15,6 +15,7 @@ import cn.debubu.tingbili.core.data.model.DarkThemeStyle
 import cn.debubu.tingbili.core.data.model.ImageFormat
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.data.model.ThemeMode
+import cn.debubu.tingbili.core.data.model.SweepStyle
 import cn.debubu.tingbili.core.data.model.Track
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -115,6 +116,8 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val karaokeSweep: Flow<Boolean> = ds.data.map { it[KARAOKE_SWEEP] ?: true }
     /** 扫光偏移（ms；正数提前、负数延后，-2000~2000，默认提前 1000） */
     val karaokeSweepOffsetMs: Flow<Int> = ds.data.map { (it[KARAOKE_SWEEP_OFFSET_MS] ?: 1000).coerceIn(-2000, 2000) }
+    /** 扫光样式：经典=暗底粉扫；亮扫=主题底亮层（默认经典） */
+    val sweepStyle: Flow<SweepStyle> = ds.data.map { SweepStyle.fromKey(it[SWEEP_STYLE]) }
     /** 全屏视口上下渐隐（默认开） */
     val edgeFade: Flow<Boolean> = ds.data.map { it[EDGE_FADE] ?: true }
     /** 全屏显示歌词锚线（调试辅助，默认关） */
@@ -270,6 +273,9 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
 
     suspend fun setKaraokeSweepOffsetMs(v: Int) {
         ds.edit { it[KARAOKE_SWEEP_OFFSET_MS] = v.coerceIn(-2000, 2000) }
+    }
+    suspend fun setSweepStyle(style: SweepStyle) {
+        ds.edit { it[SWEEP_STYLE] = style.name }
     }
 
     suspend fun setEdgeFade(enabled: Boolean) {
@@ -527,6 +533,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             subtitleLineSpacing = p[SUBTITLE_LINE_SPACING],
             karaokeSweep = p[KARAOKE_SWEEP],
             karaokeSweepOffsetMs = p[KARAOKE_SWEEP_OFFSET_MS],
+            sweepStyle = p[SWEEP_STYLE],
             edgeFade = p[EDGE_FADE],
             miniGradient = p[MINI_GRADIENT],
             staticLyrics = p[STATIC_LYRICS],
@@ -571,6 +578,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             s.subtitleLineSpacing?.let { p[SUBTITLE_LINE_SPACING] = it.coerceIn(0, 12) }
             s.karaokeSweep?.let { p[KARAOKE_SWEEP] = it }
             s.karaokeSweepOffsetMs?.let { p[KARAOKE_SWEEP_OFFSET_MS] = it.coerceIn(-2000, 2000) }
+            s.sweepStyle?.let { p[SWEEP_STYLE] = SweepStyle.fromKey(it).name }
             s.edgeFade?.let { p[EDGE_FADE] = it }
             s.miniGradient?.let { p[MINI_GRADIENT] = it }
             s.staticLyrics?.let { p[STATIC_LYRICS] = it }
@@ -634,6 +642,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val SUBTITLE_LINE_SPACING = intPreferencesKey("subtitle_line_spacing")
         val KARAOKE_SWEEP = booleanPreferencesKey("karaoke_sweep")
         val KARAOKE_SWEEP_OFFSET_MS = intPreferencesKey("karaoke_sweep_offset_ms")
+        val SWEEP_STYLE = stringPreferencesKey("sweep_style")
         val EDGE_FADE = booleanPreferencesKey("edge_fade")
         val MINI_GRADIENT = booleanPreferencesKey("mini_gradient")
         val STATIC_LYRICS = booleanPreferencesKey("static_lyrics")

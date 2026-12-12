@@ -1,5 +1,7 @@
 package cn.debubu.tingbili.core.ui.subtitle
 
+import androidx.compose.foundation.isSystemInDarkTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
@@ -441,6 +443,14 @@ fun <T> SubtitleStage(
                             val start = startNow(item)
                             val fallback = items.getOrNull(idx + 1)?.let { startNow(it) }?.takeIf { it > start }
                                 ?: (start + DEFAULT_LINE_DURATION_MS)
+                            // 经典=暗底+主题色揭示；亮扫=整行主题色打底、亮/深层揭示（深/浅色模式自适应）。
+                            val (unsungSweep, sungSweep) = sweepPalette(
+                                style = config.sweepStyle,
+                                darkTheme = isSystemInDarkTheme(),
+                                primary = brightColor,
+                                dimUnsung = lerp(dimColor, brightColor, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
+                                    .copy(alpha = LyricFocusMath.lerpFloat(dimAlpha, 1f, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)),
+                            )
                             KaraokeSweep(
                                 text = label,
                                 style = style,
@@ -456,9 +466,8 @@ fun <T> SubtitleStage(
                                 },
                                 // 未唱用次级色打底（= 邻行封顶色 + 同级透明度，未扫部分与邻行连贯）、
                                 // 已唱用焦点主题色揭示：落差减半，不再是灰底上突然 wipe 高亮。
-                                unsungColor = lerp(dimColor, brightColor, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
-                                    .copy(alpha = LyricFocusMath.lerpFloat(dimAlpha, 1f, LyricFocusMath.NON_CURRENT_WEIGHT_MAX)),
-                                sungColor = brightColor,
+                                unsungColor = unsungSweep,
+                                sungColor = sungSweep,
                                 maxLines = rowMaxLines,
                                 overflow = TextOverflow.Ellipsis,
                                 autoSize = rowAutoSize,

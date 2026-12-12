@@ -1,5 +1,22 @@
 package cn.debubu.tingbili.core.ui.subtitle
 
+import androidx.compose.ui.graphics.Color
+import cn.debubu.tingbili.core.data.model.SweepStyle
+
+/**
+ * 扫光双层配色：经典=暗底+主题色揭示；亮扫=整行先上主题色，亮/深层随进度盖过去。
+ * 深色模式用白色亮层，浅色模式用深色层，保证与主题底的对比度。纯函数，可单测。
+ */
+fun sweepPalette(
+    style: SweepStyle,
+    darkTheme: Boolean,
+    primary: Color,
+    dimUnsung: Color,
+): Pair<Color, Color> = when (style) {
+    SweepStyle.CLASSIC -> dimUnsung to primary
+    SweepStyle.BRIGHT -> primary to if (darkTheme) Color.White else Color(0xFF1A1C1E)
+}
+
 /** 字幕视口形态：全屏走像素距离焦点，小卡走行号距离 + 克制缩放。 */
 enum class SubtitleVariant { FULLSCREEN, MINI }
 
@@ -16,6 +33,8 @@ data class SubtitleFocusConfig(
     val scaleMinPercent: Int = 88,
     val scaleMaxPercent: Int = 114,
     val sweep: Boolean = true,
+    /** 行内扫光样式（默认经典） */
+    val sweepStyle: SweepStyle = SweepStyle.CLASSIC,
     val edgeFade: Boolean = true,
     val miniGradient: Boolean = true,
     /** 静态歌词：无滚动/扫光动画，行切换直接闪现（默认关） */

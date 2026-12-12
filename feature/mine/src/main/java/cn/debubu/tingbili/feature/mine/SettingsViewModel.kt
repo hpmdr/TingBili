@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.CoverDisplayMode
+import cn.debubu.tingbili.core.data.model.SweepStyle
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.data.bilibili.dto.AudioQuality
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,10 +16,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 字幕播放模式（设置页字幕组顶部三段总开关；见 SUBTITLE_SETTINGS_REDESIGN 方案 A）。
- * 由两个底层 pref 推导，不新增 key，零数据迁移：static 开→STATIC；否则渐变关→ECO；否则 SMOOTH。
+ * 字幕新三档（设置页顶部总开关；完整 / 均衡 / 省电）。
+ * 由两个底层 pref 推导，不新增 key，零数据迁移：static 开→POWER_SAVER；否则 sweep 开→FULL；否则 BALANCED。
+ * miniGradient 已退为独立通用开关，不再参与推导（老 ECO 用户的值原样保留）。
  */
-enum class SubtitlePlaybackMode { SMOOTH, ECO, STATIC }
+enum class SubtitlePlaybackMode { FULL, BALANCED, POWER_SAVER }
 
 /** 「播放设置」：步长 + 字幕字号 + 播放封面 + 随机与循环 + 睡眠偏好 + 解码开关 + 默认音质（播放页 ⋮→播放设置跳这里，唯一入口）。图片格式与推荐词在其他设置，缓存在存储设置。 */
 @HiltViewModel
@@ -95,17 +97,18 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** 行内软边扫光（小卡与全屏共用，默认开，可关） */
-    val karaokeSweep: StateFlow<Boolean> = prefs.karaokeSweep
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-    fun setKaraokeSweep(enabled: Boolean) {
-        viewModelScope.launch { prefs.setKaraokeSweep(enabled) }
-    }
-
     /** 扫光偏移（ms；正数提前、负数延后，默认提前 1000） */
     val karaokeSweepOffsetMs: StateFlow<Int> = prefs.karaokeSweepOffsetMs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1000)
     fun setKaraokeSweepOffsetMs(v: Int) {
         viewModelScope.launch { prefs.setKaraokeSweepOffsetMs(v) }
+    }
+
+    /** 扫光样式：经典=暗底粉扫；亮扫=主题底亮层（默认经典） */
+    val sweepStyle: StateFlow<SweepStyle> = prefs.sweepStyle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SweepStyle.CLASSIC)
+    fun setSweepStyle(style: SweepStyle) {
+        viewModelScope.launch { prefs.setSweepStyle(style) }
     }
 
     /** 全屏视口上下渐隐（默认开） */
@@ -136,27 +139,27 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setStaticLyrics(enabled) }
     }
 
-    /** 播放模式总开关：写两个底层 pref（进 STATIC 只置 static 位，miniGradient 原值保留，退出时自动回到之前档）。 */
+    /** 播放模式总开关：写两个底层 pref（进 POWER_SAVER 只置 static 位，sweep 原值保留，退出时自动回到之前档）。 */
     val playbackMode: StateFlow<SubtitlePlaybackMode> =
-        combine(prefs.staticLyrics, prefs.miniGradient) { static, gradient ->
+        combine(prefs.staticLyrics, prefs.karaokeSweep) { static, sweep ->
             when {
-                static -> SubtitlePlaybackMode.STATIC
-                !gradient -> SubtitlePlaybackMode.ECO
-                else -> SubtitlePlaybackMode.SMOOTH
+                static -> SubtitlePlaybackMode.POWER_SAVER
+                sweep -> SubtitlePlaybackMode.FULL
+                else -> SubtitlePlaybackMode.BALANCED
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SubtitlePlaybackMode.SMOOTH)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SubtitlePlaybackMode.FULL)
     fun setPlaybackMode(mode: SubtitlePlaybackMode) {
         viewModelScope.launch {
             when (mode) {
-                SubtitlePlaybackMode.SMOOTH -> {
-                    prefs.setMiniGradient(true)
+                SubtitlePlaybackMode.FULL -> {
+                    prefs.setKaraokeSweep(true)
                     prefs.setStaticLyrics(false)
                 }
-                SubtitlePlaybackMode.ECO -> {
-                    prefs.setMiniGradient(false)
+                SubtitlePlaybackMode.BALANCED -> {
+                    prefs.setKaraokeSweep(false)
                     prefs.setStaticLyrics(false)
                 }
-                SubtitlePlaybackMode.STATIC -> prefs.setStaticLyrics(true)
+                SubtitlePlaybackMode.POWER_SAVER -> prefs.setStaticLyrics(true)
             }
         }
     }

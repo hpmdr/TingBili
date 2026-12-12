@@ -71,6 +71,11 @@
   .preview.roll .pl.cur .sung{display:none;}
   /* 条件显示（扫光偏移只在滚动·扫光档出现）：直接隐藏整行，不是置灰 */
   .row.hide{display:none;}
+  /* 亮扫：当前行整行主题色为底，亮层随进度揭示（深色模式亮层 / 浅色模式深色层，动画复用 sweepx） */
+  .preview .pl.cur.alt{color:#f06292; font-weight:700;}
+  .preview .pl.cur.alt .sung{color:#fff;
+    text-shadow:0 0 12px rgba(255,255,255,.85), 0 0 4px rgba(240,98,146,.95);}
+  .preview.static .pl.cur.alt .sung{display:none;}
   .sec{font-size:12px; color:var(--sub); margin:14px 14px 6px;}
   .card{background:var(--card); border-radius:var(--radius); margin:0 14px; overflow:hidden;}
   .row{padding:11px 14px; border-bottom:1px solid var(--line);}
@@ -147,6 +152,10 @@
   </div>
   <div class="sec">扫光效果</div>
   <div class="card">
+    <div class="row" id="row-style-ap"><div class="t">扫光样式</div><div class="d">整行先上主题色，亮层随进度盖过去；浅色模式用深色层</div><div class="seg" id="seg-style-ap" style="margin:6px 0 2px;">
+      <div data-s="classic" class="on" onclick="setSweepStyleAp('classic')">经典<small>暗底 + 粉扫</small></div>
+      <div data-s="bright" onclick="setSweepStyleAp('bright')">亮扫<small>主题底 + 亮扫</small></div>
+    </div></div>
     <div class="row" id="row-offset-ap"><div class="t">扫光偏移 <span class="v">+0.6s</span></div><input type="range" value="60"></div>
   </div>
   <div class="sec">全屏</div>
@@ -185,10 +194,15 @@ function setModeAp(m){
   const stat = (m==='static');
   document.querySelectorAll('#screen-ap .dep-ap').forEach(r=>r.classList.toggle('off', stat));
   document.getElementById('row-offset-ap').classList.toggle('hide', m!=='rsweep');
+  document.getElementById('row-style-ap').classList.toggle('hide', m!=='rsweep');
   const pv = document.getElementById('pv-ap');
   pv.classList.remove('anim','static','discrete','roll');
   pv.classList.add(m==='rsweep'?'anim':(m==='roll'?'roll':'static'));
   document.getElementById('modecap-ap').textContent = MODECAP_AP[m];
+}
+function setSweepStyleAp(s){
+  document.querySelectorAll('#seg-style-ap div').forEach(d=>d.classList.toggle('on', d.dataset.s===s));
+  document.getElementById('pv-ap').querySelector('.pl.cur').classList.toggle('alt', s==='bright');
 }
 </script>
 </body>

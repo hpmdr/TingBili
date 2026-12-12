@@ -354,6 +354,7 @@ fun PlayerScreen(
                     config = SubtitleFocusConfig(
                         variant = SubtitleVariant.MINI,
                         sweep = lyrUi.karaokeSweep,
+                        sweepStyle = lyrUi.sweepStyle,
                         miniGradient = lyrUi.miniGradient,
                         staticMode = lyrUi.staticLyrics,
                     ),
@@ -1882,6 +1883,7 @@ private fun FullscreenLyricsList(
         scaleMinPercent = state.scaleMin,
         scaleMaxPercent = state.scaleMax,
         sweep = state.karaokeSweep,
+        sweepStyle = state.sweepStyle,
         edgeFade = state.edgeFade,
         miniGradient = state.miniGradient,
         staticMode = state.staticLyrics,

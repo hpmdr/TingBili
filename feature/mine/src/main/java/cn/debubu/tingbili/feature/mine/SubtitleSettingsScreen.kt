@@ -37,12 +37,15 @@ import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliStepSlider
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
+import androidx.compose.foundation.isSystemInDarkTheme
+import cn.debubu.tingbili.core.data.model.SweepStyle
 import cn.debubu.tingbili.core.ui.subtitle.KaraokeSweep
+import cn.debubu.tingbili.core.ui.subtitle.sweepPalette
 import cn.debubu.tingbili.core.ui.subtitle.LyricFocusMath
 import cn.debubu.tingbili.core.ui.subtitle.TIGHT_LINE_HEIGHT
 
 /**
- * 字幕设置：分三组——通用（小卡与全屏共用）、全屏字幕、小卡。
+ * 字幕设置：顶部新三档（完整/均衡/省电）+ 通用（小卡与全屏共用）+ 全屏字幕 + 高级。
  * 所有改动即时落盘；预览卡与播放页共用同一套焦点公式。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,7 +60,8 @@ fun SubtitleSettingsScreen(
     val scaleMin by vm.fullscreenScaleMin.collectAsStateWithLifecycle()
     val scaleMax by vm.fullscreenScaleMax.collectAsStateWithLifecycle()
     val lineSpacing by vm.subtitleLineSpacing.collectAsStateWithLifecycle()
-    val sweep by vm.karaokeSweep.collectAsStateWithLifecycle()
+    val gradient by vm.miniGradient.collectAsStateWithLifecycle()
+    val sweepStyle by vm.sweepStyle.collectAsStateWithLifecycle()
     val sweepOffsetMs by vm.karaokeSweepOffsetMs.collectAsStateWithLifecycle()
     val playbackMode by vm.playbackMode.collectAsStateWithLifecycle()
     val edgeFade by vm.edgeFade.collectAsStateWithLifecycle()
@@ -90,9 +94,10 @@ fun SubtitleSettingsScreen(
                 radius = radius,
                 scaleMin = scaleMin,
                 scaleMax = scaleMax,
-                sweep = sweep,
+                sweep = playbackMode == SubtitlePlaybackMode.FULL,
                 lineSpacingDp = lineSpacing,
-                staticMode = playbackMode == SubtitlePlaybackMode.STATIC,
+                staticMode = playbackMode == SubtitlePlaybackMode.POWER_SAVER,
+                sweepStyle = sweepStyle,
             )
 
             SectionLabel("播放模式")
@@ -110,25 +115,28 @@ fun SubtitleSettingsScreen(
                 }
                 SettingSliderRow("行间距", "${lineSpacing}dp", lineSpacing, 0..12, 1) { vm.setSubtitleLineSpacing(it) }
                 SettingCheckRow(
-                    "行内扫光", "小卡与全屏当前行随播放进度亮起", sweep,
-                    enabled = playbackMode != SubtitlePlaybackMode.STATIC,
-                    onChange = { vm.setKaraokeSweep(it) },
+                    "行间渐变", "开：连续流动；关：三档明暗", gradient,
+                    enabled = playbackMode != SubtitlePlaybackMode.POWER_SAVER,
+                    onChange = { vm.setMiniGradient(it) },
                 )
-                if (sweep) {
+                if (playbackMode == SubtitlePlaybackMode.FULL) {
                     SettingSliderRow(
                         "扫光偏移",
                         sweepOffsetText(sweepOffsetMs),
                         sweepOffsetMs / 100,
                         -20..20,
                         1,
-                        enabled = playbackMode != SubtitlePlaybackMode.STATIC,
                     ) { vm.setKaraokeSweepOffsetMs(it * 100) }
+                    SweepStyleSegmented(
+                        style = sweepStyle,
+                        onSelect = { vm.setSweepStyle(it) },
+                    )
                 }
             }
 
             SectionLabel("全屏字幕")
             SettingCard {
-                val staticOff = playbackMode != SubtitlePlaybackMode.STATIC
+                val staticOff = playbackMode != SubtitlePlaybackMode.POWER_SAVER
                 SettingSliderRow("锚点位置", "$anchorRatio%", anchorRatio, 10..55, 1, enabled = staticOff) { vm.setFullscreenAnchorRatio(it) }
                 SettingSliderRow("焦点半径", "$radius%", radius, 20..90, 5, enabled = staticOff) { vm.setFullscreenFocusRadius(it) }
                 SettingSliderRow("最小缩放", "%.2f".format(scaleMin / 100f), scaleMin, 80..100, 1, enabled = staticOff) { vm.setFullscreenScaleMin(it) }
@@ -253,9 +261,9 @@ private fun PlaybackModeSegmented(
     onSelect: (SubtitlePlaybackMode) -> Unit,
 ) {
     val items = listOf(
-        SubtitlePlaybackMode.SMOOTH to "流畅",
-        SubtitlePlaybackMode.ECO to "离散",
-        SubtitlePlaybackMode.STATIC to "静态",
+        SubtitlePlaybackMode.FULL to "完整",
+        SubtitlePlaybackMode.BALANCED to "均衡",
+        SubtitlePlaybackMode.POWER_SAVER to "省电",
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -282,9 +290,9 @@ private fun PlaybackModeSegmented(
                     )
                     Text(
                         text = when (value) {
-                            SubtitlePlaybackMode.SMOOTH -> "连续+扫光"
-                            SubtitlePlaybackMode.ECO -> "三档+扫光"
-                            SubtitlePlaybackMode.STATIC -> "闪现·最省电"
+                            SubtitlePlaybackMode.FULL -> "滚动跟随 + 扫光"
+                            SubtitlePlaybackMode.BALANCED -> "滚动跟随 · 无扫光"
+                            SubtitlePlaybackMode.POWER_SAVER -> "闪现切换 · 无动画"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
@@ -299,6 +307,50 @@ private fun PlaybackModeSegmented(
 /** 实时预览：三行样例与播放页共用 LyricFocusMath 同一套 smoothstep 焦点公式；
  * 中行 e=1，两侧按半径行数衰减，扫光开关决定中行亮层。 */
 @Composable
+private fun SweepStyleSegmented(
+    style: SweepStyle,
+    onSelect: (SweepStyle) -> Unit,
+) {
+    val items = listOf(
+        SweepStyle.CLASSIC to ("经典" to "暗底 + 粉扫"),
+        SweepStyle.BRIGHT to ("亮扫" to "主题底 + 亮扫"),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { (value, label) ->
+            val selected = value == style
+            Surface(
+                onClick = { onSelect(value) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                ) {
+                    Text(
+                        text = label.first,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = label.second,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SubtitlePreviewCard(
     subtitleScale: Float,
     anchorText: String,
@@ -308,6 +360,7 @@ private fun SubtitlePreviewCard(
     sweep: Boolean,
     lineSpacingDp: Int,
     staticMode: Boolean = false,
+    sweepStyle: SweepStyle = SweepStyle.CLASSIC,
 ) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val bright = MaterialTheme.colorScheme.primary
@@ -341,8 +394,8 @@ private fun SubtitlePreviewCard(
                         text = sample,
                         style = style,
                         progress = { 0.62f },
-                        unsungColor = dim,
-                        sungColor = bright,
+                        unsungColor = sweepPalette(sweepStyle, isSystemInDarkTheme(), bright, dim).first,
+                        sungColor = sweepPalette(sweepStyle, isSystemInDarkTheme(), bright, dim).second,
                     )
                 } else {
                     Text(text = sample, style = style, color = lerp(dim, bright, e), textAlign = TextAlign.Center)

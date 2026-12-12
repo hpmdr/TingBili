@@ -27,6 +27,7 @@ class BackupCodecTest {
                     showAnchorLine = true,
                     karaokeSweep = false,
                     karaokeSweepOffsetMs = 1500,
+                    sweepStyle = "BRIGHT",
                     edgeFade = false,
                     miniGradient = false,
                     homeKeywords = listOf("悬疑", "有声书"),

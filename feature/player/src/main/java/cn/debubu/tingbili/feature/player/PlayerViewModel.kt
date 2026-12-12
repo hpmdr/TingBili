@@ -1,5 +1,7 @@
 package cn.debubu.tingbili.feature.player
 
+import cn.debubu.tingbili.core.data.model.SweepStyle
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.Result
@@ -500,6 +502,8 @@ class PlayerViewModel @Inject constructor(
         val karaokeSweep: Boolean = true,
         /** 扫光偏移（ms；正数提前、负数延后，默认提前 1000） */
         val sweepOffsetMs: Int = 1000,
+        /** 扫光样式（默认经典） */
+        val sweepStyle: SweepStyle = SweepStyle.CLASSIC,
         /** 全屏视口上下渐隐（默认开） */
         val edgeFade: Boolean = true,
         /** 小卡行间连续渐变（默认开） */
@@ -521,6 +525,7 @@ class PlayerViewModel @Inject constructor(
         val lineSpacingDp: Int,
         val karaokeSweep: Boolean,
         val sweepOffsetMs: Int,
+        val sweepStyle: SweepStyle,
         val edgeFade: Boolean,
         val miniGradient: Boolean,
         val staticLyrics: Boolean,
@@ -547,6 +552,7 @@ class PlayerViewModel @Inject constructor(
                 lineSpacingDp = 2,
                 karaokeSweep = true,
                 sweepOffsetMs = 1000,
+                sweepStyle = SweepStyle.CLASSIC,
                 edgeFade = true,
                 miniGradient = true,
                 staticLyrics = false,
@@ -577,10 +583,12 @@ class PlayerViewModel @Inject constructor(
                 sweepOffsetMs = display.third,
             )
         }
+        // 扫光样式单独叠一层（combine 重载已占满，仿 staticLyrics 模式）。
+        val styledFlow = combine(configFlow, prefs.sweepStyle) { cfg, style -> cfg.copy(sweepStyle = style) }
         return combine(
             player.state.map { it.positionMs }.distinctUntilChanged(),
             subtitleFlow,
-            configFlow,
+            styledFlow,
             _lyricNavigationGeneration,
         ) { positionMs, sub, cfg, navigationGeneration ->
             val lyrics = sub.lines
@@ -601,6 +609,7 @@ class PlayerViewModel @Inject constructor(
                 lineSpacingDp = cfg.lineSpacingDp,
                 karaokeSweep = cfg.karaokeSweep,
                 sweepOffsetMs = cfg.sweepOffsetMs,
+                sweepStyle = cfg.sweepStyle,
                 edgeFade = cfg.edgeFade,
                 miniGradient = cfg.miniGradient,
                 staticLyrics = cfg.staticLyrics,

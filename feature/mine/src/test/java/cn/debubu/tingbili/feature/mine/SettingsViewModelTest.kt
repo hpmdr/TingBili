@@ -6,6 +6,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.CoverDisplayMode
+import cn.debubu.tingbili.core.data.model.SweepStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,7 +84,6 @@ class SettingsViewModelTest {
         vm.setFullscreenScaleMin(92)
         vm.setFullscreenScaleMax(125)
         vm.setShowAnchorLine(true)
-        vm.setKaraokeSweep(false)
         vm.setEdgeFade(false)
         vm.setMiniGradient(false)
         vm.setStaticLyrics(true)
@@ -93,7 +93,6 @@ class SettingsViewModelTest {
         assertEquals(92, prefs.fullscreenScaleMin.first())
         assertEquals(125, prefs.fullscreenScaleMax.first())
         assertEquals(true, prefs.showAnchorLine.first())
-        assertEquals(false, prefs.karaokeSweep.first())
         assertEquals(false, prefs.edgeFade.first())
         assertEquals(false, prefs.miniGradient.first())
         assertEquals(true, prefs.staticLyrics.first())
@@ -109,34 +108,53 @@ class SettingsViewModelTest {
         assertEquals(100, prefs.fullscreenScaleMax.first())
     }
 
-    @Test fun `playback mode derives from static and gradient prefs`() = runTest(dispatcher) {
+    @Test fun `playback mode derives from static and sweep prefs`() = runTest(dispatcher) {
         val vm = SettingsViewModel(prefs)
         // WhileSubscribed 无订阅不启动：后台 collect 激活。
         backgroundScope.launch { vm.playbackMode.collect {} }
         advanceUntilIdle()
-        // 默认：渐变开 + 静态关 = 流畅。
-        assertEquals(SubtitlePlaybackMode.SMOOTH, vm.playbackMode.value)
-        vm.setPlaybackMode(SubtitlePlaybackMode.ECO)
+        // 默认：扫光开 + 静态关 = 完整。
+        assertEquals(SubtitlePlaybackMode.FULL, vm.playbackMode.value)
+        vm.setPlaybackMode(SubtitlePlaybackMode.BALANCED)
         advanceUntilIdle()
-        assertEquals(SubtitlePlaybackMode.ECO, vm.playbackMode.value)
-        assertEquals(false, prefs.miniGradient.first())
+        assertEquals(SubtitlePlaybackMode.BALANCED, vm.playbackMode.value)
+        assertEquals(false, prefs.karaokeSweep.first())
         assertEquals(false, prefs.staticLyrics.first())
-        // 进静态只置 static 位，渐变原值保留，退出自动回到离散。
-        vm.setPlaybackMode(SubtitlePlaybackMode.STATIC)
+        // 进省电只置 static 位，sweep 原值保留，退出自动回到均衡。
+        vm.setPlaybackMode(SubtitlePlaybackMode.POWER_SAVER)
         advanceUntilIdle()
-        assertEquals(SubtitlePlaybackMode.STATIC, vm.playbackMode.value)
+        assertEquals(SubtitlePlaybackMode.POWER_SAVER, vm.playbackMode.value)
         assertEquals(true, prefs.staticLyrics.first())
-        // 退出静态点回离散：miniGradient 原值保留，直接回到之前档。
-        vm.setPlaybackMode(SubtitlePlaybackMode.ECO)
+        assertEquals(false, prefs.karaokeSweep.first())
+        // 退出省电：sweep 原值保留，直接回到之前档。
+        vm.setPlaybackMode(SubtitlePlaybackMode.BALANCED)
         advanceUntilIdle()
-        assertEquals(SubtitlePlaybackMode.ECO, vm.playbackMode.value)
-        assertEquals(false, prefs.miniGradient.first())
+        assertEquals(SubtitlePlaybackMode.BALANCED, vm.playbackMode.value)
+        assertEquals(false, prefs.karaokeSweep.first())
         assertEquals(false, prefs.staticLyrics.first())
-        vm.setPlaybackMode(SubtitlePlaybackMode.SMOOTH)
+        vm.setPlaybackMode(SubtitlePlaybackMode.FULL)
         advanceUntilIdle()
-        assertEquals(SubtitlePlaybackMode.SMOOTH, vm.playbackMode.value)
-        assertEquals(true, prefs.miniGradient.first())
+        assertEquals(SubtitlePlaybackMode.FULL, vm.playbackMode.value)
+        assertEquals(true, prefs.karaokeSweep.first())
         assertEquals(false, prefs.staticLyrics.first())
+        // 渐变不再参与推导：老 ECO 值（渐变关）不影响档位。
+        prefs.setMiniGradient(false)
+        advanceUntilIdle()
+        assertEquals(SubtitlePlaybackMode.FULL, vm.playbackMode.value)
+    }
+
+    @Test fun `sweep style defaults classic and persists`() = runTest(dispatcher) {
+        assertEquals(SweepStyle.CLASSIC, prefs.sweepStyle.first())
+        val vm = SettingsViewModel(prefs)
+        backgroundScope.launch { vm.sweepStyle.collect {} }
+        advanceUntilIdle()
+        vm.setSweepStyle(SweepStyle.BRIGHT)
+        advanceUntilIdle()
+        assertEquals(SweepStyle.BRIGHT, prefs.sweepStyle.first())
+        assertEquals(SweepStyle.BRIGHT, vm.sweepStyle.value)
+        vm.setSweepStyle(SweepStyle.CLASSIC)
+        advanceUntilIdle()
+        assertEquals(SweepStyle.CLASSIC, prefs.sweepStyle.first())
     }
 
     @Test fun `step coerced in range 5 to 60`() = runTest(dispatcher) {
