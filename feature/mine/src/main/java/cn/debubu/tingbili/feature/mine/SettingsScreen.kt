@@ -143,7 +143,7 @@ fun SettingsScreen(
                         accent = SettingAccent.PURPLE,
                         title = "字幕",
                         subtitle = "字号与全屏效果",
-                        value = subtitleScaleLabel(subtitleScale),
+                        value = "${(subtitleScale * 100).toInt()}%",
                         onClick = onOpenSubtitleSettings,
                     )
                     SettingDivider()
