@@ -98,22 +98,48 @@ fun TingBiliStepSlider(
                     }
                 }
 
+                // 方向锁：落指先不认领，等横竖分出胜负；横滑才吃事件调值，
+                // 竖滑直接放行给父级滚动（修设置页竖滑误触滑杆）。
+                // 抬指前没过 slop 视为点按，跳到落点（保留点按即设）。
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    down.consume()
-                    dragging = true
-                    emit(down.position.x)
+                    val slop = viewConfiguration.touchSlop
+                    var locked = false
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var lastX = down.position.x
+                    var lastY = down.position.y
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (change.changedToUpIgnoreConsumed()) {
-                            change.consume()
-                            emit(change.position.x)
+                            if (locked || (!change.consumed.positionChange)) {
+                                change.consume()
+                                emit(change.position.x)
+                            }
                             break
                         }
-                        if (change.positionChanged()) {
-                            emit(change.position.x)
-                            change.consume()
+                        if (locked) {
+                            if (change.positionChanged()) {
+                                emit(change.position.x)
+                                change.consume()
+                            }
+                        } else {
+                            totalDx += change.position.x - lastX
+                            totalDy += change.position.y - lastY
+                            lastX = change.position.x
+                            lastY = change.position.y
+                            val ax = kotlin.math.abs(totalDx)
+                            val ay = kotlin.math.abs(totalDy)
+                            if (ax > slop && ax > ay) {
+                                locked = true
+                                dragging = true
+                                change.consume()
+                                emit(change.position.x)
+                            } else if (ay > slop && ay >= ax) {
+                                // 竖滑：不消费，放行给父级滚动，本次手势不再认领。
+                                break
+                            }
                         }
                     }
                     dragging = false
