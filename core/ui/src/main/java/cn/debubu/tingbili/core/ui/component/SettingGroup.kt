@@ -161,18 +161,23 @@ fun SettingSwitchRow(
     subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    /** false = 置灰不可点（用于被别的总开关接管的行，与 SettingRow 语义一致） */
+    enabled: Boolean = true,
 ) {
     val accentColors = accent.colors()
+    val contentAlpha = if (enabled) 1f else 0.38f
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(
                 value = checked,
                 role = Role.Switch,
+                enabled = enabled,
                 onValueChange = onCheckedChange,
             )
             .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .alpha(contentAlpha),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -196,7 +201,7 @@ fun SettingSwitchRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -233,5 +238,67 @@ fun SettingRadioRow(
             }
         }
         trailing?.invoke()
+    }
+}
+
+/**
+ * 设置页行内滑杆行：图标 + 标题/副标题 + 右侧值，下方整宽细轨滑杆。
+ * 与 SettingRow 同一图标底色/字阶/边距；禁用时整行统一压 alpha，滑杆本身也不接受手势。
+ */
+@Composable
+fun SettingSliderRow(
+    icon: ImageVector,
+    accent: SettingAccent,
+    title: String,
+    subtitle: String? = null,
+    valueText: String,
+    value: Int,
+    valueRange: IntRange,
+    step: Int,
+    enabled: Boolean = true,
+    onValueChange: (Int) -> Unit,
+) {
+    val accentColors = accent.colors()
+    val contentAlpha = if (enabled) 1f else 0.38f
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .alpha(contentAlpha),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accentColors.background),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = accentColors.tint, modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                if (!subtitle.isNullOrEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Text(
+                valueText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TingBiliStepSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            step = step,
+            enabled = enabled,
+        )
     }
 }
