@@ -113,7 +113,8 @@ fun KaraokeSweep(
                         return@drawWithContent
                     }
                     // 多行：进度按字符数匀速推进，逐行分别裁剪。
-                    val sungUpTo = (p * text.length).toInt().coerceIn(0, text.length)
+                    val sungFloat = p * text.length
+                    val sungUpTo = sungFloat.toInt().coerceIn(0, text.length)
                     for (line in 0 until lr.lineCount) {
                         val start = lr.getLineStart(line)
                         val end = lr.getLineEnd(line)
@@ -134,9 +135,11 @@ fun KaraokeSweep(
                                 )
                             }
                             else -> {
-                                // 正在唱的行：分界线落在字边界上。
-                                val idx = (sungUpTo - 1).coerceIn(start, (end - 1).coerceAtLeast(start))
-                                val cutX = lr.getBoundingBox(idx).right.coerceIn(left, right)
+                                // 唱行切线字内连续插值：随帧匀速走，不钉字边界（换行也跟单行一样滑）。
+                                val g = sungUpTo.coerceIn(start, (end - 1).coerceAtLeast(start))
+                                val boxG = lr.getBoundingBox(g)
+                                val frac = (sungFloat - sungUpTo).coerceIn(0f, 1f)
+                                val cutX = (boxG.left + boxG.width * frac).coerceIn(left, right)
                                 eraseAfter(eraseCache, cutX = cutX, fraction = 1f, left = left, right = right, top = top, bottom = bottom)
                             }
                         }
