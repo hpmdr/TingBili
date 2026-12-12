@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>字幕设置重组 · 三套方案</title>
+<title>字幕设置 · 新三档</title>
 <style>
   :root{
     --bg:#0a0a0a; --card:#141414; --card2:#1a1a1a; --line:#262626;
@@ -65,6 +65,12 @@
   /* 静态：全冻，当前行直接全亮（无揭示过程） */
   .preview.static .rows{animation:none;}
   .preview.static .pl.cur .sung{animation:none; width:100%;}
+  /* A′ 滚动档：跟随滚动照旧，当前行单层高亮、无扫光揭示层（扫光层 display:none，不烧 RenderThread） */
+  .preview.roll .rows{animation:rise 6s linear infinite;}
+  .preview.roll .pl.cur{color:#f06292; font-weight:700;}
+  .preview.roll .pl.cur .sung{display:none;}
+  /* 条件显示（扫光偏移只在滚动·扫光档出现）：直接隐藏整行，不是置灰 */
+  .row.hide{display:none;}
   .sec{font-size:12px; color:var(--sub); margin:14px 14px 6px;}
   .card{background:var(--card); border-radius:var(--radius); margin:0 14px; overflow:hidden;}
   .row{padding:11px 14px; border-bottom:1px solid var(--line);}
@@ -97,8 +103,8 @@
 </head>
 <body>
 <div class="wrap">
-<h1>字幕设置重组 · 三套方案 <span style="font-size:12px;color:var(--sub);font-weight:400">temp/subtitle-settings-redesign.html</span></h1>
-<p class="lede">起因：<code>静态歌词</code>（全局渲染模式）被塞进「小卡」分组；「小卡」组里两个开关备注都写着「小卡与全屏通用」——分组名与实际作用域自相矛盾。下面 12 个选项是现状全量（字幕设置页）。先看诊断，再看三套 phone 交互稿（宽屏左右对照，窄屏上下堆叠）。A/B/C 页内的开关、滑杆、分段、预设都可点，预览歌词会跟着变。</p>
+<h1>字幕设置 · 新三档（完整 / 均衡 / 省电） <span style="font-size:12px;color:var(--sub);font-weight:400">temp/subtitle-settings-redesign.html</span></h1>
+<p class="lede">起因：<code>静态歌词</code>（全局渲染模式）被塞进「小卡」分组；「小卡」组里两个开关备注都写着「小卡与全屏通用」——分组名与实际作用域自相矛盾。下面 12 个选项是现状全量（字幕设置页）。先看诊断，再看新三档 phone 交互稿：分段、开关、滑杆都可点，预览歌词会跟着变。</p>
 
 <h2>0 · 现状诊断（12 选项 + 预览卡）</h2>
 <table>
@@ -118,44 +124,38 @@
 </table>
 <div class="prob"><b>核心矛盾：</b>「静态」不是小卡选项，而是与「扫光/渐变/渐隐/缩放」互斥的<b>渲染总模式</b>。现在的 IA 把它藏在最底部，还任由用户同时开着一堆被静默覆盖的开关——用户以为开了扫光，实际静态下根本没画。</div>
 
-<h2>方案页（点 tab 切换，可交互）</h2>
-<div class="tabs">
-  <div class="tab on" onclick="show('a',this)">A · 模式优先<small>分段总开关 + 联动置灰</small></div>
-  <div class="tab" onclick="show('b',this)">B · 场景纠偏<small>只调分组不动控件</small></div>
-  <div class="tab" onclick="show('c',this)">C · 预设一键切<small>预设卡 + 自定义</small></div>
-</div>
-
-<!-- ============ A ============ -->
-<div class="scheme on" id="s-a">
+<h2>方案（可交互，点分段试试）</h2>
+<!-- ============ A' : new three modes (approved) ============ -->
+<div class="scheme on" id="s-aprime">
 <div class="cols">
 <div>
-<div class="phone"><div class="screen" id="screen-a">
-  <div class="appbar">←&nbsp;&nbsp;字幕 <span style="font-size:10px;color:var(--sub);font-weight:400">A稿</span></div>
-  <div class="preview anim" id="pv-a"><div class="rows"><div class="pl">风拨动了谁的心弦</div><div class="pl cur">留恋却来不及告别<span class="sung">留恋却来不及告别</span></div><div class="pl">如果结局仅剩惨烈无惧</div></div></div>
+<div class="phone"><div class="screen" id="screen-ap">
+  <div class="appbar">←&nbsp;&nbsp;字幕 <span style="font-size:10px;color:var(--sub);font-weight:400">A′稿 · 新三档</span></div>
+  <div class="preview anim" id="pv-ap"><div class="rows"><div class="pl">风拨动了谁的心弦</div><div class="pl cur">留恋却来不及告别<span class="sung">留恋却来不及告别</span></div><div class="pl">如果结局仅剩惨烈无惧</div></div></div>
   <div class="sec">播放模式（渲染总开关）</div>
-  <div class="seg" id="seg-a">
-    <div data-m="smooth" class="on" onclick="setModeA('smooth')">流畅<small>连续+扫光</small></div>
-    <div data-m="eco" onclick="setModeA('eco')">省电·离散<small>三档+扫光</small></div>
-    <div data-m="static" onclick="setModeA('static')">静态<small>闪现 · 最省电</small></div>
+  <div class="seg" id="seg-ap">
+    <div data-m="rsweep" class="on" onclick="setModeAp('rsweep')">完整<small>滚动跟随 + 扫光</small></div>
+    <div data-m="roll" onclick="setModeAp('roll')">均衡<small>滚动跟随 · 无扫光</small></div>
+    <div data-m="static" onclick="setModeAp('static')">省电<small>闪现切换 · 无动画</small></div>
   </div>
-  <div class="modecap" id="modecap-a">流畅：行跟随滚动 · 非当前行颜色连续流动 · 当前行扫光揭示</div>
-  <div class="sec">通用外观</div>
+  <div class="modecap" id="modecap-ap">完整：行跟随滚动 · 当前行扫光揭示（效果全开）</div>
+  <div class="sec">通用外观（小卡与全屏共用）</div>
   <div class="card">
     <div class="row"><div class="t">字号 <span class="v">130%</span></div><input type="range" value="90"></div>
     <div class="row"><div class="t">行间距 <span class="v">3dp</span></div><input type="range" value="25"></div>
+    <div class="row dep-ap"><div class="t">行间渐变 <div class="sw on" onclick="this.classList.toggle('on')"></div></div><div class="d">开：连续流动；关：三档明暗（静态下不生效）</div></div>
   </div>
   <div class="sec">扫光效果</div>
   <div class="card">
-    <div class="row dep-a"><div class="t">行内扫光 <div class="sw on" onclick="this.classList.toggle('on')"></div></div><div class="d">小卡与全屏当前行随播放进度亮起</div></div>
-    <div class="row dep-a"><div class="t">扫光偏移 <span class="v">+0.6s</span></div><input type="range" value="60"></div>
+    <div class="row" id="row-offset-ap"><div class="t">扫光偏移 <span class="v">+0.6s</span></div><input type="range" value="60"></div>
   </div>
   <div class="sec">全屏</div>
   <div class="card">
-    <div class="row dep-a"><div class="t">锚点位置 <span class="v">30%</span></div><input type="range" value="40"></div>
-    <div class="row dep-a"><div class="t">焦点半径 <span class="v">30%</span></div><input type="range" value="25"></div>
-    <div class="row dep-a"><div class="t">最小缩放 <span class="v">0.80</span></div><input type="range" value="0"></div>
-    <div class="row dep-a"><div class="t">最大缩放 <span class="v">1.00</span></div><input type="range" value="0"></div>
-    <div class="row dep-a"><div class="t">视口边缘渐隐 <div class="sw on" onclick="this.classList.toggle('on')"></div></div><div class="d">上下行淡入淡出</div></div>
+    <div class="row dep-ap"><div class="t">锚点位置 <span class="v">30%</span></div><input type="range" value="40"></div>
+    <div class="row dep-ap"><div class="t">焦点半径 <span class="v">30%</span></div><input type="range" value="25"></div>
+    <div class="row dep-ap"><div class="t">最小缩放 <span class="v">0.80</span></div><input type="range" value="0"></div>
+    <div class="row dep-ap"><div class="t">最大缩放 <span class="v">1.00</span></div><input type="range" value="0"></div>
+    <div class="row dep-ap"><div class="t">视口边缘渐隐 <div class="sw on" onclick="this.classList.toggle('on')"></div></div><div class="d">上下行淡入淡出</div></div>
   </div>
   <div class="sec">高级</div>
   <div class="card">
@@ -165,148 +165,31 @@
 </div></div>
 </div>
 <div>
-<div class="note"><b>A · 模式优先（推荐⭐）</b><li>顶部 <code>播放模式</code> 分段控件是唯一的渲染总开关，替代现在的「静态歌词」「行间连续渐变」两个开关：流畅=渐变开；省电·离散=渐变关+扫光开；静态=static开。旧开关删掉，<b>pref key 不变</b>（分段值由 <code>static?静态 : miniGradient?流畅:离散</code> 推导，零数据迁移，备份兼容）。</li><li>切到<b>静态</b>：扫光/偏移/锚点/半径/缩放/渐隐整片置灰 + “静态下不生效”（如左侧演示，点静态试试），预览卡同步停动画——<b>覆盖关系第一次被显性表达</b>。</li><li>「小卡」分组消失：里面两个全是全局项，归位后无残留；「显示锚线」下沉到高级；扫光偏移的条件显示保留。</li><li>代码量中等：分段 + 联动 disable + 推导函数 + 删两行；Stage/VM/prefs 逻辑零改。</li></div>
+<div class="note"><b>A′ · 新三档（已拍板，待落地）</b><li>分段是扫光/静态的<b>唯一入口</b>，替代原来分散的「静态歌词」+ 独立「行内扫光」两行：<code>static?静态 : sweep?滚动·扫光:滚动</code>。旧 ECO（渐变关）退出历史舞台——实测离散 alone 不省，单独占一档确实虚。</li><li><code>miniGradient</code> 退为独立通用开关「行间渐变」（静态下置灰），老 ECO 用户的值原样保留。<b>pref key 不变</b>，零迁移、备份兼容：切 STATIC 只置 static 位，sweep/gradient 原值保留，退出自动回原档。</li><li>点<b>均衡</b>：预览行照滚、当前行单层高亮无扫光；扫光偏移行<b>消失</b>（条件显示，不是置灰）。点<b>省电</b>：渐变+锚点/半径/缩放/渐隐整片置灰 + “静态下不生效”，预览停住——覆盖关系显性，和 A 同哲学。</li><li>文案故意不写死数字（“约一半 / 最省电”），只锚定相对关系，A 稿“省电·离散”的坑不再踩。</li></div>
 </div>
 </div>
 </div>
 
-<!-- ============ B ============ -->
-<div class="scheme" id="s-b">
-<div class="cols">
-<div>
-<div class="phone"><div class="screen">
-  <div class="appbar">←&nbsp;&nbsp;字幕 <span style="font-size:10px;color:var(--sub);font-weight:400">B稿</span></div>
-  <div class="preview anim"><div class="rows"><div class="pl">风拨动了谁的心弦</div><div class="pl cur">留恋却来不及告别<span class="sung">留恋却来不及告别</span></div><div class="pl">如果结局仅剩惨烈无惧</div></div></div>
-  <div class="sec">播放模式</div>
-  <div class="card">
-    <div class="row"><div class="t">静态歌词 <span class="badge">省电</span> <div class="sw" onclick="this.classList.toggle('on')"></div></div><div class="d">无滚动扫光动画，行切换直接闪现（小卡与全屏通用）</div></div>
-  </div>
-  <div class="sec">通用外观</div>
-  <div class="card">
-    <div class="row"><div class="t">字号 <span class="v">130%</span></div><input type="range" value="90"></div>
-    <div class="row"><div class="t">行间距 <span class="v">3dp</span></div><input type="range" value="25"></div>
-    <div class="row"><div class="t">行间渐变 <div class="sw on" onclick="this.classList.toggle('on')"></div></div><div class="d">开：连续渐变；关：三档明暗（小卡与全屏通用）</div></div>
-  </div>
-  <div class="sec">扫光效果</div>
-  <div class="card">
-    <div class="row"><div class="t">行内扫光 <div class="sw on" onclick="this.classList.toggle('on')"></div></div><div class="d">小卡与全屏当前行随播放进度亮起</div></div>
-    <div class="row"><div class="t">扫光偏移 <span class="v">+0.6s</span></div><input type="range" value="60"></div>
-  </div>
-  <div class="sec">全屏</div>
-  <div class="card">
-    <div class="row"><div class="t">锚点位置 <span class="v">30%</span></div><input type="range" value="40"></div>
-    <div class="row"><div class="t">焦点半径 <span class="v">30%</span></div><input type="range" value="25"></div>
-    <div class="row"><div class="t">最小缩放 <span class="v">0.80</span></div><input type="range" value="0"></div>
-    <div class="row"><div class="t">最大缩放 <span class="v">1.00</span></div><input type="range" value="0"></div>
-    <div class="row"><div class="t">视口边缘渐隐 <div class="sw on" onclick="this.classList.toggle('on')"></div></div><div class="d">上下行淡入淡出</div></div>
-  </div>
-  <div class="sec">高级</div>
-  <div class="card">
-    <div class="row"><div class="t">显示锚线 <div class="sw" onclick="this.classList.toggle('on')"></div></div><div class="d">调试辅助：在全屏字幕画出锚线</div></div>
-  </div>
-  <div style="height:20px"></div>
-</div></div>
-</div>
-<div>
-<div class="note"><b>B · 场景纠偏（最小改动）</b><li>只动分组不动控件：顶部新建「播放模式」组放静态歌词（+省电 badge）；「行间连续渐变」改名「行间渐变」挪入通用；「小卡」组删除；锚线下沉高级。</li><li>不动任何逻辑：静态覆盖依然静默（备注里写「开静态后以下扫光/渐变/缩放设置不生效」一句话带过）。</li><li>优点是今天就能合，缺点是核心矛盾（静默覆盖）还在，只是藏得没那么难看了。</li></div>
-</div>
-</div>
-</div>
-
-<!-- ============ C ============ -->
-<div class="scheme" id="s-c">
-<div class="cols">
-<div>
-<div class="phone"><div class="screen">
-  <div class="appbar">←&nbsp;&nbsp;字幕 <span style="font-size:10px;color:var(--sub);font-weight:400">C稿</span></div>
-  <div class="preview anim" id="pv-c"><div class="rows"><div class="pl">风拨动了谁的心弦</div><div class="pl cur">留恋却来不及告别<span class="sung">留恋却来不及告别</span></div><div class="pl">如果结局仅剩惨烈无惧</div></div></div>
-  <div class="sec">一键预设（点卡片试试）</div>
-  <div class="presets" id="presets-c">
-    <div class="preset on" onclick="setPresetC(0,this)">影院🏛<small>连续+扫光+渐隐</small></div>
-    <div class="preset" onclick="setPresetC(1,this)">均衡⚖️<small>离散+扫光</small></div>
-    <div class="preset" onclick="setPresetC(2,this)">省电🔋<small>静态闪现</small></div>
-  </div>
-  <div class="sec">通用外观</div>
-  <div class="card">
-    <div class="row"><div class="t">字号 <span class="v">130%</span></div><input type="range" value="90"></div>
-    <div class="row"><div class="t">行间距 <span class="v">3dp</span></div><input type="range" value="25"></div>
-  </div>
-  <div class="sec">自定义微调</div>
-  <div class="card">
-    <div class="row crow-c"><div class="t">行内扫光 <div class="sw on" data-k="sweep"></div></div></div>
-    <div class="row crow-c"><div class="t">行间渐变 <div class="sw on" data-k="grad"></div></div></div>
-    <div class="row crow-c"><div class="t">视口边缘渐隐 <div class="sw on" data-k="fade"></div></div></div>
-    <div class="row crow-c"><div class="t">静态歌词 <div class="sw" data-k="static"></div></div></div>
-  </div>
-  <div style="height:20px"></div>
-</div></div>
-</div>
-<div>
-<div class="note"><b>C · 预设一键切（产品化最强）</b><li>三次点击变一次：影院=现在的全开效果；均衡=渐变关（省一半 RenderThread？不——实测离散 alone 不省，均衡档实际约等于影院，<b>预设文案要诚实</b>，均衡应定义为「扫光关+离散」≈42% 那档）；省电=静态 ≈6%。</li><li>点预设 → 下面四个开关联动勾选 + 预览卡动画切换（左演示：点「省电🔋」看预览停住）。改任一开关自动落到「自定义」。</li><li>代价最大：预设 bundle 写多 pref + 自定义态判定 + 文案要和实测功耗对上（不能再写“离散省电”这种错话）；但扩展性最好，以后加「跟随滚动/跳行」新模式直接加第四张卡。</li></div>
-</div>
-</div>
-</div>
-
-<h2>对比</h2>
-<table>
-<tr><th></th><th>A · 模式优先 ⭐</th><th>B · 场景纠偏</th><th>C · 预设一键切</th></tr>
-<tr><td>解决静默覆盖</td><td>✅ 联动置灰，显性</td><td>❌ 备注一句话</td><td>✅ 预设即 bundle，无矛盾态</td></tr>
-<tr><td>小卡组乱入</td><td>✅ 组删除</td><td>✅ 组删除</td><td>✅ 组删除</td></tr>
-<tr><td>调试开关隔离</td><td>✅ 高级组</td><td>✅ 高级组</td><td>✅ 可进自定义底部</td></tr>
-<tr><td>代码量</td><td>中（分段+推导+disable）</td><td>小（纯挪位置+改字）</td><td>大（bundle+自定义判定）</td></tr>
-<tr><td>数据迁移</td><td>无（key 不变，值推导）</td><td>无</td><td>无（key 不变）</td></tr>
-<tr><td>学习成本</td><td>低（3 档一目了然）</td><td>低（和现在几乎一样）</td><td>最低（不用理解术语）</td></tr>
-<tr><td>风险</td><td>分段与旧开关的心智映射要写对文案</td><td>矛盾还在，以后还得返工</td><td>预设文案必须与实测功耗一致；自定义判定 edge 多</td></tr>
-</table>
-
-<h2>我的建议 + 待你拍板</h2>
-<div class="note"><b>建议 A。</b>理由：唯一的真矛盾是「总模式 vs 明细开关的覆盖关系」，只有 A 把它显性化了；B 是裱糊；C 好但重，且「均衡」档的功耗故事现在讲不圆（离散 alone 不省，均衡必须=扫光关才有 42%，那和静态 6% 之间又缺一档——预设会显得很空）。<li>不管选哪个，「小卡」分组都删除（里面没剩小卡专属项），锚线都下沉高级，扫光偏移的条件显示都保留。</li><li>待定 1：A 的三档叫什么？现在是「流畅 / 省电·离散 / 静态」。「离散」是术语，要不要叫「阶梯」？或者干脆两档「流畅 / 静态」，离散只留给自定义？（省电·离散实测不省，单独占一档有点虚——这是 A 唯一的文案瑕疵。）</li><li>待定 2：预览卡要不要跟模式联动（A/C 的演示里我让它停了，B 保持现状）？要的话 SubtitlePreviewCard 加 static 参数，半天量。</li></div>
-<p class="foot">实现顺序（等你选）：先合分组/改名/搬位置（B 的量，零风险），再上分段或预设的联动逻辑。pref key 全程不动，无需 Migration，备份兼容。</p>
+<h2>落地说明</h2>
+<div class="note"><b>新三档（已拍板）</b><li>分段是扫光/静态的<b>唯一入口</b>：<code>static?省电 : sweep?完整:均衡</code>。旧 ECO（渐变关）退出历史舞台——实测离散 alone 不省，单独占一档确实虚。</li><li><code>miniGradient</code> 退为通用组独立开关「行间渐变」；<b>pref key 不变</b>，零迁移、备份兼容：切省电只置 static 位，sweep/gradient 原值保留，退出自动回原档。</li><li>均衡 ≈42%（扫光关实测），省电 ≈6%；文案只锚相对关系，不写死数字。</li></div>
+<p class="foot">pref key 全程不动，无需 Migration，备份兼容。</p>
 </div>
 <script>
-function show(id, el){
-  document.querySelectorAll('.scheme').forEach(s=>s.classList.remove('on'));
-  document.getElementById('s-'+id).classList.add('on');
-  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
-  el.classList.add('on');
-  window.scrollTo({top:document.querySelector('.tabs').offsetTop-8, behavior:'smooth'});
-}
-const MODECAP = {
-  smooth:'流畅：行跟随滚动 · 非当前行颜色连续流动 · 当前行扫光揭示',
-  eco:'省电·离散：行跟随滚动（同流畅） · 非当前行只分三档阶梯，上一行稍亮其余全暗 · 扫光照跑',
-  static:'静态：无滚动无扫光，切行直接闪现全亮（上一行高亮即跳变）'
+const MODECAP_AP = {
+  rsweep:'完整：行跟随滚动 · 当前行扫光揭示（效果全开）',
+  roll:'均衡：行跟随滚动 · 当前行直接高亮、无扫光',
+  static:'省电：无滚动无扫光，切行闪现（最省电）'
 };
-function setModeA(m){
-  document.querySelectorAll('#seg-a div').forEach(d=>d.classList.toggle('on', d.dataset.m===m));
+function setModeAp(m){
+  document.querySelectorAll('#seg-ap div').forEach(d=>d.classList.toggle('on', d.dataset.m===m));
   const stat = (m==='static');
-  document.querySelectorAll('#screen-a .dep-a').forEach(r=>r.classList.toggle('off', stat));
-  const pv = document.getElementById('pv-a');
-  pv.classList.remove('anim','static','discrete');
-  pv.classList.add(m==='smooth'?'anim':(m==='eco'?'discrete':'static'));
-  pv.querySelector('.pl').classList.toggle('prev', m==='eco');
-  document.getElementById('modecap-a').textContent = MODECAP[m];
+  document.querySelectorAll('#screen-ap .dep-ap').forEach(r=>r.classList.toggle('off', stat));
+  document.getElementById('row-offset-ap').classList.toggle('hide', m!=='rsweep');
+  const pv = document.getElementById('pv-ap');
+  pv.classList.remove('anim','static','discrete','roll');
+  pv.classList.add(m==='rsweep'?'anim':(m==='roll'?'roll':'static'));
+  document.getElementById('modecap-ap').textContent = MODECAP_AP[m];
 }
-function setPresetC(i, el){
-  document.querySelectorAll('#presets-c .preset').forEach(p=>p.classList.remove('on'));
-  el.classList.add('on');
-  const states = [
-    {sweep:true, grad:true, fade:true, static:false, pv:'anim'},
-    {sweep:false, grad:false, fade:true, static:false, pv:'discrete'},
-    {sweep:false, grad:false, fade:false, static:true, pv:'static'}, // 省电=静态：行冻结+当前行直接全亮
-  ][i];
-  document.querySelectorAll('#screen-c .crow-c .sw').forEach(sw=>{
-    sw.classList.toggle('on', !!states[sw.dataset.k]);
-  });
-  const pv = document.getElementById('pv-c');
-  pv.classList.remove('anim','static','discrete');
-  pv.classList.add(states.pv);
-}
-document.querySelectorAll('#screen-c .crow-c .sw').forEach(sw=>{
-  sw.addEventListener('click', ()=>{
-    sw.classList.toggle('on');
-    document.querySelectorAll('#presets-c .preset').forEach(p=>p.classList.remove('on'));
-  });
-});
 </script>
 </body>
 </html>
