@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.TextAutoSize
@@ -191,29 +192,127 @@ fun <T> SubtitleStage(
         }
     }
 
-    // 静态模式：无动画闪现。行切换/切歌/跳转时 SNAP + 权重一次写死（当前满亮、其余全暗），
-    // 行间零帧；拖动浏览保留，松手按现有 4 秒逻辑 SNAP 回当前行（复用 followSuspended）。
-    // 静态优先于渐变与扫光：权重不再连续计算（调用点另行门控扫光层）。
+    // 静态模式：无动画闪现。行切换/切歌/跳转/调参时先按预测几何写权重再 SNAP，
+    // 缩放与滚动同帧落定（否则出现"先滚动、后缩放"的两拍错位）；落位后再读 settled 几何
+    // 纠偏一次（处理新滚入的行与残差），行间零帧。公式与均衡同源：当前锁 1、
+    // 其余按离锚线距离连续衰减封顶 0.5。拖动浏览保留，松手按现有 4 秒逻辑 SNAP 回来。
+    // 扫光层调用点另行门控（静态永不画）；miniGradient 在静态下恒走连续分支。
     if (config.staticMode) {
-        LaunchedEffect(currentIndex, items.size, navigationGeneration, followSuspended, config.staticMode) {
+        LaunchedEffect(
+            currentIndex, items.size, navigationGeneration, followSuspended, config.staticMode,
+            config.anchorRatioPercent, config.radiusPercent, anchorPx, lineSpacing, fontScale,
+        ) {
             if (listState.isScrollInProgress) return@LaunchedEffect
             if (followSuspended) return@LaunchedEffect
-            weights.forEachIndexed { idx, w ->
-                val e = if (idx == currentIndex) 1f else 0f
-                if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
+            // 切歌首帧 LazyColumn 可能尚未量测（vpH=0）：此时读几何全是错的，
+            // 且静态无帧循环自愈，必须等布局就绪再动手（最多 10 帧，还不好就等下次 key 变化）。
+            var layWaits = 0
+            while (listState.layoutInfo.viewportSize.height <= 0 && layWaits < 10) {
+                withFrameNanos { }
+                if (listState.isScrollInProgress || followSuspended) return@LaunchedEffect
+                layWaits++
             }
+            if (listState.layoutInfo.viewportSize.height <= 0) return@LaunchedEffect
             val cur = currentIndex
-            if (cur !in items.indices) return@LaunchedEffect
-            try {
-                val anchorInt = if (anchorParamNow != Dp.Unspecified) {
-                    with(density) { anchorParamNow.roundToPx() }
-                } else {
-                    val vpH = listState.layoutInfo.viewportSize.height
-                    (vpH * configNow.anchorRatioPercent / 100f).roundToInt()
+            // 与帧循环同公式的一次性版本：cur 非法（-1、首行前）时无行锁满亮，全按距离算；
+            // 不可见行清零。shiftPx 用于 SNAP 前的预测（纯平移下精确，行高不变）。
+            fun applyStaticWeights(
+                target: Int,
+                visible: List<LazyListItemInfo>,
+                anchorLinePx: Float,
+                radiusPx: Float,
+                shiftPx: Float = 0f,
+            ) {
+                val seenOnce = HashSet<Int>(32)
+                visible.forEach { item ->
+                    val idx = item.index - 1
+                    if (idx !in weights.indices) return@forEach
+                    seenOnce.add(idx)
+                    val center = item.offset + item.size / 2f + shiftPx
+                    val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
+                    val e = if (idx == target) 1f else base.coerceAtMost(LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
+                    val w = weights[idx]
+                    if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
                 }
-                listState.scrollToItem(cur + 1, scrollOffset = -anchorInt)
-            } catch (_: CancellationException) {
+                weights.forEachIndexed { idx, w ->
+                    if (idx !in seenOnce && w.floatValue != 0f) w.floatValue = 0f
+                }
             }
+            // 小卡半径走当前可见行距（与帧循环同口径：spacer 占位条不计入）。
+            fun radiusPxOf(visible: List<LazyListItemInfo>, vpH: Int): Float {
+                if (configNow.variant != SubtitleVariant.MINI) return vpH * configNow.radiusPercent / 100f
+                val spacingPx = with(density) { spacingNow.toPx() }
+                var pitchSum = 0
+                var pitchCount = 0
+                for (v in visible) {
+                    val k = v.key
+                    if (k != TOP_SPACER_KEY && k != BOTTOM_SPACER_KEY && k != FOOTER_KEY) {
+                        pitchSum += v.size
+                        pitchCount++
+                    }
+                }
+                val pitch = if (pitchCount > 0 && pitchSum > 0) {
+                    pitchSum.toFloat() / pitchCount + spacingPx
+                } else {
+                    vpH / 3f
+                }
+                return pitch * 2.6f
+            }
+            val anchorTarget = if (anchorParamNow != Dp.Unspecified) {
+                with(density) { anchorParamNow.toPx() }
+            } else {
+                listState.layoutInfo.viewportSize.height * configNow.anchorRatioPercent / 100f
+            }
+            if (cur in items.indices) {
+                val before = listState.layoutInfo.visibleItemsInfo
+                val preRow = before.firstOrNull { it.index == cur + 1 }
+                if (preRow == null || kotlin.math.abs(preRow.offset - anchorTarget) >= 1f) {
+                    if (preRow != null) {
+                        // 预测先行：滚动是纯平移，新偏移 = 旧偏移 + D（D = 锚线 - 当前行顶），
+                        // 行高不变故预测几何精确，缩放与 SNAP 同一帧落定。
+                        val vpH = listState.layoutInfo.viewportSize.height
+                        val d = anchorTarget - preRow.offset.toFloat()
+                        applyStaticWeights(cur, before, anchorTarget, radiusPxOf(before, vpH), d)
+                    } else {
+                        // 远跳（当前行不可见）：二进制先行与老静态同观感，落位后纠偏。
+                        weights.forEachIndexed { idx, w ->
+                            val e = if (idx == cur) 1f else 0f
+                            if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
+                        }
+                    }
+                    try {
+                        val anchorInt = if (anchorParamNow != Dp.Unspecified) {
+                            with(density) { anchorParamNow.roundToPx() }
+                        } else {
+                            val vpH = listState.layoutInfo.viewportSize.height
+                            (vpH * configNow.anchorRatioPercent / 100f).roundToInt()
+                        }
+                        listState.scrollToItem(cur + 1, scrollOffset = -anchorInt)
+                    } catch (_: CancellationException) {
+                        return@LaunchedEffect
+                    }
+                    // 等落位再纠偏：行顶收敛到锚线（容差 1px）才算数最多等 10 帧。
+                    var waits = 0
+                    while (waits < 10) {
+                        withFrameNanos { }
+                        if (listState.isScrollInProgress || followSuspended) return@LaunchedEffect
+                        val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cur + 1 }
+                        if (row != null && kotlin.math.abs(row.offset - anchorTarget) < 1f) break
+                        waits++
+                    }
+                }
+            }
+            // 最终纠偏：按 settled 几何重算（新滚入的行与残差；已收敛的调参只走这一遍）。
+            val info = listState.layoutInfo
+            val vpH = info.viewportSize.height
+            if (vpH <= 0) return@LaunchedEffect
+            val settled = info.visibleItemsInfo
+            val anchorLinePx = if (anchorParamNow != Dp.Unspecified) {
+                with(density) { anchorParamNow.toPx() }
+            } else {
+                vpH * configNow.anchorRatioPercent / 100f
+            }
+            applyStaticWeights(cur, settled, anchorLinePx, radiusPxOf(settled, vpH))
         }
     }
 

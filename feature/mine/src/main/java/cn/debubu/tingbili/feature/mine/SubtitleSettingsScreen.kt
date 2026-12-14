@@ -134,7 +134,7 @@ fun SubtitleSettingsScreen(
             }
 
             Column {
-                SettingSectionLabel("滚动跟随 · 完整 / 均衡生效，省电置灰")
+                SettingSectionLabel("跟随与焦点 · 全屏")
                 SettingsGroup {
                     SettingSliderRow(
                         icon = Icons.Filled.VerticalAlignCenter,
@@ -145,7 +145,6 @@ fun SubtitleSettingsScreen(
                         value = anchorRatio,
                         valueRange = 10..55,
                         step = 1,
-                        enabled = !isPowerSaver,
                         onValueChange = { vm.setFullscreenAnchorRatio(it) },
                     )
                     SettingDivider()
@@ -158,7 +157,6 @@ fun SubtitleSettingsScreen(
                         value = radius,
                         valueRange = 20..90,
                         step = 5,
-                        enabled = !isPowerSaver,
                         onValueChange = { vm.setFullscreenFocusRadius(it) },
                     )
                     SettingDivider()
@@ -171,7 +169,6 @@ fun SubtitleSettingsScreen(
                         value = scaleMin,
                         valueRange = 80..100,
                         step = 1,
-                        enabled = !isPowerSaver,
                         onValueChange = { vm.setFullscreenScaleMin(it) },
                     )
                     SettingDivider()
@@ -184,7 +181,6 @@ fun SubtitleSettingsScreen(
                         value = scaleMax,
                         valueRange = 100..130,
                         step = 1,
-                        enabled = !isPowerSaver,
                         onValueChange = { vm.setFullscreenScaleMax(it) },
                     )
                     SettingDivider()
@@ -192,7 +188,7 @@ fun SubtitleSettingsScreen(
                         icon = Icons.Filled.Gradient,
                         accent = SettingAccent.CYAN,
                         title = "行间渐变",
-                        subtitle = if (isPowerSaver) "省电模式下不生效" else "开：连续流动；关：三档明暗",
+                        subtitle = if (isPowerSaver) "省电模式下恒为连续渐变" else "开：连续流动；关：三档明暗",
                         checked = gradient,
                         onCheckedChange = { vm.setMiniGradient(it) },
                         enabled = !isPowerSaver,
@@ -205,7 +201,6 @@ fun SubtitleSettingsScreen(
                         subtitle = "上下行淡入淡出",
                         checked = edgeFade,
                         onCheckedChange = { vm.setEdgeFade(it) },
-                        enabled = !isPowerSaver,
                     )
                 }
             }
