@@ -162,7 +162,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.playbackCover
 import cn.debubu.tingbili.core.ui.LocalCoverDisplayMode
-import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.rememberPinnedImageFormat
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderOption
@@ -195,12 +195,13 @@ fun PlayerScreen(
     onShuffleRepeatSettingsClick: () -> Unit = {},
     vm: PlayerViewModel = hiltViewModel()
 ) {
-    val imageFormat = LocalImageFormat.current
     val coverDisplayMode = LocalCoverDisplayMode.current
     val singlePartUsesBvCover = LocalSinglePartUsesBvCover.current
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val trackUi by vm.trackUi.collectAsStateWithLifecycle()
+    // 格式按曲目快照：切格式不重载正在播的封面只对后续请求生效切歌/切章才用新格式
+    val imageFormat = rememberPinnedImageFormat(trackUi.track?.let { it.bvid + ":" + it.cid })
     // 注意：进度流（1Hz）不在这里订阅——它只被「进度条 / 辅助栏 / 定时弹层」用，
     // 顶层订阅会让整个播放页 body 每秒重跑一次（REVIEW_REPORT B-03）。
     // 各子组件自己收（见 ProgressBarSection / PlayerAuxBarSection / SleepTimerSheetSection）。
