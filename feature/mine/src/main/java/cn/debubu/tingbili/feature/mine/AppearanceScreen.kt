@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -55,16 +56,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Check
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.DarkMode
 import cn.debubu.tingbili.core.data.model.DarkThemeStyle
 import cn.debubu.tingbili.core.data.model.ThemeMode
-import cn.debubu.tingbili.core.ui.component.SettingDivider
-import cn.debubu.tingbili.core.ui.component.SettingRadioRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
-import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliBottomSheet
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -107,48 +106,19 @@ fun AppearanceScreen(
         ) {
             Column {
                 SettingSectionLabel("深色模式")
-                SettingsGroup(modifier = Modifier.selectableGroup()) {
-                    SettingRadioRow(
-                        title = "跟随系统",
-                        subtitle = "跟随系统明暗自动切换",
-                        selected = darkMode == DarkMode.FOLLOW_SYSTEM,
-                        onClick = { vm.setDarkMode(DarkMode.FOLLOW_SYSTEM) },
-                    )
-                    SettingDivider()
-                    SettingRadioRow(
-                        title = "浅色",
-                        subtitle = "始终使用浅色界面",
-                        selected = darkMode == DarkMode.LIGHT,
-                        onClick = { vm.setDarkMode(DarkMode.LIGHT) },
-                    )
-                    SettingDivider()
-                    SettingRadioRow(
-                        title = "深色",
-                        subtitle = "始终使用深色界面",
-                        selected = darkMode == DarkMode.DARK,
-                        onClick = { vm.setDarkMode(DarkMode.DARK) },
-                    )
-                }
+                DarkModeSegmentedRow(
+                    selected = darkMode,
+                    onSelect = vm::setDarkMode,
+                )
             }
 
             if (darkMode != DarkMode.LIGHT) {
                 Column {
                     SettingSectionLabel("深色风格")
-                    SettingsGroup(modifier = Modifier.selectableGroup()) {
-                        SettingRadioRow(
-                            title = "深灰",
-                            subtitle = "层级柔和，默认",
-                            selected = darkThemeStyle == DarkThemeStyle.DARK_GRAY,
-                            onClick = { vm.setDarkThemeStyle(DarkThemeStyle.DARK_GRAY) },
-                        )
-                        SettingDivider()
-                        SettingRadioRow(
-                            title = "纯黑",
-                            subtitle = "OLED 像素不发光，深夜不晃眼",
-                            selected = darkThemeStyle == DarkThemeStyle.PURE_BLACK,
-                            onClick = { vm.setDarkThemeStyle(DarkThemeStyle.PURE_BLACK) },
-                        )
-                    }
+                    DarkStyleCards(
+                        selected = darkThemeStyle,
+                        onSelect = vm::setDarkThemeStyle,
+                    )
                 }
             }
 
@@ -180,31 +150,13 @@ private fun ThemeColorSettings(
 
     Column {
         SettingSectionLabel("主题色")
-        SettingsGroup(modifier = Modifier.selectableGroup()) {
-            SettingRadioRow(
-                title = "默认",
-                subtitle = "听视频粉 ${Color(PreferencesRepository.DEFAULT_THEME_COLOR).toHex()}",
-                selected = themeMode == ThemeMode.DEFAULT,
-                onClick = { onThemeModeChange(ThemeMode.DEFAULT) },
-                trailing = { ColorSwatch(Color(PreferencesRepository.DEFAULT_THEME_COLOR)) },
-            )
-            SettingDivider()
-            SettingRadioRow(
-                title = "跟随系统",
-                subtitle = "动态取色，当前系统主色 ${systemColor.toHex()}",
-                selected = themeMode == ThemeMode.SYSTEM,
-                onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
-                trailing = { ColorSwatch(systemColor) },
-            )
-            SettingDivider()
-            SettingRadioRow(
-                title = "自定义",
-                subtitle = "当前 ${Color(customThemeColor).toHex()}，点选重选颜色",
-                selected = themeMode == ThemeMode.CUSTOM,
-                onClick = { showCustomSheet = true },
-                trailing = { ColorSwatch(Color(customThemeColor)) },
-            )
-        }
+        ThemeColorCards(
+            themeMode = themeMode,
+            customThemeColor = customThemeColor,
+            systemColor = systemColor,
+            onThemeModeChange = onThemeModeChange,
+            onCustomClick = { showCustomSheet = true },
+        )
     }
 
     if (showCustomSheet) {
@@ -219,8 +171,245 @@ private fun ThemeColorSettings(
     }
 }
 
+
+/** A 方案：柔光分段 —— 深色模式三段胶囊，横排。 */
+@Composable
+private fun DarkModeSegmentedRow(
+    selected: DarkMode,
+    onSelect: (DarkMode) -> Unit,
+) {
+    val options = listOf(
+        DarkMode.FOLLOW_SYSTEM to ("跟随系统" to "自动切换"),
+        DarkMode.LIGHT to ("浅色" to "始终日间"),
+        DarkMode.DARK to ("深色" to "始终夜间"),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { (mode, label) ->
+            val on = selected == mode
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (on) MaterialTheme.colorScheme.surfaceContainerLowest
+                        else Color.Transparent,
+                    )
+                    .selectable(
+                        selected = on,
+                        role = androidx.compose.ui.semantics.Role.RadioButton,
+                        onClick = { onSelect(mode) },
+                    )
+                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    label.first,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = if (on) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    label.second,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** A 方案：深色风格双卡，带 mini 界面示意，横排。 */
+@Composable
+private fun DarkStyleCards(
+    selected: DarkThemeStyle,
+    onSelect: (DarkThemeStyle) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        DarkStyleMini(
+            title = "深灰",
+            isBlack = false,
+            isSelected = selected == DarkThemeStyle.DARK_GRAY,
+            onClick = { onSelect(DarkThemeStyle.DARK_GRAY) },
+            modifier = Modifier.weight(1f),
+        )
+        DarkStyleMini(
+            title = "纯黑",
+            isBlack = true,
+            isSelected = selected == DarkThemeStyle.PURE_BLACK,
+            onClick = { onSelect(DarkThemeStyle.PURE_BLACK) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DarkStyleMini(
+    title: String,
+    isBlack: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outlineVariant
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .selectable(
+                selected = isSelected,
+                role = androidx.compose.ui.semantics.Role.RadioButton,
+                onClick = onClick,
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(86.dp)
+                .background(if (isBlack) Color.Black else Color(0xFF26262E))
+                .padding(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(
+                    Modifier.fillMaxWidth(0.55f).height(9.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.White.copy(alpha = 0.9f)),
+                )
+                Box(
+                    Modifier.fillMaxWidth(0.8f).height(7.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.White.copy(alpha = 0.28f)),
+                )
+                Box(
+                    Modifier.fillMaxWidth(0.65f).height(7.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.White.copy(alpha = 0.28f)),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            if (isSelected) {
+                Box(
+                    modifier = Modifier.size(18.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        androidx.compose.material.icons.Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A 方案：主题色三药丸卡，横排。点自定义走原 BottomSheet 重选。 */
+@Composable
+private fun ThemeColorCards(
+    themeMode: ThemeMode,
+    customThemeColor: Int,
+    systemColor: Color,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onCustomClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ThemeColorDot(
+            title = "默认",
+            hex = Color(PreferencesRepository.DEFAULT_THEME_COLOR).toHex(),
+            color = Color(PreferencesRepository.DEFAULT_THEME_COLOR),
+            isSelected = themeMode == ThemeMode.DEFAULT,
+            onClick = { onThemeModeChange(ThemeMode.DEFAULT) },
+            modifier = Modifier.weight(1f),
+        )
+        ThemeColorDot(
+            title = "跟随系统",
+            hex = "DYNAMIC",
+            color = systemColor,
+            isSelected = themeMode == ThemeMode.SYSTEM,
+            onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
+            modifier = Modifier.weight(1f),
+        )
+        ThemeColorDot(
+            title = "自定义",
+            hex = Color(customThemeColor).toHex(),
+            color = Color(customThemeColor),
+            isSelected = themeMode == ThemeMode.CUSTOM,
+            onClick = { onCustomClick() },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ThemeColorDot(
+    title: String,
+    hex: String,
+    color: Color,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outlineVariant
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
+            .background(
+                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                else Color.Transparent,
+            )
+            .selectable(
+                selected = isSelected,
+                role = androidx.compose.ui.semantics.Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(vertical = 12.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(color)
+                .border(3.dp, Color.White, CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text(
+            hex,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        )
+    }
+}
+
 @Composable
 private fun ColorSwatch(color: Color) {
+
     Box(
         modifier = Modifier
             .size(22.dp)
