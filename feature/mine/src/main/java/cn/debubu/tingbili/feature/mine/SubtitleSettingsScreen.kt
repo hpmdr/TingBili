@@ -104,12 +104,6 @@ fun SubtitleSettingsScreen(
                     )
                 }
                 PlaybackModeDesc(mode = playbackMode)
-                Text(
-                    text = "小字幕是播放页中间那张字幕卡片，点「全屏字幕」进入全屏字幕页；下面标「全屏字幕」的设置只影响全屏字幕。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
             }
 
             Column {
@@ -159,7 +153,7 @@ fun SubtitleSettingsScreen(
                     SettingSliderRow(
                         icon = Icons.Filled.CenterFocusStrong,
                         accent = SettingAccent.CYAN,
-                        title = "周围几行清楚",
+                        title = "清楚范围多大",
                         subtitle = "离当前行多远的字开始变小变淡",
                         valueText = "$radius%",
                         value = radius,
@@ -171,8 +165,8 @@ fun SubtitleSettingsScreen(
                     SettingSliderRow(
                         icon = Icons.Filled.ZoomOut,
                         accent = SettingAccent.BLUE,
-                        title = "配角字多小",
-                        subtitle = "离得最远的那行缩到多小",
+                        title = "远处的字多小",
+                        subtitle = "离当前行最远的字能缩到多小",
                         valueText = "%.2f".format(scaleMin / 100f),
                         value = scaleMin,
                         valueRange = 80..100,
@@ -183,8 +177,8 @@ fun SubtitleSettingsScreen(
                     SettingSliderRow(
                         icon = Icons.Filled.ZoomIn,
                         accent = SettingAccent.BLUE,
-                        title = "当前字多大",
-                        subtitle = "正在唱的那行放大多少",
+                        title = "正在唱的字多大",
+                        subtitle = "把正在唱的那行突出到多大",
                         valueText = "%.2f".format(scaleMax / 100f),
                         value = scaleMax,
                         valueRange = 100..130,
@@ -195,8 +189,8 @@ fun SubtitleSettingsScreen(
                     SettingSwitchRow(
                         icon = Icons.Filled.Gradient,
                         accent = SettingAccent.CYAN,
-                        title = "亮度自然过渡",
-                        subtitle = if (isPowerSaver) "省电下固定渐变过渡" else "开：慢慢变亮变暗；关：只有亮和暗两档",
+                        title = "亮度顺滑过渡",
+                        subtitle = if (isPowerSaver) "省电下固定渐变过渡" else "开：由近到远顺滑变小变暗；关：只有最亮和最暗两档",
                         checked = gradient,
                         onCheckedChange = { vm.setMiniGradient(it) },
                         enabled = !isPowerSaver,
@@ -226,7 +220,7 @@ fun SubtitleSettingsScreen(
                         icon = Icons.Filled.Timer,
                         accent = SettingAccent.PINK,
                         title = "点亮早晚",
-                        subtitle = "比唱得早还是晚，觉得慢半拍就调大",
+                        subtitle = "点亮和歌声对不上就调这个，往大调提前",
                         valueText = sweepOffsetText(sweepOffsetMs),
                         value = sweepOffsetMs / 100,
                         valueRange = -20..20,
@@ -244,7 +238,7 @@ fun SubtitleSettingsScreen(
                         icon = Icons.Filled.Straighten,
                         accent = SettingAccent.INDIGO,
                         title = "显示定位线（调试用）",
-                        subtitle = "画条线看当前行停在哪，平时不用开",
+                        subtitle = "画条线标出当前行位置，平时不用开",
                         checked = showAnchorLine,
                         onCheckedChange = { vm.setShowAnchorLine(it) },
                     )
@@ -353,7 +347,7 @@ private fun SweepStyleSegmented(
 ) {
     val items = listOf(
         SweepStyle.CLASSIC to ("经典" to "灰字一个一个变亮"),
-        SweepStyle.BRIGHT to ("明亮" to "整行先上色，再扫过加亮"),
+        SweepStyle.BRIGHT to ("明亮" to "整行先亮起，再扫过加亮"),
     )
     Row(
         modifier = Modifier
