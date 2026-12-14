@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -95,23 +96,30 @@ fun SubtitleSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column {
-                SettingSectionLabel("播放模式")
+                SettingSectionLabel("播放模式 · 越往右越省电")
                 SettingsGroup(modifier = Modifier.selectableGroup()) {
                     PlaybackModeSegmented(
                         mode = playbackMode,
                         onSelect = { vm.setPlaybackMode(it) },
                     )
                 }
+                PlaybackModeDesc(mode = playbackMode)
+                Text(
+                    text = "小字幕是播放页中间那张字幕卡片，点「全屏字幕」进入全屏字幕页；下面标「全屏字幕」的设置只影响全屏字幕。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
 
             Column {
-                SettingSectionLabel("基础 · 三种模式都生效")
+                SettingSectionLabel("基础 · 所有模式都生效")
                 SettingsGroup {
                     SettingSliderRow(
                         icon = Icons.Filled.FormatSize,
                         accent = SettingAccent.PURPLE,
-                        title = "字号",
-                        subtitle = "小卡与全屏共用",
+                        title = "文字大小",
+                        subtitle = "小字幕和全屏字幕一起变",
                         valueText = "${(subtitleScale * 100).toInt()}%",
                         value = (subtitleScale * 100).toInt(),
                         valueRange = 85..130,
@@ -123,7 +131,7 @@ fun SubtitleSettingsScreen(
                         icon = Icons.Filled.FormatLineSpacing,
                         accent = SettingAccent.BLUE,
                         title = "行间距",
-                        subtitle = "小卡与全屏共用",
+                        subtitle = "行与行隔多远，小字幕和全屏字幕一起变",
                         valueText = "${lineSpacing}dp",
                         value = lineSpacing,
                         valueRange = 0..12,
@@ -134,13 +142,13 @@ fun SubtitleSettingsScreen(
             }
 
             Column {
-                SettingSectionLabel("跟随与焦点 · 全屏")
+                SettingSectionLabel("全屏字幕 · 当前行怎么跟")
                 SettingsGroup {
                     SettingSliderRow(
                         icon = Icons.Filled.VerticalAlignCenter,
                         accent = SettingAccent.INDIGO,
-                        title = "锚点位置",
-                        subtitle = "当前行在屏幕中的高度",
+                        title = "当前行停在多高",
+                        subtitle = "正在唱的那行，停在偏上还是居中",
                         valueText = "$anchorRatio%",
                         value = anchorRatio,
                         valueRange = 10..55,
@@ -151,8 +159,8 @@ fun SubtitleSettingsScreen(
                     SettingSliderRow(
                         icon = Icons.Filled.CenterFocusStrong,
                         accent = SettingAccent.CYAN,
-                        title = "焦点半径",
-                        subtitle = "偏离多远开始缩小变淡",
+                        title = "周围几行清楚",
+                        subtitle = "离当前行多远的字开始变小变淡",
                         valueText = "$radius%",
                         value = radius,
                         valueRange = 20..90,
@@ -163,8 +171,8 @@ fun SubtitleSettingsScreen(
                     SettingSliderRow(
                         icon = Icons.Filled.ZoomOut,
                         accent = SettingAccent.BLUE,
-                        title = "最小缩放",
-                        subtitle = "离焦点最远行的大小",
+                        title = "配角字多小",
+                        subtitle = "离得最远的那行缩到多小",
                         valueText = "%.2f".format(scaleMin / 100f),
                         value = scaleMin,
                         valueRange = 80..100,
@@ -175,8 +183,8 @@ fun SubtitleSettingsScreen(
                     SettingSliderRow(
                         icon = Icons.Filled.ZoomIn,
                         accent = SettingAccent.BLUE,
-                        title = "最大缩放",
-                        subtitle = "当前行的放大",
+                        title = "当前字多大",
+                        subtitle = "正在唱的那行放大多少",
                         valueText = "%.2f".format(scaleMax / 100f),
                         value = scaleMax,
                         valueRange = 100..130,
@@ -187,8 +195,8 @@ fun SubtitleSettingsScreen(
                     SettingSwitchRow(
                         icon = Icons.Filled.Gradient,
                         accent = SettingAccent.CYAN,
-                        title = "行间渐变",
-                        subtitle = if (isPowerSaver) "省电模式下恒为连续渐变" else "开：连续流动；关：三档明暗",
+                        title = "亮度自然过渡",
+                        subtitle = if (isPowerSaver) "省电下固定渐变过渡" else "开：慢慢变亮变暗；关：只有亮和暗两档",
                         checked = gradient,
                         onCheckedChange = { vm.setMiniGradient(it) },
                         enabled = !isPowerSaver,
@@ -197,8 +205,8 @@ fun SubtitleSettingsScreen(
                     SettingSwitchRow(
                         icon = Icons.Filled.BlurOn,
                         accent = SettingAccent.AMBER,
-                        title = "视口边缘渐隐",
-                        subtitle = "上下行淡入淡出",
+                        title = "边缘淡入淡出",
+                        subtitle = "滑到顶部和底部的字慢慢消失",
                         checked = edgeFade,
                         onCheckedChange = { vm.setEdgeFade(it) },
                     )
@@ -206,7 +214,7 @@ fun SubtitleSettingsScreen(
             }
 
             Column {
-                SettingSectionLabel("扫光 · 仅完整生效")
+                SettingSectionLabel("逐字点亮 · 只在完整里能调")
                 SettingsGroup(modifier = Modifier.selectableGroup()) {
                     SweepStyleSegmented(
                         style = sweepStyle,
@@ -217,8 +225,8 @@ fun SubtitleSettingsScreen(
                     SettingSliderRow(
                         icon = Icons.Filled.Timer,
                         accent = SettingAccent.PINK,
-                        title = "扫光偏移",
-                        subtitle = "正数提前、负数延后",
+                        title = "点亮早晚",
+                        subtitle = "比唱得早还是晚，觉得慢半拍就调大",
                         valueText = sweepOffsetText(sweepOffsetMs),
                         value = sweepOffsetMs / 100,
                         valueRange = -20..20,
@@ -235,8 +243,8 @@ fun SubtitleSettingsScreen(
                     SettingSwitchRow(
                         icon = Icons.Filled.Straighten,
                         accent = SettingAccent.INDIGO,
-                        title = "显示锚线",
-                        subtitle = "调试辅助：在全屏字幕画出锚线",
+                        title = "显示定位线（调试用）",
+                        subtitle = "画条线看当前行停在哪，平时不用开",
                         checked = showAnchorLine,
                         onCheckedChange = { vm.setShowAnchorLine(it) },
                     )
@@ -250,7 +258,7 @@ fun SubtitleSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "字号叠加系统字体大小；缩放只改绘制、不改布局行高，保持顶边锚定。",
+                    text = "文字大小会再叠加手机系统字体；放大缩小只改变观感，不影响排版，行不会乱跳。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -266,16 +274,16 @@ private fun sweepOffsetText(offsetMs: Int): String = when {
     else -> "0s"
 }
 
-/** 播放模式横向三段：唯一的渲染模式入口，一行三键。 */
+/** 播放模式横向三段：只放标题大字，说明由下面的 PlaybackModeDesc 整宽讲，选中谁讲谁。 */
 @Composable
 private fun PlaybackModeSegmented(
     mode: SubtitlePlaybackMode,
     onSelect: (SubtitlePlaybackMode) -> Unit,
 ) {
     val items = listOf(
-        SubtitlePlaybackMode.FULL to ("完整" to "滚动跟随 + 扫光"),
-        SubtitlePlaybackMode.BALANCED to ("均衡" to "滚动跟随 · 无扫光"),
-        SubtitlePlaybackMode.POWER_SAVER to ("省电" to "闪现切换 · 无动画"),
+        SubtitlePlaybackMode.FULL to "完整",
+        SubtitlePlaybackMode.BALANCED to "均衡",
+        SubtitlePlaybackMode.POWER_SAVER to "省电",
     )
     Row(
         modifier = Modifier
@@ -292,25 +300,47 @@ private fun PlaybackModeSegmented(
                 else MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.weight(1f),
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(vertical = 10.dp),
-                ) {
-                    Text(
-                        text = label.first,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = label.second,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 14.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
         }
+    }
+}
+
+/** 选中模式的整宽说明：标题 + 一句话（效果/代价/适合什么时候），切模式即换文案。 */
+@Composable
+private fun PlaybackModeDesc(mode: SubtitlePlaybackMode) {
+    val (title, body) = when (mode) {
+        SubtitlePlaybackMode.FULL ->
+            "完整 · 效果全开" to "字幕平滑滚动，正在唱的字逐个点亮。最费电，适合插着电或不在乎耗电的时候用。"
+        SubtitlePlaybackMode.BALANCED ->
+            "均衡 · 日常推荐" to "字幕照样平滑滚动，只是不逐字点亮。效果和省电折中，平时用这个就行。"
+        SubtitlePlaybackMode.POWER_SAVER ->
+            "省电 · 最省电" to "没有滚动动画，切行直接闪现，也不逐字点亮。适合长时间听、或电量吃紧的时候用。"
+    }
+    Column(
+        // 三档文案行数不同，钉最小高度避免切模式时页面跳动。
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp)
+            .padding(horizontal = 8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -322,8 +352,8 @@ private fun SweepStyleSegmented(
     onSelect: (SweepStyle) -> Unit,
 ) {
     val items = listOf(
-        SweepStyle.CLASSIC to ("经典" to "暗底 + 粉扫"),
-        SweepStyle.BRIGHT to ("亮扫" to "主题底 + 亮层"),
+        SweepStyle.CLASSIC to ("经典" to "灰字一个一个变亮"),
+        SweepStyle.BRIGHT to ("明亮" to "整行先上色，再扫过加亮"),
     )
     Row(
         modifier = Modifier
