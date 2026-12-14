@@ -33,6 +33,8 @@ import cn.debubu.tingbili.feature.mine.BackupScreen
 import cn.debubu.tingbili.feature.mine.AudioDecodersScreen
 import cn.debubu.tingbili.feature.mine.CoverSettingsScreen
 import cn.debubu.tingbili.feature.mine.GeneralSettingsScreen
+import cn.debubu.tingbili.feature.mine.HomeKeywordsScreen
+import cn.debubu.tingbili.feature.mine.ImageFormatScreen
 import cn.debubu.tingbili.feature.favorites.BiliFavDetailScreen
 import cn.debubu.tingbili.feature.favorites.BiliFavoritesScreen
 import cn.debubu.tingbili.feature.favorites.BiliToviewScreen
@@ -122,7 +124,15 @@ fun AppRootNavHost(
             GeneralSettingsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenBackup = { navController.navigate(BackupRoute) },
+                onOpenImageFormat = { navController.navigate(ImageFormatRoute) },
+                onOpenHomeKeywords = { navController.navigate(HomeKeywordsRoute) },
             )
+        }
+        composable<ImageFormatRoute> {
+            ImageFormatScreen(onBack = { navController.popBackStack() })
+        }
+        composable<HomeKeywordsRoute> {
+            HomeKeywordsScreen(onBack = { navController.popBackStack() })
         }
         composable<AboutRoute> {
             AboutScreen(onBack = { navController.popBackStack() })

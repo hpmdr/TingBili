@@ -40,6 +40,9 @@ class RouteCoverageTest {
                 composable<HomeRoute> { Text("home") }
                 composable<MainTabsRoute> { Text("main tabs") }
                 composable<AppearanceRoute> { Text("appearance") }
+                composable<GeneralRoute> { Text("general") }
+                composable<ImageFormatRoute> { Text("image format") }
+                composable<HomeKeywordsRoute> { Text("home keywords") }
                 composable<PlayerRoute> { Text("player") }
                 composable<UpSpaceRoute> { Text("space") }
                 composable<VideoDetailRoute> { Text("detail") }
@@ -56,6 +59,15 @@ class RouteCoverageTest {
 
         composeTestRule.runOnIdle { navController.navigate(AppearanceRoute) }
         composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
+
+        composeTestRule.runOnIdle { navController.navigate(GeneralRoute) }
+        composeTestRule.onNodeWithText("general").assertIsDisplayed()
+
+        composeTestRule.runOnIdle { navController.navigate(ImageFormatRoute) }
+        composeTestRule.onNodeWithText("image format").assertIsDisplayed()
+
+        composeTestRule.runOnIdle { navController.navigate(HomeKeywordsRoute) }
+        composeTestRule.onNodeWithText("home keywords").assertIsDisplayed()
 
         composeTestRule.runOnIdle { navController.navigate(PlayerRoute) }
         composeTestRule.onNodeWithText("player").assertIsDisplayed()

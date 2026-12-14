@@ -38,6 +38,14 @@ object StorageRoute
 @Serializable
 object GeneralRoute
 
+/** 三级页：B 站图片格式（其他设置 → 图片格式进入，唯一入口） */
+@Serializable
+object ImageFormatRoute
+
+/** 三级页：首页推荐词（其他设置 → 推荐词进入，唯一入口） */
+@Serializable
+object HomeKeywordsRoute
+
 /** 二级页：关于（版本信息 / 更新检查 / 版权与免责声明 / 项目链接） */
 @Serializable
 object AboutRoute
