@@ -137,7 +137,7 @@ private fun MiniPlayerSlot(
     val state by playerManager.state.collectAsStateWithLifecycle()
     val track = state.currentTrack
     val trackKey = track?.let { "${it.bvid}:${it.cid}" }
-    LaunchedEffect(trackKey) { visibility.onTrackChanged(trackKey) }
+    LaunchedEffect(trackKey) { visibility.onTrackChanged() }
     if (track == null || trackKey == null) return
     MiniPlayerBar(
         track = track,
@@ -151,8 +151,7 @@ private fun MiniPlayerSlot(
         },
         positionMs = state.positionMs,
         durationMs = state.durationMs,
-        // 悬浮覆盖：有无只看曲目（手势关闭已禁用），滚动显隐只走位移，内容内边距全程不动
-        visible = visibility.isReserved(trackKey),
+        // 悬浮覆盖：有无只看曲目（无关闭入口），滚动显隐只走位移，内容内边距全程不动
         scrollVisible = visibility.scrollVisible,
         floating = floating,
         // 手机悬浮：底部直角贴紧底栏连成一体

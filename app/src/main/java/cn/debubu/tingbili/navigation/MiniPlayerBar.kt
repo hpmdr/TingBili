@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 /**
  * mini 播放条：底边 3dp 进度线，层级只有三层：标题（主）→ 章节 + 等宽时间（次/辅）
  * → 圆形播放键（唯一强调色）。
- * - [visible] 只管有无（无曲目/手动关闭才变，滚动时不变）；
+ * - [visible] 只管有无（无曲目时调用方直接不组合，平时恒 true；保留参数给预览/测试）；
  * - [scrollVisible] 只做位移+淡出，不改布局：内容内边距全程不动，滑到底不弹；
  * - [floating] 悬浮卡片样式：圆角 + 阴影，盖在内容上，列表从它后面滚过；
  *   为 false 时是贴底全宽矩形（与底栏连成一体）。
@@ -103,7 +103,7 @@ fun MiniPlayerBar(
         exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
         modifier = modifier,
     ) {
-        DismissableBarContent(
+        MiniPlayerBarContent(
             track = track,
             trackKey = trackKey,
             queueIndex = queueIndex,
@@ -121,7 +121,7 @@ fun MiniPlayerBar(
 }
 
 @Composable
-private fun DismissableBarContent(
+private fun MiniPlayerBarContent(
     track: Track,
     trackKey: String,
     queueIndex: Int = -1,
@@ -186,6 +186,8 @@ private fun DismissableBarContent(
     // 上滑打开全屏的阈值
     val openThreshold = max(72f, barHeightPx * OPEN_FRACTION)
 
+    // 滚走（scrollVisible=false）时立即禁交互：250ms 滑出动画期间条子还看得见，
+    // 点它会误触打开；位移+淡出只管视觉，不管点击，所以这里要显式禁。
     Surface(
         onClick = onOpen,
         enabled = scrollVisible,
@@ -219,7 +221,7 @@ private fun DismissableBarContent(
                 onDragStopped = { velocity ->
                     scope.launch {
                         if (offsetY.value < -openThreshold || velocity < -FLING_VELOCITY_PX_S) {
-                            offsetY.animateTo(-max(barHeightPx, 1f))
+                            // 直接打开：飞行动画下一帧就被全屏盖住，只加延迟不加效果
                             onOpen()
                             offsetY.snapTo(0f)
                         } else {
