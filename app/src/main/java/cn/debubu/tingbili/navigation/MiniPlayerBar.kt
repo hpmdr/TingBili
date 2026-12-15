@@ -73,8 +73,8 @@ import kotlinx.coroutines.launch
  * - [floating] 悬浮卡片样式：圆角 + 阴影，盖在内容上，列表从它后面滚过；
  *   为 false 时是贴底全宽矩形（与底栏连成一体）。
  * - [bottomFlush] 只在悬浮时有效：底部直角、顶部 16dp 圆角，视觉上与底栏连成一体。
- * - 条上上滑超过阈值（或快速上甩）触发 [onDismiss]，关闭≠暂停，音乐继续播，
- *   切歌后自动回来；
+ * - 条上上滑超过阈值（或快速上甩）打开全屏（[onOpen]）；
+ * - 不提供滑动关闭：关闭后同首歌无召回入口、进不去播放页，误触代价太大故禁用；
  * - 无曲目时由调用方隐藏（不占位）。
  */
 @Composable
@@ -92,7 +92,6 @@ fun MiniPlayerBar(
     scrollVisible: Boolean = true,
     floating: Boolean = false,
     bottomFlush: Boolean = false,
-    onDismiss: () -> Unit = {},
 ) {
     if (track == null) return
     val trackKey = "${track.bvid}:${track.cid}"
@@ -114,7 +113,6 @@ fun MiniPlayerBar(
             durationMs = durationMs,
             onToggle = onToggle,
             onOpen = onOpen,
-            onDismiss = onDismiss,
             scrollVisible = scrollVisible,
             floating = floating,
             bottomFlush = bottomFlush,
@@ -133,7 +131,6 @@ private fun DismissableBarContent(
     durationMs: Long,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
-    onDismiss: () -> Unit,
     scrollVisible: Boolean = true,
     floating: Boolean = false,
     bottomFlush: Boolean = false,
@@ -169,7 +166,7 @@ private fun DismissableBarContent(
     // 滚动隐藏只改位移：Scaffold 内边距不动，内容不重测、不弹跳
     val scrollOffsetY = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    // 切歌后复位（上滑关闭是按首歌记忆的）
+    // 切歌后复位手势位移
     LaunchedEffect(trackKey) {
         offsetY.snapTo(0f)
         scrollOffsetY.snapTo(0f)
@@ -186,7 +183,8 @@ private fun DismissableBarContent(
             scrollOffsetY.snapTo(0f)
         }
     }
-    val dismissThreshold = max(72f, barHeightPx * DISMISS_FRACTION)
+    // 上滑打开全屏的阈值
+    val openThreshold = max(72f, barHeightPx * OPEN_FRACTION)
 
     Surface(
         onClick = onOpen,
@@ -197,7 +195,7 @@ private fun DismissableBarContent(
             .onSizeChanged { barHeightPx = it.height.toFloat() }
             .graphicsLayer {
                 translationY = offsetY.value + scrollOffsetY.value
-                // 上滑关闭（负位移）与滚动隐藏（正位移）各自淡出，相乘叠加
+                // 上滑打开（负位移）与滚动隐藏（正位移）各自淡出，相乘叠加
                 val dragAlpha = if (barHeightPx > 0f) {
                     (1f + offsetY.value / barHeightPx).coerceIn(0f, 1f)
                 } else {
@@ -212,6 +210,7 @@ private fun DismissableBarContent(
             }
             .draggable(
                 orientation = Orientation.Vertical,
+                enabled = scrollVisible,
                 state = rememberDraggableState { delta ->
                     scope.launch {
                         offsetY.snapTo((offsetY.value + delta).coerceAtMost(0f))
@@ -219,9 +218,10 @@ private fun DismissableBarContent(
                 },
                 onDragStopped = { velocity ->
                     scope.launch {
-                        if (offsetY.value < -dismissThreshold || velocity < -FLING_VELOCITY_PX_S) {
+                        if (offsetY.value < -openThreshold || velocity < -FLING_VELOCITY_PX_S) {
                             offsetY.animateTo(-max(barHeightPx, 1f))
-                            onDismiss()
+                            onOpen()
+                            offsetY.snapTo(0f)
                         } else {
                             offsetY.animateTo(0f)
                         }
@@ -337,5 +337,5 @@ private fun DismissableBarContent(
     }
 }
 
-private const val DISMISS_FRACTION = 0.35f
+private const val OPEN_FRACTION = 0.35f
 private const val FLING_VELOCITY_PX_S = 500f

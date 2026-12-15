@@ -221,9 +221,6 @@ private fun TabletMiniPlayer(
     val playerManager = viewModel.playerManager
     val state by playerManager.state.collectAsStateWithLifecycle()
     val track = state.currentTrack ?: return
-    val trackKey = "${track.bvid}:${track.cid}"
-    var dismissedKey by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(trackKey) { if (dismissedKey != trackKey) dismissedKey = null }
     ImageFormatScope(viewModel) {
         MiniPlayerBar(
             track = track,
@@ -235,8 +232,6 @@ private fun TabletMiniPlayer(
             modifier = modifier,
             positionMs = state.positionMs,
             durationMs = state.durationMs,
-            visible = dismissedKey != trackKey,
-            onDismiss = { dismissedKey = trackKey },
         )
     }
 }

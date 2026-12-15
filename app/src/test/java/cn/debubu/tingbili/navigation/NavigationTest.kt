@@ -161,19 +161,18 @@ class NavigationTest {
     }
 
     @Test
-    fun `mini bar swipe up dismisses`() {
-        var dismissed = 0
+    fun `mini bar swipe up opens player`() {
+        var opened = 0
         composeTestRule.setContent {
             MiniPlayerBar(
                 track = demoTrack(),
                 isPlaying = true,
                 isLoading = false,
                 onToggle = {},
-                onOpen = {},
-                onDismiss = { dismissed++ }
+                onOpen = { opened++ },
             )
         }
-        // 果断的上滑：超出条高，模拟用户明确的关闭手势
+        // 果断的上滑：打开全屏，条子留在原地
         composeTestRule.onNodeWithTag("miniPlayerBar").performTouchInput {
             swipe(
                 start = center,
@@ -183,7 +182,32 @@ class NavigationTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(2000)
-        assert(dismissed == 1)
+        assert(opened == 1)
+        composeTestRule.onNodeWithTag("miniPlayerBar").assertIsDisplayed()
+    }
+
+    @Test
+    fun `mini bar swipe sideways does not dismiss`() {
+        composeTestRule.setContent {
+            MiniPlayerBar(
+                track = demoTrack(),
+                isPlaying = true,
+                isLoading = false,
+                onToggle = {},
+                onOpen = {},
+            )
+        }
+        // 侧滑已禁用关闭：条子原地不动，不会消失
+        composeTestRule.onNodeWithTag("miniPlayerBar").performTouchInput {
+            swipe(
+                start = center,
+                end = center.copy(x = center.x - 1200f),
+                durationMillis = 300
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(2000)
+        composeTestRule.onNodeWithTag("miniPlayerBar").assertIsDisplayed()
     }
 
     @Test
@@ -226,7 +250,6 @@ class NavigationTest {
 
     @Test
     fun `mini bar swipe down does not dismiss`() {
-        var dismissed = 0
         composeTestRule.setContent {
             MiniPlayerBar(
                 track = demoTrack(),
@@ -234,13 +257,11 @@ class NavigationTest {
                 isLoading = false,
                 onToggle = {},
                 onOpen = {},
-                onDismiss = { dismissed++ }
             )
         }
         composeTestRule.onNodeWithTag("miniPlayerBar").performTouchInput { swipeDown() }
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(2000)
-        assert(dismissed == 0)
         composeTestRule.onNodeWithTag("miniPlayerBar").assertIsDisplayed()
     }
 

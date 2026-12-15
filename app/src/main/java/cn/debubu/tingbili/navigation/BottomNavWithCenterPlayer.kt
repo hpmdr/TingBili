@@ -146,17 +146,17 @@ private fun MiniPlayerSlot(
         isLoading = state.isLoading,
         onToggle = { playerManager.toggle() },
         onOpen = {
+            visibility.reveal()
             navController.navigateToPlayer()
         },
         positionMs = state.positionMs,
         durationMs = state.durationMs,
-        // 悬浮覆盖：有无只看曲目/手动关闭，滚动显隐只走位移，内容内边距全程不动
+        // 悬浮覆盖：有无只看曲目（手势关闭已禁用），滚动显隐只走位移，内容内边距全程不动
         visible = visibility.isReserved(trackKey),
         scrollVisible = visibility.scrollVisible,
         floating = floating,
         // 手机悬浮：底部直角贴紧底栏连成一体
         bottomFlush = true,
         modifier = modifier,
-        onDismiss = { visibility.dismiss(trackKey) },
     )
 }

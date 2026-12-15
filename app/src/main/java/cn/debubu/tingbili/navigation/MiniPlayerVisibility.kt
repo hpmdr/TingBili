@@ -12,7 +12,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 /**
  * mini 播放条显隐状态（方案 A'）：
  * - 上滑浏览列表时收起、下滑回看时出现（只收 mini 条，底栏不动）；
- * - 条上上滑手势关闭后，同首歌不再出现，切歌（trackKey 变化）自动重置。
+ * - 手势关闭已禁用（误触后同首歌无召回入口）：dismiss 仅保留给未来的显式关闭入口，目前没有调用方。
  */
 class MiniPlayerVisibility {
     var scrollVisible by mutableStateOf(true)
@@ -41,6 +41,11 @@ class MiniPlayerVisibility {
 
     fun dismiss(trackKey: String) {
         dismissedKey = trackKey
+    }
+
+    /** 打开全屏时调用：回到列表时条子保持可见，不受此前滚动收起影响。 */
+    fun reveal() {
+        scrollVisible = true
     }
 
     /** 有曲目且未被手动关闭：决定是否占位（只在切歌/关闭时变，不在滚动时变）。 */
