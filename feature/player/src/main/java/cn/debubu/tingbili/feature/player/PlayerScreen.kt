@@ -225,6 +225,12 @@ fun PlayerScreen(
     }
     // 顶栏=合集名（“在听哪本书”）；章节行在封面下方，显示 “P1 · 章节名”
     val headerTitle = playerHeaderTitle(trackUi.track)
+    // 全屏歌词头部主行：与封面态章节行同口径
+    val fullscreenTitle = playerChapterLabel(
+        trackUi.track,
+        trackUi.currentIndex,
+        LocalShowQueueNumber.current,
+    )
 
     var lyricFullscreen by rememberSaveable { mutableStateOf(false) }
     // 全屏字幕时拦截返回：先退回封面态，再按一次才退出播放页
@@ -383,6 +389,7 @@ fun PlayerScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     FullscreenLyricsList(
                         state = lyrUi,
+                        title = fullscreenTitle,
                         onSeekLyric = { line ->
                             // 读瞬时值而不是组合态：不建立 1Hz 订阅，点击时也是最新位置
                             val from = vm.currentPositionMs()
@@ -1862,6 +1869,7 @@ private fun MiniLyricCard(
  * 全屏字幕：当前行主题色大字 + 上下文小字灰，当前行锚在视口 1/3 高度跟随，末尾带 AI 标注。
  *
  * 交互：点文字 = 跳到该行；点行以外的空白（上下留白、行间隙）= 收起全屏。
+ * 列表第一行是当前 P 名（普通歌词样式，随列表滚动），点中按空白处理。
  * 点击区域只到文字边界，行两侧空白不再算“点中”，从根上减少误触跳转。
  *
  * 滚动、锚定、拖动接管与焦点渐变与小卡共用 [SubtitleStage]，差异只在锚点/配置与点击行为。
@@ -1869,6 +1877,7 @@ private fun MiniLyricCard(
 @Composable
 private fun FullscreenLyricsList(
     state: PlayerViewModel.LyricUiState,
+    title: String,
     onSeekLyric: (cn.debubu.tingbili.data.bilibili.model.LyricLine) -> Unit,
     onExit: () -> Unit,
     isLoading: Boolean,
@@ -1877,6 +1886,20 @@ private fun FullscreenLyricsList(
     speed: Float,
 ) {
     val progress by positionFlow.collectAsStateWithLifecycle()
+    // P 名就是歌词列表的第一行（普通歌词样式，随列表滚动）：不另起样式、不占固定位置。
+    // 下标 0 是标题行，真实歌词整体后移一位；标题行 timeMs=0、到第一句开始为止，
+    // 进度在首句前（VM 给 -1）时标题自动成为当前行、高亮到第一句出来。
+    val displayLyrics = remember(title, state.lyrics) {
+        val firstStart = state.lyrics.firstOrNull()?.timeMs
+        listOf(
+            cn.debubu.tingbili.data.bilibili.model.LyricLine(
+                timeMs = 0L,
+                text = title,
+                endMs = firstStart ?: 0L,
+            )
+        ) + state.lyrics
+    }
+    val displayCurrentIndex = state.currentLyricIndex + 1
     val config = SubtitleFocusConfig(
         variant = SubtitleVariant.FULLSCREEN,
         anchorRatioPercent = state.anchorRatio,
@@ -1902,8 +1925,8 @@ private fun FullscreenLyricsList(
             ) { onExit() },
     ) {
         SubtitleStage(
-            items = state.lyrics,
-            currentIndex = state.currentLyricIndex,
+            items = displayLyrics,
+            currentIndex = displayCurrentIndex,
             navigationGeneration = state.navigationGeneration,
             config = config,
             fontScale = state.subtitleScale,
@@ -1921,8 +1944,13 @@ private fun FullscreenLyricsList(
             allowDragSuspend = true,
             // 只有文字可点：包装层用 exact 尺寸且行两侧空白留给“点空白退出”
             onRowClick = { idx ->
-                state.lyrics.getOrNull(idx)?.let { line ->
-                    if (!isLoading) onSeekLyric(line)
+                // 下标 0 是标题行：点中按空白处理（外层收起全屏），不跳转
+                if (idx == 0) {
+                    onExit()
+                } else {
+                    state.lyrics.getOrNull(idx - 1)?.let { line ->
+                        if (!isLoading) onSeekLyric(line)
+                    }
                 }
             },
             footer = if (state.lyrics.isNotEmpty() && state.subtitleLabel != null) {
