@@ -179,6 +179,7 @@ import cn.debubu.tingbili.core.ui.formatDurationMs
 import cn.debubu.tingbili.core.ui.trackMetaLabel
 import cn.debubu.tingbili.core.ui.util.BiliOpenResult
 import cn.debubu.tingbili.core.ui.util.openInBiliApp
+import cn.debubu.tingbili.data.bilibili.model.LyricLine
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import coil3.compose.AsyncImage
@@ -224,13 +225,9 @@ fun PlayerScreen(
         }
     }
     // 顶栏=合集名（“在听哪本书”）；章节行在封面下方，显示 “P1 · 章节名”
+    // 全屏歌词的 P 名标题行只在全屏分支里算（见 FullscreenLyricsList 调用处），
+    // 封面态不订阅 LocalShowQueueNumber。
     val headerTitle = playerHeaderTitle(trackUi.track)
-    // 全屏歌词头部主行：与封面态章节行同口径
-    val fullscreenTitle = playerChapterLabel(
-        trackUi.track,
-        trackUi.currentIndex,
-        LocalShowQueueNumber.current,
-    )
 
     var lyricFullscreen by rememberSaveable { mutableStateOf(false) }
     // 全屏字幕时拦截返回：先退回封面态，再按一次才退出播放页
@@ -387,6 +384,12 @@ fun PlayerScreen(
                     .fillMaxWidth(),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    // 全屏才算：与封面态章节行同口径（P 名）；放分支里，封面态不订阅序号显示设置
+                    val fullscreenTitle = playerChapterLabel(
+                        trackUi.track,
+                        trackUi.currentIndex,
+                        LocalShowQueueNumber.current,
+                    )
                     FullscreenLyricsList(
                         state = lyrUi,
                         title = fullscreenTitle,
@@ -1866,6 +1869,26 @@ private fun MiniLyricCard(
 }
 
 /**
+ * 全屏歌词的标题行（当前 P 名）：在真实歌词前凭空多一行普通歌词，不另起样式、不改 SubtitleStage。
+ * - 下标 0 是标题行，真实歌词整体后移一位，显示序号 = 真实序号 + 1；
+ * - 显示序号换回真实序号用 [realLyricIndex]，两处必须同步改（列表组装、点击映射、key）；
+ * - 标题行 timeMs=0、结束于第一句开始：进度在首句前（VM 给 -1）时标题自动成为
+ *   当前行、高亮到第一句出来；无歌词时 endMs=0、标题常亮；首句 timeMs<=0 时标题
+ *   永不点亮（退化为普通暗行，可接受）。
+ */
+internal fun prependTitleRow(title: String, lyrics: List<LyricLine>): List<LyricLine> {
+    val firstStart = lyrics.firstOrNull()?.timeMs
+    return listOf(LyricLine(timeMs = 0L, text = title, endMs = firstStart ?: 0L)) + lyrics
+}
+
+/**
+ * 显示序号 → 真实歌词序号：0 是标题行（返回 null，调用方按空白处理），其余 -1。
+ * 与 [prependTitleRow] 的 +1 偏移配对，改一边必须改另一边。
+ */
+internal fun realLyricIndex(displayIndex: Int): Int? =
+    if (displayIndex <= 0) null else displayIndex - 1
+
+/**
  * 全屏字幕：当前行主题色大字 + 上下文小字灰，当前行锚在视口 1/3 高度跟随，末尾带 AI 标注。
  *
  * 交互：点文字 = 跳到该行；点行以外的空白（上下留白、行间隙）= 收起全屏。
@@ -1886,19 +1909,9 @@ private fun FullscreenLyricsList(
     speed: Float,
 ) {
     val progress by positionFlow.collectAsStateWithLifecycle()
-    // P 名就是歌词列表的第一行（普通歌词样式，随列表滚动）：不另起样式、不占固定位置。
-    // 下标 0 是标题行，真实歌词整体后移一位；标题行 timeMs=0、到第一句开始为止，
-    // 进度在首句前（VM 给 -1）时标题自动成为当前行、高亮到第一句出来。
-    val displayLyrics = remember(title, state.lyrics) {
-        val firstStart = state.lyrics.firstOrNull()?.timeMs
-        listOf(
-            cn.debubu.tingbili.data.bilibili.model.LyricLine(
-                timeMs = 0L,
-                text = title,
-                endMs = firstStart ?: 0L,
-            )
-        ) + state.lyrics
-    }
+    // P 名就是歌词列表的第一行（普通歌词样式，随列表滚动）：组装逻辑见 prependTitleRow。
+    // 显示序号 = 真实序号 + 1；改映射必须同步改 onRowClick 里的 realLyricIndex。
+    val displayLyrics = remember(title, state.lyrics) { prependTitleRow(title, state.lyrics) }
     val displayCurrentIndex = state.currentLyricIndex + 1
     val config = SubtitleFocusConfig(
         variant = SubtitleVariant.FULLSCREEN,
@@ -1933,8 +1946,10 @@ private fun FullscreenLyricsList(
             positionMs = progress.positionMs,
             isPlaying = isPlaying,
             speed = speed,
-            // timeMs 会重（AI 字幕同秒多行），key 必须唯一否则复用错位连带滚错位置
-            key = { idx, line -> "$idx-${line.timeMs}" },
+            // 标题行 key 恒定，歌词行 key 按真实序号：标题文本变化（切 P/开关序号显示）
+            // 时歌词 key 不变，LazyColumn 认得原来各行，不整列重测、不跳滚；
+            // timeMs 会重（AI 字幕同秒多行），后缀 idx 保证同一秒内多行也不撞 key
+            key = { idx, line -> if (idx == 0) "fullscreen-title" else "${idx - 1}-${line.timeMs}" },
             text = { it.text },
             startMs = { it.timeMs },
             endMs = { it.endMs },
@@ -1945,10 +1960,11 @@ private fun FullscreenLyricsList(
             // 只有文字可点：包装层用 exact 尺寸且行两侧空白留给“点空白退出”
             onRowClick = { idx ->
                 // 下标 0 是标题行：点中按空白处理（外层收起全屏），不跳转
-                if (idx == 0) {
+                val realIdx = realLyricIndex(idx)
+                if (realIdx == null) {
                     onExit()
                 } else {
-                    state.lyrics.getOrNull(idx - 1)?.let { line ->
+                    state.lyrics.getOrNull(realIdx)?.let { line ->
                         if (!isLoading) onSeekLyric(line)
                     }
                 }

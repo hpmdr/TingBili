@@ -1,7 +1,9 @@
 package cn.debubu.tingbili.feature.player
 
 import cn.debubu.tingbili.core.data.model.Track
+import cn.debubu.tingbili.data.bilibili.model.LyricLine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlayerHeaderTest {
@@ -99,6 +101,37 @@ class PlayerHeaderTest {
     fun `header shows placeholder without track`() {
         assertEquals("未播放", playerHeaderTitle(null))
         assertEquals("未播放", playerHeaderTitle(track(title = "")))
+    }
+
+    @Test
+    fun `title row prepends before first lyric and ends at its start`() {
+        val lyrics = listOf(
+            LyricLine(timeMs = 5000L, text = "第一句"),
+            LyricLine(timeMs = 8000L, text = "第二句"),
+        )
+        val display = prependTitleRow("03 · 歌名", lyrics)
+        assertEquals(3, display.size)
+        assertEquals("03 · 歌名", display[0].text)
+        assertEquals(0L, display[0].timeMs)
+        assertEquals(5000L, display[0].endMs)
+        // 原列表不动、不被改写
+        assertEquals(lyrics, display.drop(1))
+    }
+
+    @Test
+    fun `title row without lyrics stays highlighted`() {
+        val display = prependTitleRow("03 · 歌名", emptyList())
+        assertEquals(1, display.size)
+        assertEquals(0L, display[0].timeMs)
+        assertEquals(0L, display[0].endMs)
+    }
+
+    @Test
+    fun `title row index zero maps to null others shift by one`() {
+        assertNull(realLyricIndex(0))
+        assertNull(realLyricIndex(-1))
+        assertEquals(0, realLyricIndex(1))
+        assertEquals(4, realLyricIndex(5))
     }
 
 }
