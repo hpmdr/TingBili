@@ -314,6 +314,12 @@ class PlayerViewModel @Inject constructor(
             .onStart { emit(SubState()) }
 
     init {
+        // 诊断用（扫光回退取证）：位置源自发回拨直接提示，用户目击扫光退格时对照条数即可定案
+        viewModelScope.launch {
+            player.rollbackNotices.collect { r ->
+                _message.value = "音频时钟回拨 ${r.gapMs}ms（第${r.count}次）"
+            }
+        }
         viewModelScope.launch {
             trackFlow.collect {
                 // 换曲/换集：不清零（记忆每集选轨，S1-3 M）；歌词整体替换，列表必须直接归位

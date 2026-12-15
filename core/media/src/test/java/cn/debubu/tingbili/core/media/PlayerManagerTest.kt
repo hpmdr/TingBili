@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.delay
@@ -1863,6 +1864,77 @@ class PlayerManagerTest {
         assertTrue(playerManager.state.value.isPlaying)
         assertTrue(fakePlayer.playCalls > playCallsBefore)
         assertEquals(1L, playerManager.state.value.currentTrack?.cid)
+        playerManager.release()
+    }
+
+    @Test
+    fun `tick rollback emits diagnostic notice with throttle`() = runTest {
+        // 诊断用（扫光回退取证）：热路径回拨必须上报且状态照常透传，提示条 10s 节流、计数照累
+        playerManager.testScope = this
+        var now = 0L
+        playerManager.clock = { now }
+        playerManager.play(listOf(Track("BV1", 1, "t", "a", "", durationMs = 600_000, subtitleUrl = null)), 0)
+        fakePlayer.play()
+        fakePlayer.setCurrentPosition(10_000L)
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(10_000L, playerManager.state.value.positionMs)
+        // 走真事件把抑制窗口清零（停播事件 → grace=0，公开行为）：
+        // 之后 tick 的回拨判定不再受 play 尾部异步赋值的时序影响，完全确定
+        fakePlayer.storedListener?.onIsPlayingChanged(false)
+        runCurrent()
+        now = 5_000L
+        val seen = mutableListOf<PositionRollback>()
+        val job = backgroundScope.launch { playerManager.rollbackNotices.collect { seen += it } }
+        runCurrent()
+        // 回拨 300ms：上报 + 状态照常透传（诊断不改行为）
+        fakePlayer.setCurrentPosition(9_700L)
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(9_700L, playerManager.state.value.positionMs)
+        assertEquals(1, seen.size)
+        assertEquals(300L, seen[0].gapMs)
+        assertEquals(1L, seen[0].count)
+        // 节流窗内再回拨：计数涨但不提示
+        fakePlayer.setCurrentPosition(9_400L)
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(1, seen.size)
+        // 节流窗外再回拨：提示第 3 次（第 2 次只计了数）
+        now += 11_000L
+        fakePlayer.setCurrentPosition(9_100L)
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(2, seen.size)
+        assertEquals(300L, seen[1].gapMs)
+        assertEquals(3L, seen[1].count)
+        job.cancel()
+        playerManager.release()
+    }
+
+    @Test
+    fun `tick rollback ignores user seek scale jumps`() = runTest {
+        // 2s 级回拨一定是真 seek/回卷，不是音频时钟修正：不上报、不打扰用户
+        playerManager.testScope = this
+        var now = 0L
+        playerManager.clock = { now }
+        playerManager.play(listOf(Track("BV1", 1, "t", "a", "", durationMs = 600_000, subtitleUrl = null)), 0)
+        fakePlayer.play()
+        fakePlayer.setCurrentPosition(30_000L)
+        advanceTimeBy(600L)
+        runCurrent()
+        fakePlayer.storedListener?.onIsPlayingChanged(false)
+        runCurrent()
+        now = 5_000L
+        val seen = mutableListOf<PositionRollback>()
+        val job = backgroundScope.launch { playerManager.rollbackNotices.collect { seen += it } }
+        runCurrent()
+        fakePlayer.setCurrentPosition(10_000L)
+        advanceTimeBy(600L)
+        runCurrent()
+        assertEquals(10_000L, playerManager.state.value.positionMs)
+        assertEquals(0, seen.size)
+        job.cancel()
         playerManager.release()
     }
 

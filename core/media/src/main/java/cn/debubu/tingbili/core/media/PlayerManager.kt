@@ -30,8 +30,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -51,6 +54,17 @@ import kotlin.math.abs
  * Step seek respects PreferencesRepository.stepSec.
  * 传输层为 PlayerHandle（生产经 MediaController），ExoPlayer 唯一释放权在 Service。
  */
+/**
+ * 诊断用（扫光回退取证）：位置源自发回拨。定案后（修或不修）连上报链路一起删。
+ * [count] 是进程内累计次数，方便用户口述“第几次”对照扫光目击。
+ */
+data class PositionRollback(
+    val fromMs: Long,
+    val toMs: Long,
+    val gapMs: Long,
+    val count: Long,
+)
+
 @Singleton
 class PlayerManager @Inject constructor(
     private val transport: PlayerHandle,
@@ -144,6 +158,16 @@ class PlayerManager @Inject constructor(
     private var positionSyncGraceUntilMs = 0L
 
     /**
+     * 诊断用（扫光回退取证，行为未定案前只观测）：位置源自发回拨事件。
+     * VM 收到后转提示条给用户看，logcat 留档；定案后（修或不修）整套连测试一起删。
+     */
+    private val _rollbackNotices = MutableSharedFlow<PositionRollback>(extraBufferCapacity = 1)
+    val rollbackNotices: SharedFlow<PositionRollback> = _rollbackNotices.asSharedFlow()
+    private var rollbackCount = 0L
+    // 初始即允许提示：首次回拨必须上报，不能依赖墙钟足够大（单测虚拟时钟从 0 起）
+    private var lastRollbackNoticeAtMs = -ROLLBACK_NOTICE_THROTTLE_MS
+
+    /**
      * 深度睡眠时钟：elapsedRealtime（含深度睡眠）- uptimeMillis（不含），
      * 两次采样的差值就是"设备真睡了多久"，不受改时钟影响。单测可注入。
      */
@@ -184,6 +208,8 @@ class PlayerManager @Inject constructor(
         }
         override fun onTick(positionMs: Long, bufferedMs: Long) {
             // 纯内存态更新：持久化并入节流落盘，这里不再碰 DataStore
+            // 热路径无门限直写：回拨原样透传，诊断钩子记一笔（VM 转提示条给用户看）
+            notePositionRollback(_state.value.positionMs, positionMs, force = false)
             _state.update {
                 it.copy(
                     positionMs = positionMs,
@@ -612,8 +638,34 @@ class PlayerManager @Inject constructor(
         if (transport.mediaItemCount == 0) return s.positionMs
         if (!force && clock() < positionSyncGraceUntilMs) return s.positionMs
         if (p < 0L || abs(p - s.positionMs) < POSITION_SYNC_EPS_MS) return s.positionMs
+        notePositionRollback(s.positionMs, p, force)
         _state.update { it.copy(positionMs = p) }
         return p
+    }
+
+    /**
+     * 诊断用（扫光回退取证）：记录位置源自发回拨。只收
+     * [POSITION_SYNC_EPS_MS, ROLLBACK_REPORT_MAX_MS] 窗口：200ms 以下到不了 UI；
+     * 1500ms 以上一定是真 seek/回卷（用户手势或单曲循环），不是音频时钟修正，不掺进数据。
+     * force 对表（seek/play 后 transport 未跟上）和抑制窗口内的不算——那是用户动作相邻的旧值。
+     * 提示条 10s 节流（蓝牙抖动密集时不刷屏），计数照累，log 每条都记方便事后对时间。
+     */
+    private fun notePositionRollback(fromMs: Long, toMs: Long, force: Boolean) {
+        val gap = fromMs - toMs
+        if (gap < POSITION_SYNC_EPS_MS || gap > ROLLBACK_REPORT_MAX_MS) return
+        if (force) return
+        if (clock() < positionSyncGraceUntilMs) return
+        rollbackCount++
+        Log.i(
+            "TingBiliAudio",
+            "posRollback: ${fromMs}->${toMs} gap=${gap} count=${rollbackCount} " +
+                "offload=${AudioPipelineMonitor.offloadEverActive.value} " +
+                "underruns=${AudioPipelineMonitor.audioUnderruns.value}",
+        )
+        val now = clock()
+        if (now - lastRollbackNoticeAtMs < ROLLBACK_NOTICE_THROTTLE_MS) return
+        lastRollbackNoticeAtMs = now
+        _rollbackNotices.tryEmit(PositionRollback(fromMs, toMs, gap, rollbackCount))
     }
 
     /** 冷却判定：0 表示本次进程还没 realign 过，不算冷却中。 */
@@ -1808,6 +1860,10 @@ class PlayerManager @Inject constructor(
         const val REALIGN_COOLDOWN_MS = 60_000L
         /** 位置对表死区：小于它不写回，避免 tick 抖动带来无意义重组 */
         const val POSITION_SYNC_EPS_MS = 200L
+        /** 回拨观测上限：超过它一定是真 seek/回卷，不是音频时钟修正，不上报 */
+        const val ROLLBACK_REPORT_MAX_MS = 1_500L
+        /** 回拨提示节流：蓝牙抖动密集时最多 10s 提示一次（计数照累） */
+        const val ROLLBACK_NOTICE_THROTTLE_MS = 10_000L
         /** seek/play 后暂停采样的抑制窗口：控制器缓存可能还没跟上 */
         const val POSITION_SYNC_GRACE_MS = 1_000L
         /** 深度睡眠超过它才考虑重建音频路径（暂停一晚不算：不 seek） */
