@@ -171,6 +171,19 @@ object DatabaseModule {
         }
     }
 
+    /**
+     * v25：历史补 playbackMode（模式跟播单走）。旧行默认 0=顺序——旧版没有按列表存模式，
+     * 只有当前队列那一份在 PlayQueueSnapshot 里，恢复播放后下一次落盘自然回填真实模式，
+     * 不按快照猜其他列表。数据零丢失。
+     */
+    internal val MIGRATION_24_25 = object : Migration(24, 25) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `HistoryEntity` ADD COLUMN `playbackMode` INTEGER NOT NULL DEFAULT 0"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): TingBiliDatabase {
@@ -187,6 +200,7 @@ object DatabaseModule {
                 MIGRATION_21_22,
                 MIGRATION_22_23,
                 MIGRATION_23_24,
+                MIGRATION_24_25,
             )
         // 发版纪律：删库只允许可调试包（debug；perfDebug 是 isDebuggable=false，视同 release）。
         // release 缺 Migration 必须当场崩（fail fast 进测试报告），绝不允许静默清全量用户数据。

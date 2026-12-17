@@ -70,6 +70,22 @@ class FavoriteFolderViewModel @Inject constructor(
         .map { list -> list.latestPerTrack() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** 本夹自己的历史行：「继续播放」只认它，别的列表听过夹内某集不会让本夹亮继续。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val ownHistory: StateFlow<HistoryEntity?> = tracks
+        .map { list -> list.map { it.bvid }.distinct() }
+        .distinctUntilChanged()
+        .flatMapLatest { bvids ->
+            if (bvids.isEmpty()) flowOf(emptyList())
+            else historyRepository.observeByBvids(bvids)
+        }
+        .map { list ->
+            list.firstOrNull {
+                it.sourceType == HistoryEntity.SOURCE_FOLDER && it.sourceId == folderId.toString()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -93,16 +109,17 @@ class FavoriteFolderViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val focus: StateFlow<TrackFocus?> =
-        combine(tracks, progress, playingTrack) { list, prog, playing ->
+        combine(tracks, ownHistory, playingTrack) { list, own, playing ->
             fun keyOf(e: FavoriteTrackEntity) = "${e.bvid}:${e.cid}"
             fun idxOfKey(k: String) = list.indexOfFirst { keyOf(it) == k }.takeIf { i -> i >= 0 }
 
             playing?.key?.let { idxOfKey(it) }?.let { return@combine TrackFocus(it, isPlaying = true) }
 
-            list.filter { prog.containsKey(keyOf(it)) }
-                .maxByOrNull { prog[keyOf(it)]?.updatedAt ?: 0L }
-                ?.let { idxOfKey(keyOf(it)) }
-                ?.let { TrackFocus(it, isPlaying = false) }
+            // 只认本夹历史行：行记的那集还在本夹里才亮「继续播放」
+            val ownIdx = own?.let { row ->
+                list.indexOfFirst { it.bvid == row.bvid && it.cid == row.cid }
+            }?.takeIf { it >= 0 } ?: return@combine null
+            TrackFocus(ownIdx, isPlaying = false)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun consumeMessage() {

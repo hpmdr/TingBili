@@ -36,6 +36,8 @@ data class HistoryEntity(
     val sourceId: String = bvid,
     /** 播放时的来源名快照（收藏夹名 / BV 标题）；不实时跟着改名 */
     val sourceTitle: String? = null,
+    /** 本播单的播放模式（0=顺序，1=随机，2=单曲循环）；旧行默认 0=顺序 */
+    val playbackMode: Int = 0,
 ) {
     companion object {
         const val SOURCE_BV = 0

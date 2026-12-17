@@ -68,8 +68,11 @@ class PlayerManagerTest {
             if (failSetMediaItems) throw IllegalStateException(failErrorMessage)
             mediaItems = items; this.startIndex = startIndex; _currentIdx = startIndex; _pos = startPositionMs
             setMediaItemsCalls++
+            onSetMediaItems?.invoke()
         }
         var failSetMediaItems = false
+        /** 测试钩子：模拟 setMediaItems 后 transition 事件先把历史行位置刷成 0 的竞态时序。 */
+        var onSetMediaItems: (() -> Unit)? = null
         var replaceCalls = 0
         override fun replaceMediaItem(index: Int, item: MediaItem) {
             replaceCalls++
@@ -174,7 +177,8 @@ class PlayerManagerTest {
         private val map = mutableMapOf<String, HistoryEntity>()
         private fun key(e: HistoryEntity) = "${e.sourceType}:${e.sourceId}"
         override suspend fun insertAll(rows: List<HistoryEntity>) {}
-        override suspend fun save(e: HistoryEntity) { saved.add(e); map[key(e)] = e }
+        override suspend fun save(e: HistoryEntity) { put(e) }
+        fun put(e: HistoryEntity) { saved.add(e); map[key(e)] = e }
         override suspend fun getSource(sourceType: Int, sourceId: String): HistoryEntity? =
             map["$sourceType:$sourceId"]
         override suspend fun getLatestForTrack(bvid: String, cid: Long): HistoryEntity? =
@@ -835,6 +839,124 @@ class PlayerManagerTest {
         // 从收藏夹 7 起播，但夹记录不存在 → 回退该分 P 最近一条
         playerManager.play(tracks, 0, "胖宝宝", sourceFolderId = 7L)
         assertEquals(4_000L, fakePlayer.currentPosition)
+        playerManager.release()
+    }
+
+    @Test
+    fun `play captures history position before setMediaItems race overwrites row`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        val row = HistoryEntity(
+            bvid = "BV1", cid = 1, positionMs = 6_000,
+            sourceType = HistoryEntity.SOURCE_BV, sourceId = "BV1",
+        )
+        fakeHistory.save(row)
+        // 模拟 transition 事件在起播后先把历史行位置刷成 0：修复后位置在 setMediaItems 前捕获、
+        // 并作为初始位置传入，行被改也不影响本次续播落点。
+        fakePlayer.onSetMediaItems = { fakeHistory.put(row.copy(positionMs = 0L)) }
+        val tracks = listOf(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        playerManager.play(tracks, 0)
+        runCurrent()
+        assertEquals(6_000L, fakePlayer.currentPosition)
+        assertEquals(6_000L, playerManager.state.value.positionMs)
+        playerManager.release()
+    }
+
+    @Test
+    fun `play restores repeat one from BV source history`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        fakeHistory.save(
+            HistoryEntity(
+                bvid = "BV1",
+                cid = 2,
+                positionMs = 3_000,
+                sourceType = HistoryEntity.SOURCE_BV,
+                sourceId = "BV1",
+                playbackMode = PlaybackMode.REPEAT_ONE.code,
+            )
+        )
+        val tracks = listOf(
+            Track("BV1", 1, "p1", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 2, "p2", "a", "", durationMs = 10_000, subtitleUrl = null),
+        )
+        playerManager.play(tracks, 1)
+        assertEquals(PlaybackMode.REPEAT_ONE, playerManager.state.value.playbackMode)
+        assertEquals(Player.REPEAT_MODE_ONE, fakePlayer.repeatMode)
+        assertEquals(3_000L, fakePlayer.currentPosition)
+        playerManager.release()
+    }
+
+    @Test
+    fun `play restores shuffle from folder source history`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        fakeHistory.save(
+            HistoryEntity(
+                bvid = "BV9",
+                cid = 1,
+                positionMs = 0,
+                sourceType = HistoryEntity.SOURCE_FOLDER,
+                sourceId = "7",
+                playbackMode = PlaybackMode.SHUFFLE.code,
+            )
+        )
+        val tracks = listOf(
+            Track("BV9", 1, "p1", "a", "", durationMs = 10_000, subtitleUrl = null),
+            Track("BV1", 1, "p2", "a", "", durationMs = 10_000, subtitleUrl = null),
+        )
+        playerManager.play(tracks, 0, "我的最爱", sourceFolderId = 7L)
+        runCurrent()
+        assertEquals(PlaybackMode.SHUFFLE, playerManager.state.value.playbackMode)
+        assertEquals(true, playerManager.state.value.shuffleEnabled)
+        assertEquals(PlaybackMode.SHUFFLE.code, fakePlayQueue.snapshot?.playbackMode)
+        playerManager.release()
+    }
+
+    @Test
+    fun `play mode stays isolated per playlist`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        // BV 列表的历史是单曲循环，但这次从收藏夹 7 起播（夹内无历史行）：模式不借 BV 行的
+        fakeHistory.save(
+            HistoryEntity(
+                bvid = "BV1",
+                cid = 1,
+                positionMs = 4_000,
+                sourceType = HistoryEntity.SOURCE_BV,
+                sourceId = "BV1",
+                playbackMode = PlaybackMode.REPEAT_ONE.code,
+            )
+        )
+        val tracks = listOf(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        playerManager.play(tracks, 0, "收藏夹", sourceFolderId = 7L)
+        assertEquals(PlaybackMode.SEQUENTIAL, playerManager.state.value.playbackMode)
+        // 位置仍按单集最近一条续播（单集层记忆不按队列隔离）
+        assertEquals(4_000L, fakePlayer.currentPosition)
+        playerManager.release()
+    }
+
+    @Test
+    fun `play uses explicit mode when source has no history`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        val tracks = listOf(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        playerManager.play(tracks, 0, playbackMode = PlaybackMode.REPEAT_ONE)
+        assertEquals(PlaybackMode.REPEAT_ONE, playerManager.state.value.playbackMode)
+        playerManager.release()
+    }
+
+    @Test
+    fun `setPlaybackMode flushes history with new mode`() = runTest {
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        val tracks = listOf(Track("BV1", 1, "t", "a", "", durationMs = 10_000, subtitleUrl = null))
+        playerManager.play(tracks, 0)
+        fakeHistory.saved.clear()
+        playerManager.setPlaybackMode(PlaybackMode.REPEAT_ONE)
+        runCurrent()
+        assertEquals(PlaybackMode.REPEAT_ONE.code, fakeHistory.saved.last().playbackMode)
+        assertEquals(HistoryEntity.SOURCE_BV, fakeHistory.saved.last().sourceType)
         playerManager.release()
     }
 

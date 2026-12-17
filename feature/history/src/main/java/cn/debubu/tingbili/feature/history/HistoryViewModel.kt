@@ -8,6 +8,7 @@ import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.data.model.toTrack
 import cn.debubu.tingbili.core.data.repository.FavoritesRepository
+import cn.debubu.tingbili.core.media.PlaybackMode
 import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.data.bilibili.BiliRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -139,6 +140,7 @@ class HistoryViewModel @Inject constructor(
             folder.name,
             startPositionMs = h.positionMs.coerceAtLeast(0L),
             sourceFolderId = folderId,
+            playbackMode = PlaybackMode.fromCode(h.playbackMode),
         )
         return true
     }
@@ -166,6 +168,7 @@ class HistoryViewModel @Inject constructor(
             idx,
             "播放历史",
             startPositionMs = h.positionMs.coerceAtLeast(0L),
+            playbackMode = PlaybackMode.fromCode(h.playbackMode),
         )
     }
 

@@ -87,6 +87,12 @@ class BvFavoriteViewModel @Inject constructor(
             .map { list -> list.latestPerTrack() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** 本 BV 列表自己的历史行，与详情页共用同一行（两页是同一个 BV 列表的两个入口）。 */
+    val ownHistory: StateFlow<HistoryEntity?> =
+        historyRepository.observeByBvid(bvid)
+            .map { list -> list.firstOrNull { it.sourceType == HistoryEntity.SOURCE_BV && it.sourceId == bvid } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val playingTrack: StateFlow<PlayingTrack?> = player.state
         .map { s ->
             if (s.isPlaying || s.isLoading) {
@@ -98,16 +104,16 @@ class BvFavoriteViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val focus: StateFlow<TrackFocus?> =
-        combine(pages, progress, playingTrack) { list, prog, playing ->
+        combine(pages, ownHistory, playingTrack) { list, own, playing ->
             fun keyOf(e: BvFavoritePageEntity) = "${e.bvid}:${e.cid}"
             fun idxOfKey(k: String) = list.indexOfFirst { keyOf(it) == k }.takeIf { i -> i >= 0 }
 
             playing?.key?.let { idxOfKey(it) }?.let { return@combine TrackFocus(it, isPlaying = true) }
 
-            list.filter { prog.containsKey(keyOf(it)) }
-                .maxByOrNull { prog[keyOf(it)]?.updatedAt ?: 0L }
-                ?.let { idxOfKey(keyOf(it)) }
-                ?.let { TrackFocus(it, isPlaying = false) }
+            // 只认本 BV 列表自己的历史行（与详情页共用一份），别的队列的进度不点亮本页
+            val ownIdx = own?.let { row -> list.indexOfFirst { it.cid == row.cid } }
+                ?.takeIf { it >= 0 } ?: return@combine null
+            TrackFocus(ownIdx, isPlaying = false)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {

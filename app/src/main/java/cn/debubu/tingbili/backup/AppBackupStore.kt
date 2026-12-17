@@ -229,7 +229,7 @@ private fun BvFavoritePageEntity.toBackup(): BvPageBackup =
     BvPageBackup(bvid, cid, pageIndex, title, durationMs, firstFrame, order)
 
 private fun HistoryEntity.toBackup(): HistoryBackup =
-    HistoryBackup(bvid, cid, positionMs, updatedAt, listenDurationMs, sourceType, sourceId, sourceTitle)
+    HistoryBackup(bvid, cid, positionMs, updatedAt, listenDurationMs, sourceType, sourceId, sourceTitle, playbackMode)
 
 private fun BvFavoriteBackup.toEntity(): BvFavoriteEntity =
     BvFavoriteEntity(bvid, title, author, authorMid, cover, durationMs, pageCount, addedAt, lastSyncedAt)
@@ -252,6 +252,8 @@ private fun HistoryBackup.toEntity(folderIdMap: Map<Long, Long>): HistoryEntity 
         sourceType = sourceType,
         sourceId = mappedSourceId,
         sourceTitle = sourceTitle,
+        // 旧备份缺字段为默认 0；异常 code 钳回合法模式，防手改备份把脏值写进库
+        playbackMode = cn.debubu.tingbili.core.media.PlaybackMode.fromCode(playbackMode).code,
     )
 }
 

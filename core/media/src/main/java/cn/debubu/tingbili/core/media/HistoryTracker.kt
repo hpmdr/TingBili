@@ -45,6 +45,9 @@ class HistoryTracker(
         /** 当前队列来源标题（收藏夹名）；非收藏夹来源可为 null。 */
         fun sourceTitle(): String? = null
 
+        /** 当前队列的播放模式，随历史一起按播单落盘。 */
+        fun playbackMode(): PlaybackMode = PlaybackMode.SEQUENTIAL
+
         /**
          * 检测到「墙钟流逝 ≫ 播放位置前进」：进程被系统冻结/深度睡眠期间
          * DSP 仍独立推进，恢复后位置源可能已和实际出声脱节，调用方决定是否重同步。
@@ -241,6 +244,7 @@ class HistoryTracker(
                     sourceType = source.type,
                     sourceId = source.id,
                     sourceTitle = source.title,
+                    playbackMode = l.playbackMode().code,
                 ),
             )
         } catch (_: Exception) {

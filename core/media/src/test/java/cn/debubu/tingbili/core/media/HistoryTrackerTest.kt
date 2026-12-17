@@ -71,6 +71,7 @@ class HistoryTrackerTest {
         var lastTickPos: Long? = null
         var folderId: Long? = null
         var folderTitle: String? = null
+        var mode: PlaybackMode = PlaybackMode.SEQUENTIAL
         val persisted = mutableListOf<Long>()
         val stalls = mutableListOf<Pair<Long, Long>>()
         val samples = mutableListOf<Long>()
@@ -78,6 +79,7 @@ class HistoryTrackerTest {
         override fun statePositionMs(): Long = statePos
         override fun sourceFolderId(): Long? = folderId
         override fun sourceTitle(): String? = folderTitle
+        override fun playbackMode(): PlaybackMode = mode
         override fun onTick(positionMs: Long, bufferedMs: Long) { lastTickPos = positionMs }
         override fun onPositionSampled(positionMs: Long) { samples += positionMs }
         override suspend fun onPersistPosition(pos: Long) { persisted += pos }
@@ -233,6 +235,19 @@ class HistoryTrackerTest {
         runCurrent()
         assertTrue(dao.saved.isNotEmpty())
         assertEquals(5000L, dao.saved.first().positionMs)
+        tracker.release()
+    }
+
+    @Test
+    fun `flush writes listener playback mode`() = runTest {
+        val transport = FakeTransport()
+        val dao = FakeHistory()
+        val listener = FakeListener(track(), 5000L).apply { mode = PlaybackMode.REPEAT_ONE }
+        val tracker = HistoryTracker(transport, dao)
+        tracker.attach(this, listener)
+        tracker.flush()
+        runCurrent()
+        assertEquals(PlaybackMode.REPEAT_ONE.code, dao.saved.first().playbackMode)
         tracker.release()
     }
 

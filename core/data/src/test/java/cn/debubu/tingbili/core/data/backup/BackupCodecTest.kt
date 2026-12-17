@@ -37,7 +37,7 @@ class BackupCodecTest {
                 tracks = listOf(TrackBackup(1, "BV1", 1001, "曲目", pageCount = 3, firstFrame = "https://first")),
                 bvFavorites = listOf(BvFavoriteBackup("BV1", "合集")),
                 bvPages = listOf(BvPageBackup("BV1", 1001, 1, "P1")),
-                history = listOf(HistoryBackup("BV1", 1001, 5000, 1000, 3000, 0, "BV1")),
+                history = listOf(HistoryBackup("BV1", 1001, 5000, 1000, 3000, 0, "BV1", playbackMode = 2)),
                 auth = AuthBackup("SESS", "JCT", 42, "user", extras = mapOf("buvid3" to "b3")),
             ),
         )
@@ -75,6 +75,26 @@ class BackupCodecTest {
         """.trimIndent()
         val decoded = BackupCodec.decode(raw).getOrThrow()
         assertEquals(20, decoded.data.settings.stepSec)
+    }
+
+    @Test
+    fun `old backup history without playbackMode decodes with default sequential`() {
+        val raw = """
+            {
+              "format": "tingbili-backup",
+              "formatVersion": 1,
+              "data": {
+                "history": [
+                  {"bvid": "BV1", "cid": 1001, "positionMs": 5000, "updatedAt": 1000,
+                   "listenDurationMs": 3000, "sourceType": 0, "sourceId": "BV1", "sourceTitle": "合集"}
+                ]
+              }
+            }
+        """.trimIndent()
+        val decoded = BackupCodec.decode(raw).getOrThrow()
+        val history = decoded.data.history.single()
+        assertEquals(5000L, history.positionMs)
+        assertEquals(0, history.playbackMode)
     }
 
     @Test

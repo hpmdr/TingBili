@@ -184,6 +184,7 @@ class PlayerManager @Inject constructor(
         override fun statePositionMs(): Long = _state.value.positionMs
         override fun sourceFolderId(): Long? = queueManager.sourceFolderId
         override fun sourceTitle(): String? = _state.value.sourceTitle
+        override fun playbackMode(): PlaybackMode = queueManager.playbackMode
 
         /**
          * 进程被系统冻结期间 DSP 仍在出声，解冻后位置源可能落后于实际播放。
@@ -1012,6 +1013,8 @@ class PlayerManager @Inject constructor(
             queueManager.setShuffleOrder(buildShuffleOrder(queue.size, currentIndex))
         }
         applyShuffleToTransport()
+        // 模式属于这个播单：不等 10s 节流立刻刷历史，改完就杀进程也不会丢
+        historyTracker.flush()
     }
 
     /** 兼容旧的随机开关入口（测试/历史调用）：等价于切到或切出随机模式。 */
@@ -1201,6 +1204,8 @@ class PlayerManager @Inject constructor(
         startPositionMs: Long? = null,
         /** 队列来源收藏夹 id：非空时队列会跟随该夹实时同步（[syncFolderQueue]） */
         sourceFolderId: Long? = null,
+        /** 兜底播放模式：目标列表已有历史行时以历史行模式为准，查不到才用它（历史页恢复用） */
+        playbackMode: PlaybackMode? = null,
     ) {
         if (tracks.isEmpty()) return
         // 防重入：正在加载时忽略新的播放请求
@@ -1229,6 +1234,22 @@ class PlayerManager @Inject constructor(
             // 期间历史 tick 若看到“新曲目 + 旧收藏夹”会把新曲写成旧来源。
             val resolvedSourceTitle = sourceTitle?.takeIf { it.isNotBlank() }
             queueManager.setSource(resolvedSourceTitle, sourceFolderId)
+            // 播放模式与续播位置都要在 setMediaItems 之前按目标列表定死：
+            // - 模式：优先目标列表自己的历史行，查不到才用兜底模式；
+            // - 位置：作为 setMediaItems 的初始位置交给播放器。缓冲中再 seek 大位置可能被丢弃
+            //   （真机实测 1:11:45 续播丢失、小位置正常），且 setMediaItems 触发的 transition
+            //   若在事后 seek 之前先把 0 刷进历史行，事后查到的也会是 0。
+            val startTrack0 = tracks[safeIndex]
+            val startHistory = sourceHistoryFor(startTrack0, sourceFolderId)
+            val resolvedPlaybackMode = startHistory?.let { PlaybackMode.fromCode(it.playbackMode) }
+                ?: playbackMode ?: PlaybackMode.SEQUENTIAL
+            val capturedStartPositionMs = when {
+                startPositionMs != null -> startPositionMs
+                startHistory != null && startHistory.bvid == startTrack0.bvid && startHistory.cid == startTrack0.cid ->
+                    startHistory.positionMs
+                startTrack0.cid != 0L -> latestHistoryPositionMs(startTrack0)
+                else -> 0L // cid=0 的搜索轨解析出真实分P后再兜底 seek（见起播后）
+            }
 
             // 乐观更新：URL 逐个解析很慢，先让播放页/mini-player 立刻显示队列归属。
             // 进度与时长一并换成新曲目的，避免「新标题配旧进度」。
@@ -1240,10 +1261,11 @@ class PlayerManager @Inject constructor(
                     sourceTitle = resolvedSourceTitle,
                     sourceFolderId = sourceFolderId,
                     playOrder = PlayOrder.FORWARD,
-                    playbackMode = PlaybackMode.SEQUENTIAL,
-                    shuffleEnabled = false,
+                    playbackMode = resolvedPlaybackMode,
+                    shuffleEnabled = resolvedPlaybackMode == PlaybackMode.SHUFFLE,
                     isPlaying = false,
-                    positionMs = startPositionMs?.coerceAtLeast(0L) ?: 0L,
+                    positionMs = capturedStartPositionMs.coerceAtLeast(0L)
+                        .coerceAtMost(tracks[safeIndex].durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE),
                     bufferedPositionMs = 0L,
                     durationMs = tracks[safeIndex].durationMs,
                 )
@@ -1258,10 +1280,8 @@ class PlayerManager @Inject constructor(
             val audioQuality = prefs.audioQuality.first()
             val startIndex = safeIndex
             val playableTracks = resolved
-            val resolvedStartPosition = startPositionMs
-                ?.coerceAtLeast(0L)
-                ?.coerceAtMost(playableTracks[startIndex].durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
-                ?: 0L
+            val resolvedStartPosition = capturedStartPositionMs.coerceAtLeast(0L)
+                .coerceAtMost(playableTracks[startIndex].durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE)
 
             // 持久化队列与起点，供下次冷启动恢复（Room 单行原子快照 + DataStore 进度）
             queueManager.setActiveQueue(
@@ -1270,10 +1290,15 @@ class PlayerManager @Inject constructor(
                 resolvedSourceTitle,
                 sourceFolderId,
                 playOrder = PlayOrder.FORWARD,
-                playbackMode = PlaybackMode.SEQUENTIAL,
+                playbackMode = resolvedPlaybackMode,
             )
+            randomMode = prefs.randomPlayMode.first()
+            if (resolvedPlaybackMode == PlaybackMode.SHUFFLE && randomMode == RandomPlayMode.SHUFFLE) {
+                // 恢复随机：以起播集为第一位重开一轮牌序（原牌序只属于上次的队列快照，不跨列表搬）
+                queueManager.setShuffleOrder(buildShuffleOrder(playableTracks.size, startIndex))
+            }
             persistPosition(resolvedStartPosition)
-            // 新队列：顺序模式默认正序、随机开关默认关；把 transport 的旧随机状态清掉
+            // 先清 transport 旧随机状态，下面 applyShuffleToTransport 按恢复出的模式重设（含单曲循环）
             transport.shuffleModeEnabled = false
             transport.setMediaItems(
                 playableTracks.mapIndexed { i, track ->
@@ -1302,8 +1327,8 @@ class PlayerManager @Inject constructor(
                     sourceTitle = resolvedSourceTitle,
                     sourceFolderId = sourceFolderId,
                     playOrder = PlayOrder.FORWARD,
-                    playbackMode = PlaybackMode.SEQUENTIAL,
-                    shuffleEnabled = false,
+                    playbackMode = resolvedPlaybackMode,
+                    shuffleEnabled = resolvedPlaybackMode == PlaybackMode.SHUFFLE,
                     isPlaying = true,
                     isLoading = false,
                     positionMs = resolvedStartPosition,
@@ -1313,10 +1338,9 @@ class PlayerManager @Inject constructor(
                 )
             }
 
-            if (startPositionMs != null) {
-                persistPosition(resolvedStartPosition)
-            } else {
-                // 自动续播：优先当前来源（收藏夹/BV）的历史；没有就取该分 P 最近一条
+            if (startPositionMs == null && resolvedStartPosition == 0L) {
+                // 兜底 seek 只留给 cid=0 的搜索轨：起播前拿不到真实分P，setMediaItems 已从 0 起播，
+                // 解析出 cid 后再按通例（优先当前来源、否则该分 P 最近一条）seek 过去。
                 val startTrack = playableTracks[startIndex]
                 val saved = savedHistoryFor(startTrack, sourceFolderId)
                 if (saved != null && saved.positionMs > 0L) {
@@ -1357,6 +1381,7 @@ class PlayerManager @Inject constructor(
         sourceTitle: String? = null,
         startPositionMs: Long? = null,
         sourceFolderId: Long? = null,
+        playbackMode: PlaybackMode? = null,
     ): Boolean {
         if (tracks.isEmpty()) return true
         val safeIndex = index.coerceIn(0, tracks.lastIndex)
@@ -1369,8 +1394,29 @@ class PlayerManager @Inject constructor(
                 return true
             }
         }
-        play(tracks, index, sourceTitle, startPositionMs, sourceFolderId)
+        play(tracks, index, sourceTitle, startPositionMs, sourceFolderId, playbackMode)
         return false
+    }
+
+    /**
+     * 目标来源（收藏夹/BV）的历史行，起播模式与续播位置的共同来源（必须在 setMediaItems 之前读）。
+     * 模式是列表的、与这一集是不是行里记的那一集无关；位置则只在行里记的就是这一集时才用（见 play）。
+     */
+    private suspend fun sourceHistoryFor(track: Track, sourceFolderId: Long?): HistoryEntity? = try {
+        if (sourceFolderId != null) {
+            historyDao.getSource(HistoryEntity.SOURCE_FOLDER, sourceFolderId.toString())
+        } else {
+            historyDao.getSource(HistoryEntity.SOURCE_BV, track.bvid)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 该分 P 跨来源最近一条历史的位置（起播前捕获的续播兜底口径）；没有记 0。 */
+    private suspend fun latestHistoryPositionMs(track: Track): Long = try {
+        historyDao.getLatestForTrack(track.bvid, track.cid)?.positionMs ?: 0L
+    } catch (_: Exception) {
+        0L
     }
 
     /**
@@ -1410,6 +1456,7 @@ class PlayerManager @Inject constructor(
         }
         // 起播前已经把 QueueManager 的来源改成新队列；回滚时一并对齐，避免历史写入错来源
         queueManager.setSource(previous.sourceTitle, previous.sourceFolderId)
+        queueManager.setPlaybackMode(previous.playbackMode)
         _state.value = previous.copy(
             isLoading = false,
             isPlaying = wasPlaying,
@@ -1726,18 +1773,24 @@ class PlayerManager @Inject constructor(
                     }
                 }
             }
+            // play() 初始加载：setMediaItems 的 PLAYLIST_CHANGED 会在缓冲就绪前到达，
+            // 此时 transport.currentPosition 还是 0——覆盖状态或把 0 刷进历史行都会毁掉续播落点。
+            val initialLoad = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                _state.value.isLoading
             queueManager.moveCurrentTo(logical)
             _state.update {
                 it.copy(
                     currentIndex = logical,
                     currentTrack = queue[logical],
-                    positionMs = transport.currentPosition,
+                    positionMs = if (initialLoad) it.positionMs else transport.currentPosition,
                     bufferedPositionMs = transport.bufferedPosition,
                     durationMs = queue[logical].durationMs,
                 )
             }
             // 切歌即时刷一次历史：节流 10s 下，播完一切就落盘，不用等下一 tick
-            effectiveScope().launch { historyTracker.flush() }
+            if (!initialLoad) {
+                effectiveScope().launch { historyTracker.flush() }
+            }
         }
         override fun onPlayingChanged(isPlaying: Boolean) {
             _state.update {

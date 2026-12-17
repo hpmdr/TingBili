@@ -98,6 +98,14 @@ class DetailViewModel @Inject constructor(
         .map { list -> list.latestPerTrack() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    /**
+     * 本 BV 列表自己的历史行（只一行）。详情页与 BV 收藏页是同一个 BV 列表、共用这行；
+     * 「继续播放」只认它，收藏夹等别的列表里听过这一集不点亮本页。
+     */
+    val ownHistory: StateFlow<HistoryEntity?> = historyRepository.observeByBvid(bvid)
+        .map { list -> list.firstOrNull { it.sourceType == HistoryEntity.SOURCE_BV && it.sourceId == bvid } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     /** 正在播放的分P 快照（键 + 整秒进度），用于替代该行的「上次听到」 */
     val playingTrack: StateFlow<PlayingTrack?> = player.state
         .map { s ->
@@ -109,20 +117,20 @@ class DetailViewModel @Inject constructor(
 
     /**
      * 唯一重点项，同时也是「继续播放」的落点：正在播的这一项优先，
-     * 否则取播放记录里最近的一集；都没听过则为 null（按钮回到「播放全部」）。
+     * 否则取本 BV 列表历史行记的那一集；本列表没播过则为 null（按钮回到「播放全部」）。
      */
     val focus: StateFlow<DetailFocus?> =
-        combine(state, progress, playingTrack) { s, prog, playing ->
+        combine(state, ownHistory, playingTrack) { s, own, playing ->
             val list = (s as? DetailUiState.Success)?.tracks ?: return@combine null
             fun keyOf(t: Track) = "${t.bvid}:${t.cid}"
             fun idxOfKey(k: String) = list.indexOfFirst { keyOf(it) == k }.takeIf { i -> i >= 0 }
 
             playing?.key?.let { idxOfKey(it) }?.let { return@combine DetailFocus(it, isPlaying = true) }
 
-            list.filter { prog.containsKey(keyOf(it)) }
-                .maxByOrNull { prog[keyOf(it)]?.updatedAt ?: 0L }
-                ?.let { idxOfKey(keyOf(it)) }
-                ?.let { DetailFocus(it, isPlaying = false) }
+            // 只认本列表历史行：别的队列听过这一集不点亮本页（单集进度仍在行内标签里可见）
+            val ownIdx = own?.let { row -> list.indexOfFirst { it.cid == row.cid } }
+                ?.takeIf { it >= 0 } ?: return@combine null
+            DetailFocus(ownIdx, isPlaying = false)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {

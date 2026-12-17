@@ -10,6 +10,7 @@ import cn.debubu.tingbili.core.data.db.HistoryDao
 import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.media.PlayerHandle
+import cn.debubu.tingbili.core.media.PlaybackMode
 import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.data.bilibili.BiliApi
 import cn.debubu.tingbili.data.bilibili.BiliRepository
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -347,6 +349,35 @@ class DetailViewModelTest {
         assertTrue("重试后期望 Success，实际 $state", state is DetailUiState.Success)
         assertEquals("重试成功", (state as DetailUiState.Success).video.title)
         assertEquals(1, successTracksCount(state))
+    }
+
+    @Test
+    fun `focus ignores folder history and follows own BV row`() = runTest(dispatcher) {
+        // 只有收藏夹队列的历史（且 updatedAt 更新）：不点亮本页「继续播放」
+        fakeDao.save(
+            HistoryEntity(
+                bvid = "BV1", cid = 1, positionMs = 1_000, updatedAt = 200L,
+                sourceType = HistoryEntity.SOURCE_FOLDER, sourceId = "7",
+            )
+        )
+        val vm = vm()
+        // focus 是 WhileSubscribed 的 StateFlow，必须有订阅者才计算
+        val collectJob = launch { vm.focus.collect { } }
+        advanceUntilIdle()
+        assertNull(vm.focus.value)
+
+        // 本 BV 列表行出现（updatedAt 更旧）：焦点落它记的那一集，不被更新的收藏夹行抢走
+        fakeDao.save(
+            HistoryEntity(
+                bvid = "BV1", cid = 2, positionMs = 2_000, updatedAt = 100L,
+                sourceType = HistoryEntity.SOURCE_BV, sourceId = "BV1",
+                playbackMode = PlaybackMode.REPEAT_ONE.code,
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(1, vm.focus.value?.index)
+        assertEquals(false, vm.focus.value?.isPlaying)
+        collectJob.cancel()
     }
 
     private fun successTracksCount(s: DetailUiState.Success): Int = s.tracks.size

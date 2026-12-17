@@ -88,6 +88,8 @@ data class HistoryBackup(
     val sourceType: Int = 0,
     val sourceId: String = "",
     val sourceTitle: String? = null,
+    /** 播放模式（0=顺序，1=随机，2=单曲循环）；旧备份无此字段时默认 0 */
+    val playbackMode: Int = 0,
 )
 
 /**

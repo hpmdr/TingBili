@@ -27,7 +27,9 @@ import androidx.room.RoomDatabase
     //      缓存键才能离线算出来，不必先联网解析）。老行的列表为空，下次播放自然补齐。
     // v24：SubtitleDiskEntity 补 lastAccess 列（命中刷新 LRU；TTL 仍只看 fetchedAt，S2-1）。
     //      破坏性升级（单人测试期口径）：升级即清库，无手写 Migration。
-    version = 24,
+    // v25：HistoryEntity 补 playbackMode 列（播放模式按播单记：顺序/随机/单曲循环）。
+    //      纯加列，旧行默认 0=顺序，手写 Migration 保数据。
+    version = 25,
     exportSchema = false,
 )
 abstract class TingBiliDatabase : RoomDatabase() {
