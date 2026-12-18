@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -200,6 +202,18 @@ class MainActivity : ComponentActivity() {
                 customThemeColorArgb = customThemeColor,
                 darkAmoled = darkThemeStyle == cn.debubu.tingbili.core.data.model.DarkThemeStyle.PURE_BLACK
             ) {
+                // 状态栏/导航栏图标跟随 App 深浅色（官方 WindowInsetsControllerCompat 方案）：
+                // enableEdgeToEdge 的 auto 只看系统模式、且只在 onCreate 判定一次；
+                // Android 10 上 compat 借 systemUiVisibility 位标志设浅色图标，会被
+                // configureTransparentSystemBars 的整段赋值盖掉 —— 故在主题确定后重新设一遍，
+                // 且手动覆盖系统深浅时也能立即反色。旧标记保留不动（HyperOS 防黑条）。
+                SideEffect(darkTheme) {
+                    val controller = WindowCompat.getInsetsController(
+                        this@MainActivity.window, this@MainActivity.window.decorView
+                    )
+                    controller.isAppearanceLightStatusBars = !darkTheme
+                    controller.isAppearanceLightNavigationBars = !darkTheme
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
