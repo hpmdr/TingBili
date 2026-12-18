@@ -155,6 +155,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val darkThemeStyle: Flow<DarkThemeStyle> = ds.data.map { DarkThemeStyle.fromKey(it[DARK_THEME_STYLE]) }
     val customThemeColor: Flow<Int> = ds.data.map { it[CUSTOM_THEME_COLOR] ?: DEFAULT_THEME_COLOR }
     val dynamicColor: Flow<Boolean> = themeMode.map { it == ThemeMode.SYSTEM }
+    // 未设置（首次安装）走 ImageFormat.default() 按系统版本定默认：Android 12+ AVIF、其余 WebP
     val imageFormat: Flow<ImageFormat> = ds.data.map { ImageFormat.fromKey(it[IMAGE_FORMAT]) }
     /** 播放相关封面的来源；只影响播放页、迷你播放器和系统媒体封面。 */
     val coverDisplayMode: Flow<CoverDisplayMode> = ds.data.map { CoverDisplayMode.fromKey(it[COVER_DISPLAY_MODE]) }

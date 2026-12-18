@@ -502,7 +502,7 @@ class PlayerManager @Inject constructor(
 
     @Volatile
     private var coverSettings = CoverSettings(
-        CoverDisplayMode.BV_COVER, true, ImageFormat.AVIF, DEFAULT_AUDIO_QUALITY, true,
+        CoverDisplayMode.BV_COVER, true, ImageFormat.default(), DEFAULT_AUDIO_QUALITY, true,
     )
 
     @Volatile

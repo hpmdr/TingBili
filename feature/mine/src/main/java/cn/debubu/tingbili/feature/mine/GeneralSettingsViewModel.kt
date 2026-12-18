@@ -18,7 +18,7 @@ class GeneralSettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     val imageFormat: StateFlow<ImageFormat> = prefs.imageFormat.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), ImageFormat.AVIF
+        viewModelScope, SharingStarted.WhileSubscribed(5000), ImageFormat.default()
     )
 
     fun setImageFormat(v: ImageFormat) {

@@ -56,7 +56,7 @@ class MeViewModel @Inject constructor(
         viewModelScope, SharingStarted.WhileSubscribed(5000), PreferencesRepository.DEFAULT_AUDIO_QUALITY
     )
     val imageFormat: StateFlow<ImageFormat> = prefs.imageFormat.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), ImageFormat.AVIF
+        viewModelScope, SharingStarted.WhileSubscribed(5000), ImageFormat.default()
     )
     /** 首页推荐词数量（其他设置副标题用） */
     val homeKeywords: StateFlow<List<String>> = prefs.homeKeywords.stateIn(

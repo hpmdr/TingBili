@@ -221,7 +221,7 @@ class MainViewModel @Inject constructor(
     val imageFormat = prefs.imageFormat.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ImageFormat.AVIF,
+        initialValue = ImageFormat.default(),
     )
     val coverDisplayMode = prefs.coverDisplayMode.stateIn(
         scope = viewModelScope,

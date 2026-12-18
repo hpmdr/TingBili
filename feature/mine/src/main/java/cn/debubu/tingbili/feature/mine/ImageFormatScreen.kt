@@ -1,5 +1,6 @@
 package cn.debubu.tingbili.feature.mine
 
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,7 +77,7 @@ fun ImageFormatScreen(
             ) {
                 ImageFormatCard(
                     title = "AVIF",
-                    suffix = ".avif · 默认",
+                    suffix = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ".avif · 默认" else ".avif",
                     tag = "体积最小",
                     sizeLabel = "~80KB",
                     skyTop = Color(0xFF14141E),
@@ -89,7 +90,7 @@ fun ImageFormatScreen(
                 )
                 ImageFormatCard(
                     title = "WebP",
-                    suffix = ".webp · 均衡",
+                    suffix = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ".webp · 均衡" else ".webp · 默认",
                     tag = "均衡省流",
                     sizeLabel = "~120KB",
                     skyTop = Color(0xFF1E3A5F),
@@ -232,7 +233,7 @@ private fun ImageFormatCard(
 private fun ImageFormatDetail(format: ImageFormat) {
     val text = when (format) {
         ImageFormat.AVIF -> "AOM 于 2019 年定稿，编码基于 AV1 视频的帧内编码。体积为三者最小，同样一张 B 站封面约为 JPEG 的三分之一。解码需要 AV1 解码能力：Android 12 起系统支持 AVIF；骁龙 8 Gen1/Gen2 起、天玑 1000/8000/9000 系、Exynos 2100 起、Tensor G2 起等 SoC 提供硬件解码，其余机型由 CPU 软解。"
-        ImageFormat.WEBP -> "Google 于 2010 年发布，编码沿用 VP8/VP9 路线。体积居中，同样封面约为 JPEG 的一半。解码要求低，Android 4.2 起完整支持透明与无损，覆盖机型极广，在本 App 支持的 Android 12+ 上均可显示。压缩率介于 AVIF 与 JPEG 之间。"
+        ImageFormat.WEBP -> "Google 于 2010 年发布，编码沿用 VP8/VP9 路线。体积居中，同样封面约为 JPEG 的一半。解码要求低，Android 4.2 起完整支持透明与无损，覆盖机型极广，在本 App 支持的 Android 10+ 上均可显示。压缩率介于 AVIF 与 JPEG 之间。"
         ImageFormat.JPEG -> "1992 年定稿的标准，采用 DCT 分块有损压缩，是 B 站最早使用的封面格式。体积为三者最大，同样封面约为 AVIF 的 2-3 倍。解码门槛为三者最低、兼容性最强，所有 Android 机型均可显示。"
     }
     val sizeFraction = when (format) {

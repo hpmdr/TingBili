@@ -5,7 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import cn.debubu.tingbili.core.data.model.ImageFormat
 
-val LocalImageFormat = staticCompositionLocalOf { ImageFormat.AVIF }
+val LocalImageFormat = staticCompositionLocalOf { ImageFormat.default() }
 
 /**
  * 图片格式按内容快照：同一内容展示期间切格式不重载（只对后续请求生效）。
