@@ -14,7 +14,7 @@ android {
     }
 
     defaultConfig {
-        minSdk = 31
+        minSdk = 29
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 更新检查基准：打包瞬间墙钟（秒）。每次 configuration 重新求值；
         // debug 包跳过自动检查，手动检查时本地永远最新，所以无影响。

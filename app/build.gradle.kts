@@ -93,7 +93,7 @@ android {
 
     defaultConfig {
         applicationId = "cn.debubu.tingbili"
-        minSdk = 31
+        minSdk = 29
         targetSdk = 37
         // 发版时由 release.yml 传入：APP_VERSION_NAME 取自 tag（如 v1.1.0→1.1.0），
         // APP_VERSION_CODE 取 CI run_number（单调递增即可）；本地默认 1/1.0。

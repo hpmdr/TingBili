@@ -1,5 +1,7 @@
 package cn.debubu.tingbili.feature.mine
 
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.Check
@@ -141,10 +144,15 @@ private fun ThemeColorSettings(
 ) {
     val context = LocalContext.current
     val darkTheme = LocalDarkTheme.current
-    // minSdk 31 起动态取色恒可用，无需再判断 SDK_INT（lint ObsoleteSdkInt）
-    val systemColor = remember(context, darkTheme) {
-        val scheme = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        scheme.primary
+    // 动态取色需 API 31+；低版本「跟随系统」卡片置灰不可选，预览色回退品牌色
+    val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val systemColor = remember(context, darkTheme, dynamicSupported) {
+        if (dynamicSupported) {
+            val scheme = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            scheme.primary
+        } else {
+            brandedColorScheme(Color(PreferencesRepository.DEFAULT_THEME_COLOR), darkTheme).primary
+        }
     }
     var showCustomSheet by remember { mutableStateOf(false) }
 
@@ -154,8 +162,12 @@ private fun ThemeColorSettings(
             themeMode = themeMode,
             customThemeColor = customThemeColor,
             systemColor = systemColor,
+            dynamicSupported = dynamicSupported,
             onThemeModeChange = onThemeModeChange,
             onCustomClick = { showCustomSheet = true },
+            onDynamicUnavailableClick = {
+                Toast.makeText(context, "跟随系统取色需要 Android 12 及以上系统版本", Toast.LENGTH_SHORT).show()
+            },
         )
     }
 
@@ -330,8 +342,10 @@ private fun ThemeColorCards(
     themeMode: ThemeMode,
     customThemeColor: Int,
     systemColor: Color,
+    dynamicSupported: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onCustomClick: () -> Unit,
+    onDynamicUnavailableClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -347,10 +361,13 @@ private fun ThemeColorCards(
         )
         ThemeColorDot(
             title = "跟随系统",
-            hex = "DYNAMIC",
+            hex = if (dynamicSupported) "DYNAMIC" else "Android 12+",
             color = systemColor,
             isSelected = themeMode == ThemeMode.SYSTEM,
-            onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
+            enabled = dynamicSupported,
+            onClick = {
+                if (dynamicSupported) onThemeModeChange(ThemeMode.SYSTEM) else onDynamicUnavailableClick()
+            },
             modifier = Modifier.weight(1f),
         )
         ThemeColorDot(
@@ -372,6 +389,7 @@ private fun ThemeColorDot(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.outlineVariant
@@ -383,6 +401,7 @@ private fun ThemeColorDot(
                 if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
                 else Color.Transparent,
             )
+            .semantics { if (!enabled) disabled() }
             .selectable(
                 selected = isSelected,
                 role = androidx.compose.ui.semantics.Role.RadioButton,
@@ -392,16 +411,23 @@ private fun ThemeColorDot(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier.size(38.dp).clip(CircleShape).background(color)
+            modifier = Modifier.size(38.dp).clip(CircleShape)
+                .background(if (enabled) color else color.copy(alpha = 0.38f))
                 .border(3.dp, Color.White, CircleShape)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
         )
         Spacer(Modifier.height(6.dp))
-        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             hex,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.6f),
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
         )
     }

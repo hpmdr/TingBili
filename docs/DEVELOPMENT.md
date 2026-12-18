@@ -2,7 +2,7 @@
 
 > 普通用户请看 [README](../README.md)，这里只写开发相关的东西。
 
-- 包名 `cn.debubu.tingbili` · `minSdk 31 (Android 12) / targetSdk 37 / compileSdk 37.2 / Java 25`
+- 包名 `cn.debubu.tingbili` · `minSdk 29 (Android 10) / targetSdk 37 / compileSdk 37.2 / Java 25`
 - 技术栈：Kotlin + Compose (Material3, dynamicColor) + Navigation + Hilt + Room + DataStore + Media3 + Retrofit/OkHttp + Coil + Paging3
   （依赖与插件版本统一在 `gradle/libs.versions.toml` 维护，文档里不再重复，免得两处跑偏）
 - 架构：`app` 壳 + `core:ui/media/data/bili-ui` + `feature:home/favorites/history/player/mine/detail/space` + `data:bilibili`（特性模块化 Clean Architecture）
