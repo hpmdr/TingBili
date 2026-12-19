@@ -184,6 +184,45 @@ object DatabaseModule {
         }
     }
 
+    /**
+     * v26：BvFavoriteEntity 补 `sortOrder`，与收藏夹共用统一序号（收藏页混排手动序）。
+     * 迁移内按旧规则（手动夹 `createdAt`、BV `addedAt` 统一时间倒序；同刻文件夹排 BV 前，
+     * 同类同刻按主键升序）回填两表 rank 0..n-1，升级后视觉顺序与迁移前一致；默认夹不参与。
+     */
+    internal val MIGRATION_25_26 = object : Migration(25, 26) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `BvFavoriteEntity` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                """
+                UPDATE `FavoriteFolderEntity` SET `sortOrder` = (
+                    (SELECT COUNT(*) FROM `FavoriteFolderEntity` f2
+                        WHERE f2.`isDefault` = 0 AND f2.`id` != `FavoriteFolderEntity`.`id`
+                          AND (f2.`createdAt` > `FavoriteFolderEntity`.`createdAt`
+                               OR (f2.`createdAt` = `FavoriteFolderEntity`.`createdAt`
+                                   AND f2.`id` < `FavoriteFolderEntity`.`id`)))
+                    + (SELECT COUNT(*) FROM `BvFavoriteEntity` b
+                        WHERE b.`addedAt` > `FavoriteFolderEntity`.`createdAt`)
+                ) WHERE `isDefault` = 0
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                UPDATE `BvFavoriteEntity` SET `sortOrder` = (
+                    (SELECT COUNT(*) FROM `BvFavoriteEntity` b2
+                        WHERE b2.`bvid` != `BvFavoriteEntity`.`bvid`
+                          AND (b2.`addedAt` > `BvFavoriteEntity`.`addedAt`
+                               OR (b2.`addedAt` = `BvFavoriteEntity`.`addedAt`
+                                   AND b2.`bvid` < `BvFavoriteEntity`.`bvid`)))
+                    + (SELECT COUNT(*) FROM `FavoriteFolderEntity` f
+                        WHERE f.`isDefault` = 0 AND f.`createdAt` >= `BvFavoriteEntity`.`addedAt`)
+                )
+                """.trimIndent()
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): TingBiliDatabase {
@@ -201,6 +240,7 @@ object DatabaseModule {
                 MIGRATION_22_23,
                 MIGRATION_23_24,
                 MIGRATION_24_25,
+                MIGRATION_25_26,
             )
         // 发版纪律：删库只允许可调试包（debug；perfDebug 是 isDebuggable=false，视同 release）。
         // release 缺 Migration 必须当场崩（fail fast 进测试报告），绝不允许静默清全量用户数据。

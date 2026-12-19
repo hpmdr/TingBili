@@ -76,6 +76,7 @@ fun FavoriteFolderCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tag: String? = null,
+    trailingSlot: (@Composable () -> Unit)? = null,
 ) {
     val imageFormat = LocalImageFormat.current
     val folder = summary.folder
@@ -141,6 +142,10 @@ fun FavoriteFolderCard(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            trailingSlot?.let {
+                Spacer(Modifier.width(4.dp))
+                it()
+            }
         }
     }
 }
@@ -152,6 +157,7 @@ fun BvFavoriteCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     tag: String? = null,
+    trailingSlot: (@Composable () -> Unit)? = null,
 ) {
     val imageFormat = LocalImageFormat.current
     Card(
@@ -226,6 +232,10 @@ fun BvFavoriteCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            trailingSlot?.let {
+                Spacer(Modifier.width(4.dp))
+                it()
             }
         }
     }

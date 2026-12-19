@@ -29,7 +29,9 @@ import androidx.room.RoomDatabase
     //      破坏性升级（单人测试期口径）：升级即清库，无手写 Migration。
     // v25：HistoryEntity 补 playbackMode 列（播放模式按播单记：顺序/随机/单曲循环）。
     //      纯加列，旧行默认 0=顺序，手写 Migration 保数据。
-    version = 25,
+    // v26：BvFavoriteEntity 补 sortOrder 列，与收藏夹共用统一序号（收藏页混排手动序）。
+    //      迁移内按旧「时间倒序混排」回填两表 rank，升级后视觉顺序不变。
+    version = 26,
     exportSchema = false,
 )
 abstract class TingBiliDatabase : RoomDatabase() {

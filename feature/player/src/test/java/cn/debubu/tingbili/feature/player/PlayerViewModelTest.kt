@@ -15,6 +15,7 @@ import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.AddTracksResult
 import cn.debubu.tingbili.core.data.model.BvFavoriteSnapshot
 import cn.debubu.tingbili.core.data.model.Track
+import cn.debubu.tingbili.core.data.repository.FavoriteEntryKey
 import cn.debubu.tingbili.core.data.repository.FavoritesRepository
 import cn.debubu.tingbili.core.media.AudioPipelineMonitor
 import cn.debubu.tingbili.core.media.PlayerHandle
@@ -179,6 +180,7 @@ class PlayerViewModelTest {
         override suspend fun renameFolder(id: Long, name: String) {}
         override suspend fun deleteFolder(id: Long): Boolean = true
         override suspend fun reorderFolders(orderedIds: List<Long>) {}
+        override suspend fun reorderUnified(orderedKeys: List<FavoriteEntryKey>) {}
         override suspend fun addTracksToFolders(
             folderIds: Set<Long>,
             tracks: List<Track>,

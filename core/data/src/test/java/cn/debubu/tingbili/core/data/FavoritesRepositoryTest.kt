@@ -10,6 +10,7 @@ import cn.debubu.tingbili.core.data.model.BvFavoriteSnapshot
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.data.model.toTrack
 import cn.debubu.tingbili.core.data.repository.DefaultFavoritesRepository
+import cn.debubu.tingbili.core.data.repository.FavoriteEntryKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -47,12 +48,13 @@ class FavoritesRepositoryTest {
 
     private fun snapshot(
         title: String = "书",
+        bvid: String = "BV1",
         pages: List<BvFavoritePageSnapshot> = listOf(
             BvFavoritePageSnapshot(1, 1, "P1", 1_000, "https://first/1"),
             BvFavoritePageSnapshot(2, 2, "P2", 2_000, "https://first/2"),
         ),
     ): BvFavoriteSnapshot = BvFavoriteSnapshot(
-        bvid = "BV1",
+        bvid = bvid,
         title = title,
         author = "up",
         authorMid = 42,
@@ -75,7 +77,7 @@ class FavoritesRepositoryTest {
     }
 
     @Test
-    fun `create folder appends sort order after default`() = runTest {
+    fun `create folder inserts at top of unified order`() = runTest {
         val db = db()
         val repo = DefaultFavoritesRepository(db, db.favoriteDao())
 
@@ -84,11 +86,12 @@ class FavoritesRepositoryTest {
         val second = repo.createFolder("夹2")
 
         val folders = repo.observeFolders().first()
+        // 新建置顶：后建的排更前
         assertEquals(
-            listOf(DEFAULT_FOLDER_ID, first, second),
+            listOf(DEFAULT_FOLDER_ID, second, first),
             folders.map { it.id },
         )
-        assertEquals(listOf(0, 1), folders.filterNot { it.isDefault }.map { it.sortOrder })
+        assertEquals(listOf(-2, -1), folders.filterNot { it.isDefault }.map { it.sortOrder })
         db.close()
     }
 
@@ -156,6 +159,42 @@ class FavoritesRepositoryTest {
         assertEquals(defaultId, folders.first().id)
         assertEquals(listOf(c, a, b), folders.filterNot { it.isDefault }.map { it.id })
         assertEquals(listOf(0, 1, 2), folders.filterNot { it.isDefault }.map { it.sortOrder })
+        db.close()
+    }
+
+    @Test
+    fun `reorder unified renumbers across folders and bv`() = runTest {
+        val db = db()
+        val repo = DefaultFavoritesRepository(db, db.favoriteDao())
+        val dao = db.favoriteDao()
+
+        repo.ensureDefaultFolder()
+        val a = repo.createFolder("A")
+        val b = repo.createFolder("B")
+        repo.addBvFavorite(snapshot(bvid = "BV1"))
+        repo.addBvFavorite(snapshot(bvid = "BV2"))
+
+        repo.reorderUnified(
+            listOf(
+                FavoriteEntryKey.Folder(a),
+                FavoriteEntryKey.Bv("BV1"),
+                FavoriteEntryKey.Folder(b),
+                FavoriteEntryKey.Bv("BV2"),
+            )
+        )
+
+        assertEquals(0, dao.getFolder(a)!!.sortOrder)
+        assertEquals(1, dao.getBvFavorite("BV1")!!.sortOrder)
+        assertEquals(2, dao.getFolder(b)!!.sortOrder)
+        assertEquals(3, dao.getBvFavorite("BV2")!!.sortOrder)
+
+        // 刷新 BV 元信息不得冲掉手动序
+        repo.refreshBvFavorite(snapshot(title = "新标题", bvid = "BV1"))
+        assertEquals(1, dao.getBvFavorite("BV1")!!.sortOrder)
+
+        // 重编号之后新收藏仍置顶（全局最小值 -1）
+        repo.addBvFavorite(snapshot(bvid = "BV3"))
+        assertEquals(-1, dao.getBvFavorite("BV3")!!.sortOrder)
         db.close()
     }
 

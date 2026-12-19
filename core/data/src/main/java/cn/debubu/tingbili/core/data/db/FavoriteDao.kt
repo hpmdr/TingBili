@@ -30,6 +30,14 @@ interface FavoriteDao {
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM FavoriteFolderEntity WHERE isDefault = 0")
     suspend fun maxFolderSortOrder(): Int
 
+    /** 统一置顶插入用：手动夹最小序号（无手动夹为 null）。 */
+    @Query("SELECT MIN(sortOrder) FROM FavoriteFolderEntity WHERE isDefault = 0")
+    suspend fun minFolderSortOrder(): Int?
+
+    /** 统一置顶插入用：BV 最小序号（无 BV 为 null）。 */
+    @Query("SELECT MIN(sortOrder) FROM BvFavoriteEntity")
+    suspend fun minBvSortOrder(): Int?
+
     @Query(
         """
         SELECT p.*,
@@ -112,8 +120,11 @@ interface FavoriteDao {
     @Query("SELECT * FROM BvFavoriteEntity WHERE bvid = :bvid")
     fun observeBvFavorite(bvid: String): Flow<BvFavoriteEntity?>
 
-    @Query("SELECT * FROM BvFavoriteEntity ORDER BY addedAt DESC")
+    @Query("SELECT * FROM BvFavoriteEntity ORDER BY sortOrder ASC, addedAt DESC, bvid ASC")
     fun observeBvFavorites(): Flow<List<BvFavoriteEntity>>
+
+    @Query("UPDATE BvFavoriteEntity SET sortOrder = :sortOrder WHERE bvid = :bvid")
+    suspend fun updateBvSort(bvid: String, sortOrder: Int)
 
     @Query("SELECT EXISTS(SELECT 1 FROM BvFavoriteEntity WHERE bvid = :bvid)")
     fun observeIsBvFavorited(bvid: String): Flow<Boolean>
@@ -145,7 +156,7 @@ interface FavoriteDao {
     @Query("SELECT * FROM FavoriteTrackEntity ORDER BY folderId ASC, `order` ASC, bvid ASC, cid ASC")
     suspend fun getAllTracks(): List<FavoriteTrackEntity>
 
-    @Query("SELECT * FROM BvFavoriteEntity ORDER BY addedAt DESC, bvid ASC")
+    @Query("SELECT * FROM BvFavoriteEntity ORDER BY sortOrder ASC, addedAt DESC, bvid ASC")
     suspend fun getAllBvFavorites(): List<BvFavoriteEntity>
 
     @Query("SELECT * FROM BvFavoritePageEntity ORDER BY bvid ASC, `order` ASC, cid ASC")

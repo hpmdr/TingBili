@@ -151,6 +151,7 @@ class DetailViewModelTest {
             override suspend fun renameFolder(id: Long, name: String) {}
             override suspend fun deleteFolder(id: Long): Boolean = true
             override suspend fun reorderFolders(orderedIds: List<Long>) {}
+            override suspend fun reorderUnified(orderedKeys: List<cn.debubu.tingbili.core.data.repository.FavoriteEntryKey>) {}
             override suspend fun addTracksToFolders(
                 folderIds: Set<Long>,
                 tracks: List<Track>,

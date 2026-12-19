@@ -59,6 +59,8 @@ data class BvFavoriteEntity(
     val pageCount: Int = 0,
     val addedAt: Long = System.currentTimeMillis(),
     val lastSyncedAt: Long? = null,
+    // 与 FavoriteFolderEntity.sortOrder 共用统一序号空间（收藏页混排顺序）
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0,
 )
 
 @Entity(

@@ -26,6 +26,12 @@ fun interface FavoriteEverRecorder {
     suspend fun mark()
 }
 
+/** 收藏页统一混排列表的一项身份（手动夹或 BV，跨两表共用同一序号空间）。 */
+sealed interface FavoriteEntryKey {
+    data class Folder(val id: Long) : FavoriteEntryKey
+    data class Bv(val bvid: String) : FavoriteEntryKey
+}
+
 interface FavoritesRepository {
     fun observeFolderSummaries(): Flow<List<FavoriteFolderSummary>>
     fun observeFolders(): Flow<List<FavoriteFolderEntity>>
@@ -46,6 +52,8 @@ interface FavoritesRepository {
     suspend fun renameFolder(id: Long, name: String)
     suspend fun deleteFolder(id: Long): Boolean
     suspend fun reorderFolders(orderedIds: List<Long>)
+    /** 收藏页混排全量重编号：按传入顺序（第一个在最前）跨两表写 0..n-1。 */
+    suspend fun reorderUnified(orderedKeys: List<FavoriteEntryKey>)
     suspend fun addTracksToFolders(folderIds: Set<Long>, tracks: List<Track>): AddTracksResult
     suspend fun removeTrack(folderId: Long, bvid: String, cid: Long)
     suspend fun toggleDefaultTrack(track: Track): Boolean
@@ -124,8 +132,8 @@ class DefaultFavoritesRepository @Inject constructor(
         require(trimmed.isNotEmpty()) { "收藏夹名称不能为空" }
         return db.withTransaction {
             ensureDefaultFolder()
-            val sortOrder = dao.maxFolderSortOrder() + 1
-            dao.insertFolder(FavoriteFolderEntity(name = trimmed, sortOrder = sortOrder))
+            // 新建置顶：取统一序号最小值 -1（与 BV 收藏同规则）
+            dao.insertFolder(FavoriteFolderEntity(name = trimmed, sortOrder = unifiedTopSortOrder()))
         }
     }
 
@@ -146,6 +154,24 @@ class DefaultFavoritesRepository @Inject constructor(
                 .filter { it != DEFAULT_FOLDER_ID }
                 .forEachIndexed { index, id -> dao.updateFolderSort(id, index) }
         }
+    }
+
+    override suspend fun reorderUnified(orderedKeys: List<FavoriteEntryKey>) {
+        db.withTransaction {
+            orderedKeys.forEachIndexed { index, key ->
+                when (key) {
+                    is FavoriteEntryKey.Folder ->
+                        if (key.id != DEFAULT_FOLDER_ID) dao.updateFolderSort(key.id, index)
+                    is FavoriteEntryKey.Bv -> dao.updateBvSort(key.bvid, index)
+                }
+            }
+        }
+    }
+
+    /** 置顶插入序号：两表全局最小值 -1；皆空时为 -1（后续全量重编号会回正到 0..）。 */
+    private suspend fun unifiedTopSortOrder(): Int {
+        val min = listOfNotNull(dao.minFolderSortOrder(), dao.minBvSortOrder()).minOrNull() ?: 0
+        return min - 1
     }
 
     override suspend fun addTracksToFolders(
@@ -218,7 +244,9 @@ class DefaultFavoritesRepository @Inject constructor(
             val now = System.currentTimeMillis()
             val existing = dao.getBvFavorite(snapshot.bvid)
             val addedAt = existing?.addedAt ?: now
-            dao.upsertBvFavorite(snapshot.toEntity(addedAt = addedAt, lastSyncedAt = now))
+            // 已收藏的保留手动序；新收藏置顶（统一序号最小值 -1）
+            val sortOrder = existing?.sortOrder ?: unifiedTopSortOrder()
+            dao.upsertBvFavorite(snapshot.toEntity(addedAt = addedAt, lastSyncedAt = now, sortOrder = sortOrder))
             dao.clearBvPages(snapshot.bvid)
             dao.insertBvPages(snapshot.toPageEntities())
         }
@@ -232,7 +260,10 @@ class DefaultFavoritesRepository @Inject constructor(
         db.withTransaction {
             val existing = dao.getBvFavorite(snapshot.bvid) ?: return@withTransaction
             val now = System.currentTimeMillis()
-            dao.upsertBvFavorite(snapshot.toEntity(addedAt = existing.addedAt, lastSyncedAt = now))
+            // 刷新必须保留手动序，否则每次进 BV 页都会把排序冲掉
+            dao.upsertBvFavorite(
+                snapshot.toEntity(addedAt = existing.addedAt, lastSyncedAt = now, sortOrder = existing.sortOrder)
+            )
             dao.clearBvPages(snapshot.bvid)
             dao.insertBvPages(snapshot.toPageEntities())
         }
@@ -257,7 +288,7 @@ private fun Track.toEntity(folderId: Long, order: Int): FavoriteTrackEntity =
         order = order,
     )
 
-private fun BvFavoriteSnapshot.toEntity(addedAt: Long, lastSyncedAt: Long): BvFavoriteEntity =
+private fun BvFavoriteSnapshot.toEntity(addedAt: Long, lastSyncedAt: Long, sortOrder: Int = 0): BvFavoriteEntity =
     BvFavoriteEntity(
         bvid = bvid,
         title = title,
@@ -268,6 +299,7 @@ private fun BvFavoriteSnapshot.toEntity(addedAt: Long, lastSyncedAt: Long): BvFa
         pageCount = pages.size,
         addedAt = addedAt,
         lastSyncedAt = lastSyncedAt,
+        sortOrder = sortOrder,
     )
 
 private fun BvFavoriteSnapshot.toPageEntities(): List<BvFavoritePageEntity> =

@@ -67,6 +67,8 @@ data class BvFavoriteBackup(
     val pageCount: Int = 0,
     val addedAt: Long = 0L,
     val lastSyncedAt: Long? = null,
+    /** 与收藏夹 sortOrder 共用的统一序号；旧备份缺省 0，导入后按时间破平局近似旧序 */
+    val sortOrder: Int = 0,
 )
 
 @Serializable

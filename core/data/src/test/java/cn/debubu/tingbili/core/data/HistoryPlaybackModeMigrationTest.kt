@@ -61,7 +61,7 @@ class HistoryPlaybackModeMigrationTest {
         helper.writableDatabase.close()
         // 2. Room 打开触发 24 → 25 迁移（含全库 schema 校验）
         val db = Room.databaseBuilder(ctx, TingBiliDatabase::class.java, name)
-            .addMigrations(DatabaseModule.MIGRATION_24_25)
+            .addMigrations(DatabaseModule.MIGRATION_24_25, DatabaseModule.MIGRATION_25_26)
             .allowMainThreadQueries()
             .build()
         try {

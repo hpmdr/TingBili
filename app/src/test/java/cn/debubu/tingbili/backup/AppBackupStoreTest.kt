@@ -324,6 +324,52 @@ class AppBackupStoreTest {
     }
 
     @Test
+    fun `replace import restores unified sort order across folders and bv`() = runTest(dispatcher) {
+        // 备份里的统一混排：夹A(0) > BV1(1) > 夹B(2) > BV2(3)
+        val payload = BackupPayload(
+            data = BackupData(
+                folders = listOf(
+                    FolderBackup(10, "夹A", createdAt = 100L, sortOrder = 0),
+                    FolderBackup(11, "夹B", createdAt = 200L, sortOrder = 2),
+                ),
+                bvFavorites = listOf(
+                    BvFavoriteBackup("BV1", "一", addedAt = 300L, sortOrder = 1),
+                    BvFavoriteBackup("BV2", "二", addedAt = 400L, sortOrder = 3),
+                ),
+            )
+        )
+
+        store.import(payload, ImportMode.REPLACE)
+
+        val folders = db.favoriteDao().getAllFolders().filterNot { it.isDefault }
+        assertEquals(0, folders.single { it.name == "夹A" }.sortOrder)
+        assertEquals(2, folders.single { it.name == "夹B" }.sortOrder)
+        assertEquals(1, db.favoriteDao().getBvFavorite("BV1")!!.sortOrder)
+        assertEquals(3, db.favoriteDao().getBvFavorite("BV2")!!.sortOrder)
+    }
+
+    @Test
+    fun `merge import keeps local bv sort order`() = runTest(dispatcher) {
+        db.favoriteDao().upsertBvFavorite(
+            BvFavoriteEntity(bvid = "BV1", title = "本地", sortOrder = 7)
+        )
+        val payload = BackupPayload(
+            data = BackupData(
+                bvFavorites = listOf(
+                    BvFavoriteBackup("BV1", "备份", sortOrder = 0),
+                    BvFavoriteBackup("BV2", "新", sortOrder = 5),
+                ),
+            )
+        )
+
+        store.import(payload, ImportMode.MERGE)
+
+        assertEquals("备份", db.favoriteDao().getBvFavorite("BV1")!!.title)
+        assertEquals(7, db.favoriteDao().getBvFavorite("BV1")!!.sortOrder)
+        assertEquals(5, db.favoriteDao().getBvFavorite("BV2")!!.sortOrder)
+    }
+
+    @Test
     fun `replace import clears stale play queue snapshot`() = runTest(dispatcher) {
         db.playQueueDao().save(
             PlayQueueSnapshotEntity(

@@ -1,21 +1,24 @@
 package cn.debubu.tingbili.feature.favorites
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,25 +27,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
-import cn.debubu.tingbili.core.data.db.FavoriteFolderSummary
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
-
-/** 统一列表项：手动收藏夹或 BV 收藏，按「最近添加」倒序混排。 */
-private data class UnifiedFavorite(
-    val key: String,
-    val addedAt: Long,
-    val folder: FavoriteFolderSummary? = null,
-    val bv: BvFavoriteEntity? = null,
-)
+import sh.calvin.reorderable.ReorderableCollectionItemScope
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
 fun FavoritesScreen(
@@ -52,25 +55,15 @@ fun FavoritesScreen(
     vm: FavoritesViewModel = hiltViewModel(),
 ) {
     val folders by vm.folders.collectAsStateWithLifecycle()
-    val bvFavorites by vm.bvFavorites.collectAsStateWithLifecycle()
+    val entries by vm.entries.collectAsStateWithLifecycle()
+    val sortMode by vm.sortMode.collectAsStateWithLifecycle()
     val loggedIn by vm.loggedIn.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
 
     val defaultFolder = folders.firstOrNull { it.folder.isDefault }
-    val manualFolders = folders.filterNot { it.folder.isDefault }
-
-    // 手动夹与 BV 不再分区：统一按添加时间倒序（收藏夹用创建时间，BV 用收藏时间）
-    val unified = remember(manualFolders, bvFavorites) {
-        buildList {
-            manualFolders.forEach {
-                add(UnifiedFavorite("folder_${it.folder.id}", it.folder.createdAt, folder = it))
-            }
-            bvFavorites.forEach {
-                add(UnifiedFavorite("bv_${it.bvid}", it.addedAt, bv = it))
-            }
-        }.sortedByDescending { it.addedAt }
-    }
+    val manualCount = folders.count { !it.folder.isDefault }
+    val bvCount = entries.count { it.bv != null }
 
     var menuOpen by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
@@ -84,29 +77,61 @@ fun FavoritesScreen(
         }
     }
 
+    BackHandler(enabled = sortMode) { vm.exitSortMode() }
+
+    val lazyListState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    val reorderableState = rememberReorderableLazyListState(
+        lazyListState,
+        // 底部迷你播放器会盖住列表边缘：把自动滚动触发区上移，避免手指要探到播放器后方
+        scrollThresholdPadding = PaddingValues(bottom = 12.dp + MiniPlayerClearance),
+    ) { from, to ->
+        // 用 key 对齐数据列表（列表里还有顶部固定项，index 不能直接用）
+        val fromEntry = entries.firstOrNull { it.key == from.key }
+        val toEntry = entries.firstOrNull { it.key == to.key }
+        if (fromEntry != null && toEntry != null) {
+            vm.onDragMove(fromEntry.entryKey, toEntry.entryKey)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
                 title = "收藏",
                 subtitle = if (loaded) {
-                    "${manualFolders.size} 个收藏夹 · ${bvFavorites.size} 个 BV"
+                    "$manualCount 个收藏夹 · $bvCount 个 BV"
                 } else null,
                 actions = {
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                    if (sortMode) {
+                        TextButton(onClick = { vm.exitSortMode() }) {
+                            Text("完成")
                         }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("新建收藏夹") },
-                                onClick = {
-                                    menuOpen = false
-                                    showCreate = true
-                                },
-                            )
+                    } else {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                            }
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("新建收藏夹") },
+                                    onClick = {
+                                        menuOpen = false
+                                        showCreate = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("排序收藏") },
+                                    enabled = entries.size >= 2,
+                                    onClick = {
+                                        menuOpen = false
+                                        vm.enterSortMode()
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -122,6 +147,7 @@ fun FavoritesScreen(
         }
 
         LazyColumn(
+            state = lazyListState,
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(
                 start = 12.dp,
@@ -131,38 +157,76 @@ fun FavoritesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // 顶部两项固定：enabled=false 表示不可重排、也不被拖过的项交换位置
             item(key = "my_favorite") {
-                defaultFolder?.let { summary ->
-                    FavoriteFolderCard(
-                        summary = summary,
-                        onClick = { onFolderClick(summary.folder.id) },
-                        tag = "收藏夹",
-                    )
-                } ?: EmptyHint("我的最爱初始化中")
+                ReorderableItem(reorderableState, key = "my_favorite", enabled = false) {
+                    defaultFolder?.let { summary ->
+                        FavoriteFolderCard(
+                            summary = summary,
+                            onClick = { onFolderClick(summary.folder.id) },
+                            tag = "收藏夹",
+                        )
+                    } ?: EmptyHint("我的最爱初始化中")
+                }
             }
             item(key = "bili_entry") {
-                BiliEntryCard(loggedIn = loggedIn, onClick = onBiliClick)
+                ReorderableItem(reorderableState, key = "bili_entry", enabled = false) {
+                    BiliEntryCard(loggedIn = loggedIn, onClick = onBiliClick)
+                }
             }
-            if (unified.isEmpty()) {
+            if (entries.isEmpty()) {
                 item(key = "unified_empty") {
                     EmptyHint("还没有收藏夹或 BV 收藏，点右上角新建收藏夹")
                 }
             } else {
-                items(unified, key = { it.key }, contentType = { if (it.folder != null) "folder" else "bv" }) { item ->
-                    val folder = item.folder
-                    val bv = item.bv
-                    when {
-                        folder != null -> FavoriteFolderCard(
-                            summary = folder,
-                            onClick = { onFolderClick(folder.folder.id) },
-                            tag = "收藏夹",
-                        )
-                        bv != null -> BvFavoriteCard(
-                            favorite = bv,
-                            onClick = { onBvClick(bv.bvid) },
-                            onLongClick = { cancelTarget = bv },
-                            tag = "BV",
-                        )
+                itemsIndexed(
+                    entries,
+                    key = { _, it -> it.key },
+                    contentType = { _, it -> if (it.folder != null) "folder" else "bv" },
+                ) { index, item ->
+                    ReorderableItem(reorderableState, key = item.key, enabled = sortMode) {
+                        val reorderScope = this
+                        val folder = item.folder
+                        val bv = item.bv
+                        // 排序模式给 TalkBack 的单点替代：上移/下移直接落库
+                        val accessibilityModifier = if (sortMode) {
+                            Modifier.semantics {
+                                customActions = listOf(
+                                    CustomAccessibilityAction("上移") {
+                                        vm.moveEntry(item.entryKey, -1)
+                                    },
+                                    CustomAccessibilityAction("下移") {
+                                        vm.moveEntry(item.entryKey, 1)
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                        val dragHandle: (@Composable () -> Unit)? = if (sortMode) {
+                            { DragHandleIcon(scope = reorderScope, onDragStopped = { vm.finishDrag() }) }
+                        } else {
+                            null
+                        }
+                        // 排序模式只吞回调、不禁用卡片：禁用节点 TalkBack 可能聚焦不到，
+                        // “上移/下移”自定义动作就够不着
+                        when {
+                            folder != null -> FavoriteFolderCard(
+                                summary = folder,
+                                onClick = { if (!sortMode) onFolderClick(folder.folder.id) },
+                                tag = "收藏夹",
+                                trailingSlot = dragHandle,
+                                modifier = accessibilityModifier,
+                            )
+                            bv != null -> BvFavoriteCard(
+                                favorite = bv,
+                                onClick = { if (!sortMode) onBvClick(bv.bvid) },
+                                onLongClick = { if (!sortMode) cancelTarget = bv },
+                                tag = "BV",
+                                trailingSlot = dragHandle,
+                                modifier = accessibilityModifier,
+                            )
+                        }
                     }
                 }
             }
@@ -194,3 +258,30 @@ fun FavoritesScreen(
     }
 }
 
+/** 拖拽手柄：modifier 必须在 ReorderableItem 作用域内生成，作用域经参数传入（库官方写法）。 */
+@Composable
+private fun DragHandleIcon(
+    scope: ReorderableCollectionItemScope,
+    onDragStopped: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    IconButton(
+        modifier = with(scope) {
+            Modifier
+                .draggableHandle(
+                    onDragStarted = {
+                        haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    },
+                    onDragStopped = {
+                        haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                        onDragStopped()
+                    },
+                )
+                // 拖拽对手柄无无障碍语义可言，排序改走卡片的“上移/下移”自定义动作
+                .clearAndSetSemantics { }
+        },
+        onClick = {},
+    ) {
+        Icon(Icons.Default.DragHandle, contentDescription = "拖拽排序")
+    }
+}

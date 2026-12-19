@@ -106,7 +106,9 @@ class AppBackupStore @Inject constructor(
                         foldersMatched++
                     } else {
                         val createdAt = folder.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis()
-                        val sortOrder = nextFolderSortOrder++
+                        // REPLACE 是全量还原：保留备份里的统一序号（与 BV 混排顺序一致，不能重新密集编号）。
+                        // MERGE 保留既有追加语义：排在本地文件夹之后。
+                        val sortOrder = if (mode == ImportMode.REPLACE) folder.sortOrder else nextFolderSortOrder++
                         val newId = favoriteDao.insertFolder(
                             FavoriteFolderEntity(
                                 name = folder.name,
@@ -158,7 +160,15 @@ class AppBackupStore @Inject constructor(
                     tracksSkipped += insertedRows.count { it == -1L }
                 }
 
-                val bvFavorites = data.bvFavorites.map { it.toEntity() }
+                val bvFavorites = data.bvFavorites.map { backup ->
+                    // MERGE 时本地已有 BV 的手动序优先，备份里的旧序号（缺省 0）不覆盖本地排序
+                    val localSortOrder = if (mode == ImportMode.MERGE) {
+                        favoriteDao.getBvFavorite(backup.bvid)?.sortOrder
+                    } else {
+                        null
+                    }
+                    backup.toEntity(sortOrder = localSortOrder ?: backup.sortOrder)
+                }
                 if (bvFavorites.isNotEmpty()) favoriteDao.insertBvFavorites(bvFavorites)
                 data.bvFavorites.forEach { favorite ->
                     val pages = data.bvPages
@@ -250,7 +260,7 @@ private fun FavoriteTrackEntity.toBackup(): TrackBackup =
     TrackBackup(folderId, bvid, cid, title, author, cover, durationMs, videoTitle, pageIndex, pageCount, firstFrame, order)
 
 private fun BvFavoriteEntity.toBackup(): BvFavoriteBackup =
-    BvFavoriteBackup(bvid, title, author, authorMid, cover, durationMs, pageCount, addedAt, lastSyncedAt)
+    BvFavoriteBackup(bvid, title, author, authorMid, cover, durationMs, pageCount, addedAt, lastSyncedAt, sortOrder)
 
 private fun BvFavoritePageEntity.toBackup(): BvPageBackup =
     BvPageBackup(bvid, cid, pageIndex, title, durationMs, firstFrame, order)
@@ -258,8 +268,8 @@ private fun BvFavoritePageEntity.toBackup(): BvPageBackup =
 private fun HistoryEntity.toBackup(): HistoryBackup =
     HistoryBackup(bvid, cid, positionMs, updatedAt, listenDurationMs, sourceType, sourceId, sourceTitle, playbackMode)
 
-private fun BvFavoriteBackup.toEntity(): BvFavoriteEntity =
-    BvFavoriteEntity(bvid, title, author, authorMid, cover, durationMs, pageCount, addedAt, lastSyncedAt)
+private fun BvFavoriteBackup.toEntity(sortOrder: Int = this.sortOrder): BvFavoriteEntity =
+    BvFavoriteEntity(bvid, title, author, authorMid, cover, durationMs, pageCount, addedAt, lastSyncedAt, sortOrder)
 
 private fun BvPageBackup.toEntity(): BvFavoritePageEntity =
     BvFavoritePageEntity(bvid, cid, pageIndex, title, durationMs, firstFrame, order)
