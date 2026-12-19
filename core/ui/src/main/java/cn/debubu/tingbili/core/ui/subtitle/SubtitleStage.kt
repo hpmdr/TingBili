@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,13 +63,22 @@ private const val BOTTOM_SPACER_KEY = "subtitle-bottom-spacer"
 private const val FOOTER_KEY = "subtitle-footer"
 
 /**
- * 上下 edge fade：只盖首尾约 11% 视口（与 demo 一致）。
- * 之前是 DstIn 离屏（每帧全视口 offscreen + 新建 brush）；歌词区背后是页面纯色 bg，
- * 等价于直接罩一层 bg 色渐变（SrcOver，无 offscreen），brush 只随主题变、remember 缓存。
+ * 上下 edge fade：只盖首尾约 11% 视口（与 demo 一致），小卡与全屏共用。
+ * 之前是 DstIn 离屏（每帧全视口 offscreen + 新建 brush）；歌词区背后是纯色底，
+ * 等价于直接罩一层底色渐变（SrcOver，无 offscreen），brush 只随主题变、remember 缓存。
+ * 小卡底是 surfaceContainer 55% 透明叠在页面 bg 上，渐隐用同样的合成色，避免边缘发黑一圈。
  */
 @Composable
-private fun edgeFadeModifier(): Modifier {
-    val bg = MaterialTheme.colorScheme.background
+private fun edgeFadeModifier(miniCard: Boolean): Modifier {
+    val background = MaterialTheme.colorScheme.background
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val bg = remember(background, surfaceContainer, miniCard) {
+        if (miniCard) {
+            surfaceContainer.copy(alpha = 0.55f).compositeOver(background)
+        } else {
+            background
+        }
+    }
     // 用 bg.copy(alpha=0) 而不是 Transparent：避免经黑色的插值发灰边。
     val scrim = remember(bg) {
         Brush.verticalGradient(
@@ -238,26 +248,6 @@ fun <T> SubtitleStage(
                     if (idx !in seenOnce && w.floatValue != 0f) w.floatValue = 0f
                 }
             }
-            // 小卡半径走当前可见行距（与帧循环同口径：spacer 占位条不计入）。
-            fun radiusPxOf(visible: List<LazyListItemInfo>, vpH: Int): Float {
-                if (configNow.variant != SubtitleVariant.MINI) return vpH * configNow.radiusPercent / 100f
-                val spacingPx = with(density) { spacingNow.toPx() }
-                var pitchSum = 0
-                var pitchCount = 0
-                for (v in visible) {
-                    val k = v.key
-                    if (k != TOP_SPACER_KEY && k != BOTTOM_SPACER_KEY && k != FOOTER_KEY) {
-                        pitchSum += v.size
-                        pitchCount++
-                    }
-                }
-                val pitch = if (pitchCount > 0 && pitchSum > 0) {
-                    pitchSum.toFloat() / pitchCount + spacingPx
-                } else {
-                    vpH / 3f
-                }
-                return pitch * 2.6f
-            }
             val anchorTarget = if (anchorParamNow != Dp.Unspecified) {
                 with(density) { anchorParamNow.toPx() }
             } else {
@@ -272,7 +262,10 @@ fun <T> SubtitleStage(
                         // 行高不变故预测几何精确，缩放与 SNAP 同一帧落定。
                         val vpH = listState.layoutInfo.viewportSize.height
                         val d = anchorTarget - preRow.offset.toFloat()
-                        applyStaticWeights(cur, before, anchorTarget, radiusPxOf(before, vpH), d)
+                        applyStaticWeights(
+                            cur, before, anchorTarget,
+                            vpH * configNow.radiusPercent / 100f, d,
+                        )
                     } else {
                         // 远跳（当前行不可见）：二进制先行与老静态同观感，落位后纠偏。
                         weights.forEachIndexed { idx, w ->
@@ -312,7 +305,7 @@ fun <T> SubtitleStage(
             } else {
                 vpH * configNow.anchorRatioPercent / 100f
             }
-            applyStaticWeights(cur, settled, anchorLinePx, radiusPxOf(settled, vpH))
+            applyStaticWeights(cur, settled, anchorLinePx, vpH * configNow.radiusPercent / 100f)
         }
     }
 
@@ -369,30 +362,8 @@ fun <T> SubtitleStage(
                 } else {
                     vpH * cfg.anchorRatioPercent / 100f
                 }
-                val isMini = cfg.variant == SubtitleVariant.MINI
-                val spacingPx = with(density) { spacingNow.toPx() }
                 val visible = info.visibleItemsInfo
-                val radiusPx = if (isMini) {
-                    // spacer 占位条不计入行距：只统计歌词行。单遍求和，零分配。
-                    // 等价旧语义：filtered 为空或全 0 → 回落 vpH/3f（旧 average()=NaN/0 被 takeIf 挡掉同理）。
-                    var pitchSum = 0
-                    var pitchCount = 0
-                    for (v in visible) {
-                        val k = v.key
-                        if (k != TOP_SPACER_KEY && k != BOTTOM_SPACER_KEY && k != FOOTER_KEY) {
-                            pitchSum += v.size
-                            pitchCount++
-                        }
-                    }
-                    val pitch = if (pitchCount > 0 && pitchSum > 0) {
-                        pitchSum.toFloat() / pitchCount + spacingPx
-                    } else {
-                        vpH / 3f
-                    }
-                    pitch * 2.6f
-                } else {
-                    vpH * cfg.radiusPercent / 100f
-                }
+                val radiusPx = vpH * cfg.radiusPercent / 100f
 
                 val cur = currentNow
                 // 歌词行 i 对应 item 下标 i+1（下标 0 是顶部 spacer）。
@@ -505,7 +476,7 @@ fun <T> SubtitleStage(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (config.edgeFade && !isMini) edgeFadeModifier() else Modifier),
+                .then(if (config.edgeFade) edgeFadeModifier(miniCard = isMini) else Modifier),
             verticalArrangement = Arrangement.spacedBy(lineSpacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

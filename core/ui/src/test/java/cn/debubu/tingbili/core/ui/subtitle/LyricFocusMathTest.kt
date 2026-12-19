@@ -14,13 +14,15 @@ class LyricFocusMathTest {
     }
 
     @Test
-    fun `fullscreen and mini scale ranges differ`() {
-        val full = SubtitleFocusConfig(SubtitleVariant.FULLSCREEN, scaleMaxPercent = 114)
+    fun `fullscreen and mini scale ranges differ but share focus radius`() {
+        val full = SubtitleFocusConfig(SubtitleVariant.FULLSCREEN, radiusPercent = 50, scaleMaxPercent = 114)
         assertEquals(0.88f, full.scaleMin, 0.0001f)
         assertEquals(1.14f, full.scaleMax, 0.0001f)
-        val mini = SubtitleFocusConfig(SubtitleVariant.MINI)
+        assertEquals(50, full.radiusPercent)
+        val mini = SubtitleFocusConfig(SubtitleVariant.MINI, radiusPercent = 50)
         assertEquals(0.96f, mini.scaleMin, 0.0001f)
         assertEquals(1.04f, mini.scaleMax, 0.0001f)
+        assertEquals(50, mini.radiusPercent)
     }
 
     @Test

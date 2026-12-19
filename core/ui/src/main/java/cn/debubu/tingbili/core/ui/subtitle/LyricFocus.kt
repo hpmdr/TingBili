@@ -18,13 +18,13 @@ fun sweepPalette(
     SweepStyle.BRIGHT -> primary to lyricSweepSung(primary, darkTheme)
 }
 
-/** 字幕视口形态：全屏走像素距离焦点，小卡走行号距离 + 克制缩放。 */
+/** 字幕视口形态：全屏与小卡共用按视口比例的距离焦点，小卡使用固定锚点与克制缩放。 */
 enum class SubtitleVariant { FULLSCREEN, MINI }
 
 /**
  * 字幕视口配置，全屏与小卡共用一套渲染但参数不同。
  *
- * [radiusPercent] 是全屏焦点半径占视口高度的百分比；小卡忽略它，固定用 2 行。
+ * [radiusPercent] 是焦点半径占视口高度的百分比，全屏与小卡共用。
  * [scaleMaxPercent] 是全屏当前行最大缩放；小卡固定 0.96~1.04。
  */
 data class SubtitleFocusConfig(

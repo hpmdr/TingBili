@@ -510,7 +510,7 @@ class PlayerViewModel @Inject constructor(
         val sweepOffsetMs: Int = 1000,
         /** 扫光样式（默认经典） */
         val sweepStyle: SweepStyle = SweepStyle.CLASSIC,
-        /** 全屏视口上下渐隐（默认开） */
+        /** 字幕视口上下渐隐（小卡与全屏共用，默认开） */
         val edgeFade: Boolean = true,
         /** 小卡行间连续渐变（默认开） */
         val miniGradient: Boolean = true,

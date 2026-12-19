@@ -368,6 +368,8 @@ fun PlayerScreen(
                     sweepOffsetMs = lyrUi.sweepOffsetMs.toLong(),
                     config = SubtitleFocusConfig(
                         variant = SubtitleVariant.MINI,
+                        radiusPercent = lyrUi.focusRadius,
+                        edgeFade = lyrUi.edgeFade,
                         sweep = lyrUi.karaokeSweep,
                         sweepStyle = lyrUi.sweepStyle,
                         miniGradient = lyrUi.miniGradient,
@@ -1848,7 +1850,8 @@ private fun MiniLyricCard(
                 } else {
                     // 小卡锚点取整两节行距：单行时停稳视口上沿正好落在行分界上，顶部不出现半截行。
                     // 一节 = 正文行高 + 上下各 1dp 行内边距 + 行间距。正文行高与 SubtitleStage 内同源
-                    // （字号 × TIGHT_LINE_HEIGHT）。小卡现允许换行（最多两行），长句行顶部偶见半截行是已知代价；不加边缘渐隐。
+                    // （字号 × TIGHT_LINE_HEIGHT）。小卡现允许换行（最多两行），长句行顶部偶见半截行是已知代价；
+                    // 边缘渐隐走与全屏共用的 edgeFade 开关。
                     val bodyLineHeight = with(LocalDensity.current) {
                         (MaterialTheme.typography.bodyMedium.fontSize * TIGHT_LINE_HEIGHT * fontScale).toDp()
                     }
