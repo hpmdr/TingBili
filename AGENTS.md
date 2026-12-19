@@ -84,6 +84,7 @@ nice -n 19 ./gradlew assembleDebug --console=plain
 - `build/ .gradle/ .idea/ local.properties *.apk *.log .superpowers/ .codebuddy/` 不提交（见 `.gitignore`）。
 - 单人开发：直接提交 `master`，不走分支、不开 PR，一次改动一个提交。提交信息 `feat/fix/docs/test/refactor/chore(范围): 简述`。提交前门禁绿 + 相关单测绿 + `git status` 干净（`gradlew` 可执行位 100755 别提交成 100644，否则 Linux CI 跑不了）。
 - **打 tag 发版前必须先 `git fetch --tags` 核对远程最新 tag，按远程版本号递增**（如远程已 `v0.4.0` 则下一个是 `v0.4.1`），不要只看本地 tag 就递增——本地 tag 可能落后，曾因此误打倒退版本 `v0.3.5`。tag 名即发版版本号（`v0.4.1` → versionName `0.4.1`），推 tag 会触发 release.yml 正式发版，操作前务必确认。
+- **提交前必须先真机集成测试（用户明确要求，2026-12-19）**：功能/UI 改动完成后，AI 自己把最新 `assembleDebug` 包用 `android run` 装到无线调试手机，实际操作相关页面并用控件树/窗口状态确认效果，通过后再 `git commit`；不要等用户提醒或让用户代测。无线调试手机是用户专门提供用于测试的，改完可直接安装 debug 包验证，无需先征求确认；测试完把手机恢复原状态（暂停播放、关掉测试开关等）。
 - `feature` 之间禁止互相依赖，复用下沉到 `core`。UI 用 `collectAsStateWithLifecycle()` 收 `StateFlow`；错误用 `Result.Error` / `UiState` 表达，不要把堆栈抛到界面。
 - 导航：路由只定义在 `Routes.kt`，`AppRootNavHost` 是唯一入口；改路由必须同步改 `NavigationTest`。
 - 高频状态（播放进度/位置 tick）只在真正消费的叶子 Composable 里 `collectAsStateWithLifecycle()`；**禁止在页面或导航壳顶层订阅**——10-23 修过的隔离被后续提交抵消过一次（见 `docs/FIX_PLAN.md` F4a）。
