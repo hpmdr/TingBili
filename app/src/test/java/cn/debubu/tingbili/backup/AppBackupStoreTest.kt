@@ -129,6 +129,7 @@ class AppBackupStoreTest {
         prefs.setStep(30)
         prefs.setAudioQuality(30280)
         prefs.setHomeKeywords(listOf("悬疑"))
+        prefs.setKeepScreenOnInPlayer(true)
         auth.save(BiliSession("SESS", "JCT", 42, "user"))
     }
 
@@ -148,6 +149,7 @@ class AppBackupStoreTest {
         assertEquals(30, payload.data.settings.stepSec)
         assertEquals(30280, payload.data.settings.audioQuality)
         assertEquals(listOf("悬疑"), payload.data.settings.homeKeywords)
+        assertEquals(true, payload.data.settings.keepScreenOnInPlayer)
     }
 
     @Test
@@ -162,6 +164,7 @@ class AppBackupStoreTest {
         db.historyDao().clearAll()
         auth.save(null)
         prefs.setStep(5)
+        prefs.setKeepScreenOnInPlayer(false)
         advanceUntilIdle()
 
         val result = store.import(payload, ImportMode.REPLACE)
@@ -171,6 +174,7 @@ class AppBackupStoreTest {
         assertEquals(1, result.bvFavorites)
         assertTrue(result.authRestored)
         assertEquals(30, prefs.stepSec.first())
+        assertEquals(true, prefs.keepScreenOnInPlayer.first())
         assertEquals("SESS", auth.sessionNow()?.sessdata)
         assertEquals(1, db.favoriteDao().getAllTracks().size)
         assertEquals(1, db.favoriteDao().getAllBvFavorites().size)
@@ -235,6 +239,19 @@ class AppBackupStoreTest {
 
         assertFalse(result.authRestored)
         assertEquals("CURRENT", auth.sessionNow()?.sessdata)
+    }
+
+    @Test
+    fun `old backup without keep screen on setting keeps local value`() = runTest(dispatcher) {
+        prefs.setKeepScreenOnInPlayer(true)
+
+        store.import(
+            BackupPayload(data = BackupData(settings = SettingsBackup(stepSec = 20))),
+            ImportMode.MERGE,
+        )
+
+        assertEquals(20, prefs.stepSec.first())
+        assertEquals(true, prefs.keepScreenOnInPlayer.first())
     }
 
     @Test

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Shuffle
@@ -82,6 +83,7 @@ fun SettingsScreen(
     val subtitleMode by vm.playbackMode.collectAsStateWithLifecycle()
     val coverDisplayMode by vm.coverDisplayMode.collectAsStateWithLifecycle()
     val showQueueNumber by vm.showQueueNumber.collectAsStateWithLifecycle()
+    val keepScreenOnInPlayer by vm.keepScreenOnInPlayer.collectAsStateWithLifecycle()
     val audioHwDecode by vm.audioHwDecode.collectAsStateWithLifecycle()
     val audioOffload by vm.audioOffload.collectAsStateWithLifecycle()
     val offloadActive by vm.offloadEverActive.collectAsStateWithLifecycle()
@@ -182,6 +184,15 @@ fun SettingsScreen(
                         subtitle = "章节标题前加队列序号；关掉只显示 P 名（播放页/迷你条/通知栏同步）",
                         checked = showQueueNumber,
                         onCheckedChange = { vm.setShowQueueNumber(it) },
+                    )
+                    SettingDivider()
+                    SettingSwitchRow(
+                        icon = Icons.Filled.LightMode,
+                        accent = SettingAccent.AMBER,
+                        title = "播放页常亮",
+                        subtitle = "仅正在播放且停留在播放页（含全屏歌词）时保持亮屏；暂停、离开页面或切后台自动恢复系统熄屏",
+                        checked = keepScreenOnInPlayer,
+                        onCheckedChange = { vm.setKeepScreenOnInPlayer(it) },
                     )
                     SettingDivider()
                     val notificationsUsable = notificationsEnabled || notificationExempt

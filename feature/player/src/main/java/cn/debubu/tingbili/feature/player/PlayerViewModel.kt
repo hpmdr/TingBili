@@ -754,6 +754,10 @@ class PlayerViewModel @Inject constructor(
     fun setShuffleEnabled(enabled: Boolean) =
         setPlaybackMode(if (enabled) PlaybackMode.SHUFFLE else PlaybackMode.SEQUENTIAL)
 
+    /** 播放页常亮开关（默认关）；实际只在播放中且停留在播放页时生效 */
+    val keepScreenOnInPlayer: StateFlow<Boolean> = prefs.keepScreenOnInPlayer
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     /** “到点后播完本章再停”默认开关（持久化，下次弹窗沿用） */
     val sleepFinishDefault: StateFlow<Boolean> = prefs.sleepFinishChapter
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)

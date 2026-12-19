@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.material.icons.filled.History
 
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.keepScreenOn
 
 import androidx.compose.animation.core.rememberInfiniteTransition
 
@@ -201,6 +202,7 @@ fun PlayerScreen(
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val trackUi by vm.trackUi.collectAsStateWithLifecycle()
+    val keepScreenOnInPlayer by vm.keepScreenOnInPlayer.collectAsStateWithLifecycle()
     // 格式按曲目快照：切格式不重载正在播的封面只对后续请求生效切歌/切章才用新格式
     val imageFormat = rememberPinnedImageFormat(trackUi.track?.let { it.bvid + ":" + it.cid })
     // 注意：进度流（1Hz）不在这里订阅——它只被「进度条 / 辅助栏 / 定时弹层」用，
@@ -274,10 +276,19 @@ fun PlayerScreen(
         ?.takeIf { it.isNotBlank() }
         ?.biliImage(BiliImageVariant.LargeCover, imageFormat)
     // 纯色背景：曾试过“全屏模糊封面 + 渐变罩子”，罩子压完几乎看不见，还多一层全屏 RenderEffect，已移除
+    // 设置开启时只在「有曲目且播放/加载中」的播放页保持亮屏；暂停、切页或退后台即释放。
+    // 封面态与全屏歌词都在同一棵 PlayerScreen 树里，所以常亮范围自然覆盖全屏歌词。
+    val keepScreenOn = keepScreenOnInPlayer &&
+        trackUi.track != null &&
+        (trackUi.isPlaying || trackUi.isLoading)
     // 提示走全局总线（TingBiliMessageBus）：整个 App 只有一个 Snackbar 宿主，挂在壳层顶栏下方。
     TingBiliScaffold { innerPadding ->
     Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(innerPadding)
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (keepScreenOn) Modifier.keepScreenOn() else Modifier)
+            .background(MaterialTheme.colorScheme.background)
+            .padding(innerPadding)
     ) {
     Column(
         modifier = Modifier

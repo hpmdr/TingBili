@@ -184,6 +184,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.setShowQueueNumber(v) }
     }
 
+    /** 播放页常亮（默认关）：仅正在播放且停留在播放页（含全屏歌词）时保持亮屏 */
+    val keepScreenOnInPlayer: StateFlow<Boolean> = prefs.keepScreenOnInPlayer.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), false
+    )
+    fun setKeepScreenOnInPlayer(v: Boolean) {
+        viewModelScope.launch { prefs.setKeepScreenOnInPlayer(v) }
+    }
+
     /** 睡眠定时「到点后播完本章再停」默认开关（落盘；播放页定时弹窗沿用，下次定时生效） */
     val sleepFinishChapter: StateFlow<Boolean> = prefs.sleepFinishChapter.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), false

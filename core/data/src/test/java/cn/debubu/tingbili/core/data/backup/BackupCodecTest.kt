@@ -132,14 +132,15 @@ class BackupCodecTest {
             coverDisplayMode = "FIRST_FRAME",
             singlePartUsesBvCover = false,
             showQueueNumber = false,
+            keepScreenOnInPlayer = true,
             homeKeywords = listOf("悬疑"),
             cacheMaxMb = 2048,
             autoCheckUpdate = false,
             searchHistory = listOf("盗墓"),
         )
         assertTrue(all.hasAnyData())
-        // 35 个字段里 searchHistory 单独展示/计数，设置项为 34。
-        assertEquals(34, all.settingCount())
+        // 36 个字段里 searchHistory 单独展示/计数，设置项为 35。
+        assertEquals(35, all.settingCount())
         assertFalse(SettingsBackup().hasAnyData())
         assertEquals(0, SettingsBackup().settingCount())
     }

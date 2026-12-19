@@ -184,6 +184,14 @@ class SettingsViewModelTest {
         assertEquals(false, prefs.showQueueNumber.first())
     }
 
+    @Test fun `keep screen on in player persists and defaults off`() = runTest(dispatcher) {
+        assertEquals(false, prefs.keepScreenOnInPlayer.first())
+        val vm = SettingsViewModel(prefs)
+        vm.setKeepScreenOnInPlayer(true)
+        advanceUntilIdle()
+        assertEquals(true, prefs.keepScreenOnInPlayer.first())
+    }
+
     @Test fun `sleep finish chapter persists`() = runTest(dispatcher) {
         val vm = SettingsViewModel(prefs)
         vm.setSleepFinishChapter(true)

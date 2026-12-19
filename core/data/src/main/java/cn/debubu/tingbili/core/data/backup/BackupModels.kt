@@ -143,6 +143,8 @@ data class SettingsBackup(
     val coverDisplayMode: String? = null,
     val singlePartUsesBvCover: Boolean? = null,
     val showQueueNumber: Boolean? = null,
+    /** 播放页常亮（默认关）：仅播放中且停留在播放页（含全屏歌词）时生效 */
+    val keepScreenOnInPlayer: Boolean? = null,
     val homeKeywords: List<String>? = null,
     val cacheMaxMb: Int? = null,
     val autoCheckUpdate: Boolean? = null,

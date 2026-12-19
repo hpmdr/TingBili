@@ -163,6 +163,8 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val singlePartUsesBvCover: Flow<Boolean> = ds.data.map { it[SINGLE_PART_USES_BV_COVER] ?: true }
     /** 章节行显示队列序号（`03 · 章节名`）；关掉只显示 P 名，播放页/迷你条/通知栏同步生效 */
     val showQueueNumber: Flow<Boolean> = ds.data.map { it[SHOW_QUEUE_NUMBER] ?: true }
+    /** 播放页常亮（默认关）：仅正在播放且停留在播放页（含全屏歌词）时保持亮屏 */
+    val keepScreenOnInPlayer: Flow<Boolean> = ds.data.map { it[KEEP_SCREEN_ON_IN_PLAYER] ?: false }
     /** 首页发现流策展关键词，设置页可增减；空时回落默认 */
     // 注意：ds.data 任何 key 写入都会发射（播放时进度每 500ms 写一次），
     // 必须去重，否则下游 combine 会反复重建推荐 Pager（首页无限刷新）。
@@ -367,6 +369,10 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         ds.edit { it[SHOW_QUEUE_NUMBER] = v }
     }
 
+    suspend fun setKeepScreenOnInPlayer(v: Boolean) {
+        ds.edit { it[KEEP_SCREEN_ON_IN_PLAYER] = v }
+    }
+
     suspend fun setHomeKeywords(keywords: List<String>) {
         val cleaned = keywords.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         ds.edit {
@@ -553,6 +559,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             coverDisplayMode = p[COVER_DISPLAY_MODE],
             singlePartUsesBvCover = p[SINGLE_PART_USES_BV_COVER],
             showQueueNumber = p[SHOW_QUEUE_NUMBER],
+            keepScreenOnInPlayer = p[KEEP_SCREEN_ON_IN_PLAYER],
             homeKeywords = p[HOME_KEYWORDS]?.split(",")?.map(String::trim)?.filter(String::isNotBlank),
             cacheMaxMb = p[CACHE_MAX_MB],
             autoCheckUpdate = p[AUTO_CHECK_UPDATE],
@@ -606,6 +613,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             }
             s.singlePartUsesBvCover?.let { p[SINGLE_PART_USES_BV_COVER] = it }
             s.showQueueNumber?.let { p[SHOW_QUEUE_NUMBER] = it }
+            s.keepScreenOnInPlayer?.let { p[KEEP_SCREEN_ON_IN_PLAYER] = it }
             s.homeKeywords?.let { keywords ->
                 val cleaned = keywords.map(String::trim).filter(String::isNotBlank).distinct()
                 if (cleaned.isEmpty()) p.remove(HOME_KEYWORDS) else p[HOME_KEYWORDS] = cleaned.joinToString(",")
@@ -686,6 +694,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
         val COVER_DISPLAY_MODE = stringPreferencesKey("cover_display_mode")
         val SINGLE_PART_USES_BV_COVER = androidx.datastore.preferences.core.booleanPreferencesKey("single_part_uses_bv_cover")
         val SHOW_QUEUE_NUMBER = androidx.datastore.preferences.core.booleanPreferencesKey("show_queue_number")
+        val KEEP_SCREEN_ON_IN_PLAYER = androidx.datastore.preferences.core.booleanPreferencesKey("keep_screen_on_in_player")
         val HOME_KEYWORDS = stringPreferencesKey("home_keywords")
         val SEARCH_HISTORY_JSON = stringPreferencesKey("search_history_json")
         const val MAX_SEARCH_HISTORY = 15
