@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -46,6 +47,16 @@ class HomeViewModel @Inject constructor(
 
     /** 回顶事件（底栏/Rail 双击推荐时 +1，首页收到即滚到顶） */
     val scrollTopTick: StateFlow<Int> = scrollTopBus.tick
+
+    /** BV 来源队列的 BV 号（收藏夹队列时为空）：搜索结果认这个标当前 item */
+    val sourceBvid: StateFlow<String?> = player.state
+        .map { s -> s.currentTrack?.takeIf { s.sourceFolderId == null }?.bvid }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 是否真正在播（决定搜索卡音波动画还是静止） */
+    val isPlaying: StateFlow<Boolean> = player.state
+        .map { it.isPlaying }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /**
      * 当前列表的搜索词：列表内容永远等于“这个词的搜索结果”。

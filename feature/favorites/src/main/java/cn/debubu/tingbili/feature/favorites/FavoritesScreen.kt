@@ -20,11 +20,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -38,7 +41,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -60,6 +65,9 @@ fun FavoritesScreen(
     val loggedIn by vm.loggedIn.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val sourceFolderId by vm.sourceFolderId.collectAsStateWithLifecycle()
+    val sourceBvid by vm.sourceBvid.collectAsStateWithLifecycle()
+    val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
 
     val defaultFolder = folders.firstOrNull { it.folder.isDefault }
     val manualCount = folders.count { !it.folder.isDefault }
@@ -80,6 +88,24 @@ fun FavoritesScreen(
     BackHandler(enabled = sortMode) { vm.exitSortMode() }
 
     val lazyListState = rememberLazyListState()
+    val locateScope = rememberCoroutineScope()
+    // 来源卡在列表中的下标：顶部固定两项（我的最爱/B站收藏入口）之后才是混排条目
+    val sourceTargetIndex = when {
+        sourceFolderId != null && defaultFolder != null && sourceFolderId == defaultFolder.folder.id -> 0
+        sourceFolderId != null -> entries.indexOfFirst { it.folder?.folder?.id == sourceFolderId }.let { if (it >= 0) it + 2 else -1 }
+        sourceBvid != null -> entries.indexOfFirst { it.bv?.bvid == sourceBvid }.let { if (it >= 0) it + 2 else -1 }
+        else -> -1
+    }
+    val sourceCardVisible by remember(lazyListState, sourceTargetIndex) {
+        derivedStateOf {
+            if (sourceTargetIndex < 0) return@derivedStateOf true
+            val info = lazyListState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == sourceTargetIndex }
+            item != null && item.offset >= info.viewportStartOffset &&
+                item.offset + item.size <= info.viewportEndOffset
+        }
+    }
+    val showLocateCurrent = sourceTargetIndex >= 0 && !sourceCardVisible && !sortMode
     val haptic = LocalHapticFeedback.current
     val reorderableState = rememberReorderableLazyListState(
         lazyListState,
@@ -146,9 +172,10 @@ fun FavoritesScreen(
             return@TingBiliScaffold
         }
 
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
                 top = 8.dp,
@@ -165,6 +192,8 @@ fun FavoritesScreen(
                             summary = summary,
                             onClick = { onFolderClick(summary.folder.id) },
                             tag = "收藏夹",
+                            isCurrent = sourceFolderId == summary.folder.id,
+                            isPlaying = isPlaying,
                         )
                     } ?: EmptyHint("我的最爱初始化中")
                 }
@@ -217,6 +246,8 @@ fun FavoritesScreen(
                                 tag = "收藏夹",
                                 trailingSlot = dragHandle,
                                 modifier = accessibilityModifier,
+                                isCurrent = sourceFolderId == folder.folder.id,
+                                isPlaying = isPlaying,
                             )
                             bv != null -> BvFavoriteCard(
                                 favorite = bv,
@@ -225,11 +256,26 @@ fun FavoritesScreen(
                                 tag = "BV",
                                 trailingSlot = dragHandle,
                                 modifier = accessibilityModifier,
+                                isCurrent = sourceBvid == bv.bvid,
+                                isPlaying = isPlaying,
                             )
                         }
                     }
                 }
             }
+        }
+        if (showLocateCurrent) {
+            TingBiliLocateCurrentButton(
+                onClick = {
+                    if (sourceTargetIndex >= 0) {
+                        locateScope.launch { lazyListState.scrollToItemCentered(sourceTargetIndex) }
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
+            )
+        }
         }
     }
 

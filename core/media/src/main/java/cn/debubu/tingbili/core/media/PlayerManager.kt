@@ -1371,8 +1371,10 @@ class PlayerManager @Inject constructor(
      * - 正在播（含加载中）：直接返回 true，调用方只做页面跳转；
      * - 同一集但已暂停：resume() 原进度继续播，返回 true；
      * - 不同集：走 [play] 从头播，返回 false。
-     * 同集判断只看 bvid:cid（cid==0 的未解析 track 走 play 正常流程）。
-     * 同集时忽略 [startPositionMs]（历史续播落点不回拨，保持现进度）。
+     * 同集判断 = bvid:cid 相同【且】队列来源相同（cid==0 的未解析 track 走 play 正常流程）。
+     * 只比曲目会把「夹里点同一集」吞成原 BV 队列的续播，来源/模式跟着错（夹行随机、BV 行顺序时尤甚）。
+     * 来源一致的同集才忽略 [startPositionMs]（保持现进度）；来源不同则转调 play——
+     * 当前集暂停中以现内存位置为显式起点（同集切换不回拨），正在播则按新列表自己的历史行恢复。
      * @return true=同集已处理（无需再 play）；false=已转调 play 起播新集。
      */
     suspend fun playOrResume(
@@ -1387,11 +1389,18 @@ class PlayerManager @Inject constructor(
         val safeIndex = index.coerceIn(0, tracks.lastIndex)
         val target = tracks.getOrNull(safeIndex) ?: return true
         if (target.cid != 0L) {
-            val cur = _state.value.currentTrack
+            val s = _state.value
+            val cur = s.currentTrack
             if (cur != null && cur.bvid == target.bvid && cur.cid == target.cid) {
-                val s = _state.value
-                if (!s.isPlaying && !s.isLoading) resume()
-                return true
+                if (s.sourceFolderId == sourceFolderId) {
+                    if (!s.isPlaying && !s.isLoading) resume()
+                    return true
+                }
+                // 来源不同：走正常起播换队列。暂停在同一集时保留现进度（显式起点），
+                // 避免 play() 按新列表历史行把位置拨回旧值；正在播则不在此传参，按新列表行恢复。
+                val keepPositionMs = if (!s.isPlaying && !s.isLoading) s.positionMs else null
+                play(tracks, index, sourceTitle, startPositionMs ?: keepPositionMs, sourceFolderId, playbackMode)
+                return false
             }
         }
         play(tracks, index, sourceTitle, startPositionMs, sourceFolderId, playbackMode)

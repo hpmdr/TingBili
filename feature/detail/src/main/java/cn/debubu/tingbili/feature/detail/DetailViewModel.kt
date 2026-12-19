@@ -4,22 +4,30 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.Result
+import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
+import cn.debubu.tingbili.core.data.db.BvFavoritePageEntity
 import cn.debubu.tingbili.core.data.db.FavoriteFolderEntity
 import cn.debubu.tingbili.core.data.repository.HistoryRepository
 import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.data.db.latestPerTrack
 import cn.debubu.tingbili.core.data.model.Track
+import cn.debubu.tingbili.core.data.model.toTrack
 import cn.debubu.tingbili.core.data.repository.FavoritesRepository
 import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.data.bilibili.BiliRepository
+import cn.debubu.tingbili.data.bilibili.dto.Owner
 import cn.debubu.tingbili.data.bilibili.dto.ViewData
+import cn.debubu.tingbili.data.bilibili.dto.ViewPage
 import cn.debubu.tingbili.data.bilibili.dto.toFavoriteSnapshot
 import cn.debubu.tingbili.data.bilibili.dto.toTracks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -28,8 +36,33 @@ import kotlinx.coroutines.launch
 
 sealed interface DetailUiState {
     data object Loading : DetailUiState
-    data class Success(val video: ViewData, val tracks: List<Track>) : DetailUiState
+    data class Success(
+        val video: ViewData,
+        val tracks: List<Track>,
+        /** true=本地 BV 缓存兜底（简介/统计/评论 aid 等线上字段缺失），联网刷新成功后变 false */
+        val fromCache: Boolean = false,
+        /** 后台刷新失败时保留当前内容只给横幅提示 */
+        val refreshError: BvRefreshFailure? = null,
+    ) : DetailUiState
     data class Error(val message: String) : DetailUiState
+}
+
+/** 刷新失败分类：原 BV 收藏页口径，统一详情后沿用（横幅文案按 invalid 分支）。 */
+data class BvRefreshFailure(val reason: String, val invalid: Boolean = false)
+
+internal fun Result.Error.toBvRefreshFailure(): BvRefreshFailure {
+    val text = msg
+    val invalid = listOf("不可见", "不存在", "已删除", "失效", "啥都木有", "审核").any {
+        text.contains(it)
+    }
+    val network = throwable is IOException
+    val reason = when {
+        invalid -> text.ifBlank { "BV 已失效或不可见" }
+        network -> "网络异常，请检查网络连接"
+        text.isNotBlank() -> text
+        else -> "刷新失败"
+    }
+    return BvRefreshFailure(reason = reason, invalid = invalid)
 }
 
 /**
@@ -45,13 +78,21 @@ sealed interface RelatedUiState {
 
 /**
  * 列表里被重点标出的那一项。一个列表同时只会有一个。
+ * 只认队列来源：队列来自本 BV 时当前曲即重点项；队列来自别处时本页无重点项。
  * @param index 分P 下标
- * @param isPlaying true=正在播这一项；false=历史续播点
+ * @param isPlaying true=真正在播；false=暂停在这一集（音波静止、标签保留）
  */
 data class DetailFocus(val index: Int, val isPlaying: Boolean)
 
-/** 正在播放的分P 快照，供列表行渲染「正在播放 + 当前进度」 */
-data class PlayingTrack(val key: String, val positionMs: Long)
+/**
+ * 本 BV 播放列表的历史落点（非当前来源时尾部按钮与列表行的唯一历史标记）。
+ * @param index 分P 下标
+ * @param positionMs 历史行记的续播位置
+ */
+data class HistoryPoint(val index: Int, val positionMs: Long)
+
+/** 当前队列曲目快照（仅队列来源为本 BV 时非空），供列表行渲染进度与音波状态 */
+data class PlayingTrack(val key: String, val positionMs: Long, val isPlaying: Boolean)
 
 @HiltViewModel
 class DetailViewModel @Inject constructor(
@@ -76,6 +117,15 @@ class DetailViewModel @Inject constructor(
     val folders: StateFlow<List<FavoriteFolderEntity>> = favoritesRepository.observeFolders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** 本 BV 的收藏缓存行（null=未收藏）：供横幅显示上次同步时间 */
+    val favorite: StateFlow<BvFavoriteEntity?> = favoritesRepository.observeBvFavorite(bvid)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _refreshing = MutableStateFlow(false)
+
+    /** 是否正在刷新；已有内容时菜单刷新/后台刷新走顶部进度条，不整页转圈 */
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -99,38 +149,48 @@ class DetailViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /**
-     * 本 BV 列表自己的历史行（只一行）。详情页与 BV 收藏页是同一个 BV 列表、共用这行；
-     * 「继续播放」只认它，收藏夹等别的列表里听过这一集不点亮本页。
+     * 当前队列曲目（键 + 整秒进度 + 是否真播）：只认来源——队列来自本 BV 才非空，
+     * 收藏夹队列播到本 BV 的某一集时本页不标（那张单不是当前播放列表）。
      */
-    val ownHistory: StateFlow<HistoryEntity?> = historyRepository.observeByBvid(bvid)
-        .map { list -> list.firstOrNull { it.sourceType == HistoryEntity.SOURCE_BV && it.sourceId == bvid } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    /** 正在播放的分P 快照（键 + 整秒进度），用于替代该行的「上次听到」 */
     val playingTrack: StateFlow<PlayingTrack?> = player.state
         .map { s ->
-            if (s.isPlaying || s.isLoading) {
-                s.currentTrack?.let { PlayingTrack("${it.bvid}:${it.cid}", s.positionMs / 1000L * 1000L) }
+            val current = s.currentTrack
+            if (s.sourceFolderId == null && current != null && current.bvid == bvid) {
+                PlayingTrack(
+                    key = "${current.bvid}:${current.cid}",
+                    positionMs = s.positionMs / 1000L * 1000L,
+                    isPlaying = s.isPlaying,
+                )
             } else null
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
-     * 唯一重点项，同时也是「继续播放」的落点：正在播的这一项优先，
-     * 否则取本 BV 列表历史行记的那一集；本列表没播过则为 null（按钮回到「播放全部」）。
+     * 唯一重点项，同时也是「继续播放」的落点：必须是当前队列曲目且队列来源为本 BV；
+     * 否则为 null（按钮回到「播放全部」），本页历史行不再单独点亮。
      */
     val focus: StateFlow<DetailFocus?> =
-        combine(state, ownHistory, playingTrack) { s, own, playing ->
+        combine(state, playingTrack) { s, playing ->
             val list = (s as? DetailUiState.Success)?.tracks ?: return@combine null
-            fun keyOf(t: Track) = "${t.bvid}:${t.cid}"
-            fun idxOfKey(k: String) = list.indexOfFirst { keyOf(it) == k }.takeIf { i -> i >= 0 }
+            val key = playing?.key ?: return@combine null
+            val idx = list.indexOfFirst { "${it.bvid}:${it.cid}" == key }.takeIf { it >= 0 }
+                ?: return@combine null
+            DetailFocus(idx, isPlaying = playing.isPlaying)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-            playing?.key?.let { idxOfKey(it) }?.let { return@combine DetailFocus(it, isPlaying = true) }
-
-            // 只认本列表历史行：别的队列听过这一集不点亮本页（单集进度仍在行内标签里可见）
-            val ownIdx = own?.let { row -> list.indexOfFirst { it.cid == row.cid } }
-                ?.takeIf { it >= 0 } ?: return@combine null
-            DetailFocus(ownIdx, isPlaying = false)
+    /**
+     * 本 BV 播放列表的历史落点：只认本 BV 来源行（sourceType=BV、sourceId=bvid），
+     * 行里记的 cid 还在当前分P列表里才非空。供顶部按钮「继续播放」在非当前来源时接上次那一集，
+     * 也供列表行在无当前行时着重强调那一集（小字「上次听到」用行里记的位置）。
+     */
+    val historyPoint: StateFlow<HistoryPoint?> =
+        combine(state, historyRepository.observeByBvid(bvid)) { s, rows ->
+            val list = (s as? DetailUiState.Success)?.tracks ?: return@combine null
+            val row = rows.firstOrNull {
+                it.sourceType == HistoryEntity.SOURCE_BV && it.sourceId == bvid
+            } ?: return@combine null
+            val idx = list.indexOfFirst { it.cid == row.cid }.takeIf { it >= 0 } ?: return@combine null
+            HistoryPoint(idx, row.positionMs)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {
@@ -149,18 +209,99 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    private var loadJob: Job? = null
+
+    /**
+     * 首次加载（兼失败页重试）：已收藏则先拿本地缓存秒开（离线/失效时靠它继续播），
+     * 再强制联网刷新替换成完整数据；未收藏走原来的在线加载。
+     */
     fun load() {
-        _state.value = DetailUiState.Loading
-        viewModelScope.launch {
-            when (val result = repo.getViewDetail(bvid)) {
-                is Result.Success -> {
-                    val video = result.data
-                    _state.value = DetailUiState.Success(video, video.toTracks())
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val cached = favoritesRepository.observeBvFavorite(bvid).first()
+            val cachedPages = cached?.let { favoritesRepository.observeBvPages(bvid).first() }.orEmpty()
+            if (cached != null && cachedPages.isNotEmpty()) {
+                if (_state.value !is DetailUiState.Success) {
+                    _state.value = DetailUiState.Success(
+                        video = cached.toSyntheticViewData(cachedPages),
+                        tracks = cachedPages.map { it.toTrack(cached) },
+                        fromCache = true,
+                    )
                 }
-                is Result.Error -> _state.value = DetailUiState.Error(result.msg)
+                fetchDetail(forceRefresh = true)
+            } else {
+                if (_state.value !is DetailUiState.Success) _state.value = DetailUiState.Loading
+                fetchDetail(forceRefresh = false)
             }
         }
     }
+
+    /** 菜单「刷新」/横幅重试：已有内容不整页转圈，只顶部进度 + 失败横幅 */
+    fun refresh() {
+        if (_refreshing.value) return
+        if (_state.value !is DetailUiState.Success) {
+            load()
+            return
+        }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { fetchDetail(forceRefresh = true) }
+    }
+
+    private suspend fun fetchDetail(forceRefresh: Boolean) {
+        val previous = _state.value as? DetailUiState.Success
+        _refreshing.value = true
+        try {
+            when (val result = repo.getViewDetail(bvid, forceRefresh = forceRefresh)) {
+                is Result.Success -> {
+                    val video = result.data
+                    // 已收藏才回写缓存（仓储对未收藏是 no-op），保留收藏时间/手动序，只更新内容与同步时间
+                    runCatching { favoritesRepository.refreshBvFavorite(video.toFavoriteSnapshot()) }
+                        .onFailure { _message.value = it.message ?: "更新缓存失败" }
+                    _state.value = DetailUiState.Success(video, video.toTracks())
+                }
+                is Result.Error -> {
+                    if (previous != null) {
+                        _state.value = previous.copy(refreshError = result.toBvRefreshFailure())
+                    } else {
+                        _state.value = DetailUiState.Error(result.msg)
+                    }
+                }
+            }
+        } finally {
+            _refreshing.value = false
+        }
+    }
+
+    /** 菜单/收藏按钮确认后取消收藏：删缓存行与分P，成功回调（由 UI 返回上一页） */
+    fun removeFavorite(onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { favoritesRepository.removeBvFavorite(bvid) }
+                .onSuccess { onDone() }
+                .onFailure { _message.value = it.message ?: "取消收藏失败" }
+        }
+    }
+
+    /** 缓存快照组装降级版详情：只有封面/标题/UP名/分P，简介/统计/aid 缺失由 UI 按空值隐藏或禁用 */
+    private fun BvFavoriteEntity.toSyntheticViewData(pages: List<BvFavoritePageEntity>) = ViewData(
+        bvid = bvid,
+        aid = 0,
+        title = title,
+        pic = cover,
+        desc = "",
+        owner = Owner(name = author, mid = authorMid ?: 0L, face = ""),
+        pages = pages.map { page ->
+            ViewPage(
+                cid = page.cid,
+                page = page.pageIndex,
+                part = page.title,
+                duration = (page.durationMs / 1000).toInt(),
+                firstFrame = page.firstFrame,
+            )
+        },
+        duration = (durationMs / 1000).toInt(),
+        videos = pageCount,
+        cid = pages.firstOrNull()?.cid ?: 0L,
+    )
 
     /**
      * 相关推荐懒加载：只在从未加载过时请求。切回 Tab / 重组 / 旋转恢复都不会重复请求，

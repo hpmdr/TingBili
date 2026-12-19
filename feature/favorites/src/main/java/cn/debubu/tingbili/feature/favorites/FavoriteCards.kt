@@ -1,5 +1,6 @@
 package cn.debubu.tingbili.feature.favorites
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
 import cn.debubu.tingbili.core.data.db.FavoriteFolderSummary
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
 import cn.debubu.tingbili.core.ui.playedProgressLabel
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
@@ -77,6 +79,9 @@ fun FavoriteFolderCard(
     modifier: Modifier = Modifier,
     tag: String? = null,
     trailingSlot: (@Composable () -> Unit)? = null,
+    /** 当前播放队列来源就是本夹 */
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
 ) {
     val imageFormat = LocalImageFormat.current
     val folder = summary.folder
@@ -84,19 +89,33 @@ fun FavoriteFolderCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = if (isCurrent) {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+        } else {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        },
+        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)) else null,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FolderCover(cover = summary.firstCover, isDefault = folder.isDefault)
+            Box {
+                FolderCover(cover = summary.firstCover, isDefault = folder.isDefault)
+                if (isCurrent) {
+                    TingBiliPlayingChip(
+                        isPlaying = isPlaying,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
+                    )
+                }
+            }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -158,6 +177,9 @@ fun BvFavoriteCard(
     modifier: Modifier = Modifier,
     tag: String? = null,
     trailingSlot: (@Composable () -> Unit)? = null,
+    /** 当前播放队列来源就是这个 BV */
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
 ) {
     val imageFormat = LocalImageFormat.current
     Card(
@@ -169,34 +191,47 @@ fun BvFavoriteCard(
                 onLongClick = onLongClick,
             ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = if (isCurrent) {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+        } else {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        },
+        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)) else null,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (favorite.cover.isBlank()) {
-                Box(
-                    modifier = Modifier
-                        .size(96.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.Album,
+            Box {
+                if (favorite.cover.isBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.Album,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+                } else {
+                    AsyncImage(
+                        model = favorite.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop,
                     )
                 }
-            } else {
-                AsyncImage(
-                    model = favorite.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
-                    contentDescription = null,
-                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),
-                    contentScale = ContentScale.Crop,
-                )
+                if (isCurrent) {
+                    TingBiliPlayingChip(
+                        isPlaying = isPlaying,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -204,6 +239,7 @@ fun BvFavoriteCard(
                     text = favorite.title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

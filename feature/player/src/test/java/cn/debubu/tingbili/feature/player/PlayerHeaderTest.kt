@@ -104,6 +104,23 @@ class PlayerHeaderTest {
     }
 
     @Test
+    fun `header shows folder name for folder queue`() {
+        // 播放列表只有 BV 与收藏夹两种：夹队列顶栏是夹名，不是当前集所属 BV 的名字
+        val t = track(title = "436. 够爱", videoTitle = "8090神仙打架歌曲合集 | 第三季")
+        assertEquals("测试收藏夹", playerHeaderTitle(t, sourceTitle = "测试收藏夹", sourceFolderId = 7L))
+        // 夹名缺失时退回 BV 名，不留空标题
+        assertEquals("8090神仙打架歌曲合集 | 第三季", playerHeaderTitle(t, sourceTitle = "  ", sourceFolderId = 7L))
+        assertEquals("8090神仙打架歌曲合集 | 第三季", playerHeaderTitle(t, sourceTitle = null, sourceFolderId = 7L))
+    }
+
+    @Test
+    fun `header ignores source title for BV queue`() {
+        // 历史续播 BV 的来源名是「播放历史」（只是来源说明），顶栏仍是 BV 名
+        val t = track(title = "037. 雨爱", videoTitle = "台湾偶像剧OST")
+        assertEquals("台湾偶像剧OST", playerHeaderTitle(t, sourceTitle = "播放历史", sourceFolderId = null))
+    }
+
+    @Test
     fun `title row prepends before first lyric and ends at its start`() {
         val lyrics = listOf(
             LyricLine(timeMs = 5000L, text = "第一句"),

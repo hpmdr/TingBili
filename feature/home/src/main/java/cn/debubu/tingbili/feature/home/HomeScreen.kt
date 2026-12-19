@@ -63,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,10 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.scrollToItemCentered
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import cn.debubu.tingbili.core.data.model.Track
@@ -107,6 +112,8 @@ fun HomeScreen(
     val snapshot by vm.snapshotTracks.collectAsStateWithLifecycle()
     val homeKeywords by vm.homeKeywords.collectAsStateWithLifecycle()
     val history by vm.searchHistory.collectAsStateWithLifecycle()
+    val sourceBvid by vm.sourceBvid.collectAsStateWithLifecycle()
+    val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
     val snapshotGridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -254,12 +261,16 @@ fun HomeScreen(
                         gridState = snapshotGridState,
                         onTrackClick = { track -> onTrackToDetail(track.bvid) },
                         onUpClick = onUpClick,
+                        currentBvid = sourceBvid,
+                        isPlaying = isPlaying,
                     )
                 } else {
                     TrackPagingGrid(
                         paging = paging,
                         gridState = gridState,
                         onTrackClick = { track -> onTrackToDetail(track.bvid) },
+                        currentBvid = sourceBvid,
+                        isPlaying = isPlaying,
                         onUpClick = onUpClick,
                         emptyText = "没有找到相关视频，换个关键词试试"
                     )
@@ -318,12 +329,28 @@ private fun SnapshotGrid(
     gridState: LazyGridState,
     onTrackClick: (Track) -> Unit,
     onUpClick: (Long) -> Unit,
+    currentBvid: String? = null,
+    isPlaying: Boolean = false,
 ) {
+    val targetIndex = remember(tracks, currentBvid) {
+        if (currentBvid == null) -1 else tracks.indexOfFirst { it.bvid == currentBvid }
+    }
+    val gridScope = rememberCoroutineScope()
+    val targetVisible by remember(gridState, targetIndex) {
+        derivedStateOf {
+            if (targetIndex < 0) return@derivedStateOf true
+            val info = gridState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            item != null && item.offset.y >= info.viewportStartOffset &&
+                item.offset.y + item.size.height <= info.viewportEndOffset
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 156.dp),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp + MiniPlayerClearance),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -338,8 +365,19 @@ private fun SnapshotGrid(
                 track = track,
                 onClick = { onTrackClick(track) },
                 onUpClick = onUpClick,
+                isCurrent = currentBvid != null && track.bvid == currentBvid,
+                isPlaying = isPlaying,
             )
         }
+    }
+    if (targetIndex >= 0 && tracks.size > 1 && !targetVisible) {
+        TingBiliLocateCurrentButton(
+            onClick = { gridScope.launch { gridState.scrollToItemCentered(targetIndex) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
+        )
+    }
     }
 }
 
@@ -564,13 +602,30 @@ private fun TrackPagingGrid(
     onTrackClick: (Track) -> Unit,
     onUpClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    emptyText: String = "暂无内容"
+    emptyText: String = "暂无内容",
+    currentBvid: String? = null,
+    isPlaying: Boolean = false
 ) {
+    val loadedItems = paging.itemSnapshotList.items
+    val targetIndex = remember(loadedItems, currentBvid) {
+        if (currentBvid == null) -1 else loadedItems.indexOfFirst { it.bvid == currentBvid }
+    }
+    val gridScope = rememberCoroutineScope()
+    val targetVisible by remember(gridState, targetIndex) {
+        derivedStateOf {
+            if (targetIndex < 0) return@derivedStateOf true
+            val info = gridState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+            item != null && item.offset.y >= info.viewportStartOffset &&
+                item.offset.y + item.size.height <= info.viewportEndOffset
+        }
+    }
+    Box(modifier = modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 156.dp),
         state = gridState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp + MiniPlayerClearance),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -589,12 +644,23 @@ private fun TrackPagingGrid(
                     track = track,
                     onClick = { onTrackClick(track) },
                     onUpClick = onUpClick,
+                    isCurrent = currentBvid != null && track.bvid == currentBvid,
+                    isPlaying = isPlaying,
                 )
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             PagingFooter(paging, emptyText)
         }
+    }
+    if (targetIndex >= 0 && paging.itemCount > 1 && !targetVisible) {
+        TingBiliLocateCurrentButton(
+            onClick = { gridScope.launch { gridState.scrollToItemCentered(targetIndex) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
+        )
+    }
     }
 }
 
@@ -696,7 +762,10 @@ private fun friendlyHomeError(raw: String?): String {
 private fun TrackGridCard(
     track: Track,
     onClick: () -> Unit,
-    onUpClick: (Long) -> Unit = {}
+    onUpClick: (Long) -> Unit = {},
+    /** 当前 BV 来源队列就是这个 BV */
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false
 ) {
     val imageFormat = LocalImageFormat.current
     // 网格列宽 156dp 按 3x 取 ListThumb 刚好；URL/时长/副标题缓存，不随父重组重复拼串
@@ -737,12 +806,21 @@ private fun TrackGridCard(
                     style = MaterialTheme.typography.labelSmall
                 )
             }
+            if (isCurrent) {
+                TingBiliPlayingChip(
+                    isPlaying = isPlaying,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
             text = track.title,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             // 固定两行高度：标题一行/两行时下面的 UP 行都在同一水平线，网格才不会一行高一行的低
             minLines = 2,
             maxLines = 2,

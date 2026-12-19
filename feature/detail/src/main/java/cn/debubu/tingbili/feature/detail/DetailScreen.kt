@@ -34,10 +34,14 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +84,10 @@ import cn.debubu.tingbili.core.ui.util.BiliOpenResult
 import cn.debubu.tingbili.core.ui.util.openInBiliApp
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderMultiPickerSheet
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderOption
+import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliTrackRow
+import androidx.compose.runtime.derivedStateOf
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.playedProgressLabel
@@ -103,10 +111,13 @@ fun DetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isFavorited by viewModel.isFavorited.collectAsStateWithLifecycle()
+    val favorite by viewModel.favorite.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val startingPlay by viewModel.startingPlay.collectAsStateWithLifecycle()
     val pendingIndex by viewModel.pendingIndex.collectAsStateWithLifecycle()
     val focus by viewModel.focus.collectAsStateWithLifecycle()
+    val historyPoint by viewModel.historyPoint.collectAsStateWithLifecycle()
     val playingTrack by viewModel.playingTrack.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val progress by viewModel.progress.collectAsStateWithLifecycle()
@@ -115,9 +126,10 @@ fun DetailScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showFolderPicker by remember { mutableStateOf(false) }
     var showCommentsMenu by remember { mutableStateOf(false) }
+    var showCancelFavorite by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    // 打开页面不自动定位续播项；点了"继续播放"再滚过去（收藏详情同理）
+    // 打开页面不自动定位续播项；点了"继续播放"再滚过去
     val scope = rememberCoroutineScope()
     val trackCount = (state as? DetailUiState.Success)?.tracks?.size ?: 0
     // 评论区入口要 aid/标题/UP：详情没加载完就先禁用菜单，不让用户点进一个空页面
@@ -160,7 +172,17 @@ fun DetailScreen(
                             onDismissRequest = { showCommentsMenu = false },
                         ) {
                             DropdownMenuItem(
+                                text = { Text("刷新") },
+                                enabled = loadedVideo != null && !refreshing,
+                                onClick = {
+                                    showCommentsMenu = false
+                                    viewModel.refresh()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("查看 BV 评论") },
+                                // 缓存兜底态没有 aid：禁用而不是点进空评论页
+                                enabled = (loadedVideo?.aid ?: 0L) > 0L,
                                 onClick = {
                                     showCommentsMenu = false
                                     val video = loadedVideo ?: return@DropdownMenuItem
@@ -187,6 +209,21 @@ fun DetailScreen(
                                     }
                                 },
                             )
+                            if (isFavorited) {
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "取消收藏",
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        showCommentsMenu = false
+                                        showCancelFavorite = true
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -215,10 +252,14 @@ fun DetailScreen(
                     DetailContent(
                         video = s.video,
                         tracks = s.tracks,
+                        refreshError = s.refreshError,
+                        refreshing = refreshing,
+                        lastSyncedAt = favorite?.lastSyncedAt,
                         isFavorited = isFavorited,
                         startingPlay = startingPlay,
                         pendingIndex = pendingIndex,
                         focus = focus,
+                        historyPoint = historyPoint,
                         playingTrack = playingTrack,
                         progress = progress,
                         related = related,
@@ -231,13 +272,18 @@ fun DetailScreen(
                         onRetryRelated = { viewModel.loadRelated() },
                         onPlayAll = {
                             selectedTab = 0
-                            viewModel.play(s.tracks, focus?.index ?: 0)
+                            viewModel.play(s.tracks, focus?.index ?: historyPoint?.index ?: 0)
                             scrollFocusIntoView()
                             onPlayNavigate()
                         },
-                        onToggleFavorite = { viewModel.toggleFavorite() },
+                        onRetryRefresh = { viewModel.refresh() },
+                        // 已收藏时收藏按钮也走确认取消，避免误触直接删整本缓存
+                        onToggleFavorite = {
+                            if (isFavorited) showCancelFavorite = true else viewModel.toggleFavorite()
+                        },
                         onLongPressFavorite = { showFolderPicker = true },
-                        onPlayPage = { idx -> viewModel.play(s.tracks, idx); onPlayNavigate() }
+                        onPlayPage = { idx -> viewModel.play(s.tracks, idx); onPlayNavigate() },
+                        onLocateCurrent = { scrollFocusIntoView() }
                     )
                 }
             }
@@ -245,6 +291,19 @@ fun DetailScreen(
     }
 
     val current = state as? DetailUiState.Success
+    if (showCancelFavorite) {
+        TingBiliConfirmDialog(
+            title = "取消 BV 收藏？",
+            text = "将删除「${current?.video?.title ?: viewModel.bvid}」及其本地缓存内容。",
+            confirmLabel = "取消收藏",
+            destructive = true,
+            onConfirm = {
+                showCancelFavorite = false
+                viewModel.removeFavorite(onBack)
+            },
+            onDismiss = { showCancelFavorite = false },
+        )
+    }
     if (showFolderPicker && current != null) {
         FavoriteFolderMultiPickerSheet(
             title = "收藏到收藏夹",
@@ -269,10 +328,14 @@ fun DetailScreen(
 private fun DetailContent(
     video: ViewData,
     tracks: List<Track>,
+    refreshError: BvRefreshFailure?,
+    refreshing: Boolean,
+    lastSyncedAt: Long?,
     isFavorited: Boolean,
     startingPlay: Boolean,
     pendingIndex: Int?,
     focus: DetailFocus?,
+    historyPoint: HistoryPoint?,
     playingTrack: PlayingTrack?,
     progress: Map<String, HistoryEntity>,
     related: RelatedUiState,
@@ -286,7 +349,9 @@ private fun DetailContent(
     onPlayPage: (Int) -> Unit,
     onVideoClick: (String) -> Unit,
     onUpClick: (Long) -> Unit,
-    onRetryRelated: () -> Unit
+    onRetryRelated: () -> Unit,
+    onRetryRefresh: () -> Unit,
+    onLocateCurrent: () -> Unit
 ) {
     val imageFormat = LocalImageFormat.current
     // 头部重活只随 video 变：progress 每秒推，组合内 SDF/format 每秒跑纯属浪费
@@ -316,15 +381,37 @@ private fun DetailContent(
         if (selectedTab == 1) onEnsureRelated()
     }
     val tabScope = rememberCoroutineScope()
-    // TabRow 吸顶 header 在整列里的下标：封面/标题/UP/统计/按钮 5 个固定项，有简介再 +1
-    val tabHeaderIndex = if (video.desc.isNotBlank()) 6 else 5
+    // TabRow 吸顶 header 在整列里的下标：刷新条/封面/标题/UP/统计/按钮按实际出现项数算
+    val tabHeaderIndex = 3 +
+        (if (refreshing) 1 else 0) +
+        (if (refreshError != null) 1 else 0) +
+        (if (video.stat != null) 1 else 0) +
+        1 +
+        (if (video.desc.isNotBlank()) 1 else 0)
     fun selectTab(index: Int) {
         onTabSelected(index)
         tabScope.launch { listState.scrollToItem(tabHeaderIndex) }
     }
+    // 定位按钮：列表区出现（吸顶 Tab 到顶）且当前行不在屏内才显示，与播放页章节行一致
+    val focusIndex = focus?.index
+    val currentRowVisible by remember(listState, focusIndex, tracks.size, selectedTab) {
+        derivedStateOf {
+            val idx = focusIndex
+            if (idx == null || selectedTab != 0 || tracks.size <= 1) return@derivedStateOf true
+            val info = listState.layoutInfo
+            val header = (info.totalItemsCount - tracks.size - 1).coerceAtLeast(0)
+            val item = info.visibleItemsInfo.firstOrNull { it.index == header + idx }
+            item != null && item.offset >= info.viewportStartOffset &&
+                item.offset + item.size <= info.viewportEndOffset
+        }
+    }
+    val showLocateCurrent = selectedTab == 0 && focusIndex != null && tracks.size > 1 &&
+        listState.firstVisibleItemIndex >= tabHeaderIndex && !currentRowVisible
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         // 底部留出悬浮 mini 的高度，最后一项不会被盖住
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 16.dp,
@@ -332,6 +419,46 @@ private fun DetailContent(
             bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance
         )
     ) {
+        if (refreshing) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        refreshError?.let { failure ->
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(
+                            text = if (failure.invalid) "BV 已失效或不可见，以下为缓存内容" else "刷新失败：${failure.reason}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        if (failure.invalid && failure.reason.isNotBlank()) {
+                            Text(
+                                text = failure.reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                        lastSyncedAt?.let {
+                            Text(
+                                text = "上次同步 " + formatDateTime(it),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                        TextButton(onClick = onRetryRefresh, enabled = !refreshing) { Text("重试") }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
         item {
             AsyncImage(
                 model = coverUrl,
@@ -360,14 +487,24 @@ private fun DetailContent(
                     .clickable(enabled = upMid > 0) { onUpClick(upMid) }
                     .padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
-                AsyncImage(
-                    model = video.owner?.face
-                        ?.takeIf { it.isNotBlank() }
-                        ?.biliImage(BiliImageVariant.Avatar, imageFormat),
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp).clip(CircleShape),
-                    contentScale = ContentScale.Crop
-                )
+                // 缓存快照没存头像：空白显占位圆，避免 AsyncImage 空模型留白塌陷
+                val faceUrl = video.owner?.face?.takeIf { it.isNotBlank() }
+                    ?.biliImage(BiliImageVariant.Avatar, imageFormat)
+                if (faceUrl != null) {
+                    AsyncImage(
+                        model = faceUrl,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -395,15 +532,18 @@ private fun DetailContent(
                 }
             }
         }
-        item {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = statLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        // 缓存兜底态 stat 为 null：整行统计隐藏，而不是显示一排 0
+        if (video.stat != null) {
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = statLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         item {
             Spacer(Modifier.height(14.dp))
@@ -423,8 +563,11 @@ private fun DetailContent(
                         Spacer(Modifier.width(8.dp))
                         Text("准备中…")
                     } else if (focus != null) {
-                        // 有播放记录就是"继续"，并写明会从哪个分P接上
-                        Text("继续播放 P${focus.index + 1}")
+                        // 队列来源是本 BV：正在播就写「正在播放」，暂停在这一集就写「继续播放」
+                        Text(if (focus.isPlaying) "正在播放 P${focus.index + 1}" else "继续播放 P${focus.index + 1}")
+                    } else if (historyPoint != null) {
+                        // 非当前来源但本 BV 有播放记录：从历史落点那一集接着播（位置由播放器按来源行恢复）
+                        Text("继续播放 P${historyPoint.index + 1}")
                     } else {
                         Text(if (tracks.size > 1) "播放全部 (${tracks.size}P)" else "播放")
                     }
@@ -480,67 +623,29 @@ private fun DetailContent(
                 val focused = focus?.index == idx
                 val playing = playingTrack?.takeIf { it.key == "${t.bvid}:${t.cid}" }
                 val played = progress["${t.bvid}:${t.cid}"]
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .background(
-                            if (focused) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                            else Color.Transparent
-                        )
-                        .clickable(enabled = !isPending) { onPlayPage(idx) }
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isPending) {
-                        Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.CenterStart) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                // 历史落点行只在无当前行时强调（一个列表只标一项），与按钮「继续播放 Pxx」同源
+                val emphasized = focus == null && historyPoint?.index == idx
+                val historyPositionMs = if (emphasized) historyPoint?.positionMs else null
+                // 一个列表只标一项：正在播的给实时进度，否则给"上次听到"；当前行样式与播放页章节列表统一
+                TingBiliTrackRow(
+                    slotText = (idx + 1).toString(),
+                    title = t.title,
+                    selected = focused,
+                    emphasized = emphasized,
+                    isPlaying = playing?.isPlaying == true,
+                    progressLabel = if (focused) {
+                        if (playing?.isPlaying == true) {
+                            "正在播放 ${playedProgressLabel(null, playing.positionMs, t.durationMs)}"
+                        } else {
+                            played?.let { "上次听到 ${playedProgressLabel(null, it.positionMs, t.durationMs)}" }
                         }
-                    } else {
-                        Text(
-                            text = "P${idx + 1}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
-                            color = if (focused) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.width(32.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = t.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        // 一个列表只标一项：正在播的给实时进度，否则给"上次听到"。
-                        // 其余分P 不显示进度——挂好几个"上次听到"既没意义也误导。
-                        if (focused) {
-                            if (playing != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Default.PlayArrow,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(Modifier.width(3.dp))
-                                    Text(
-                                        text = "正在播放 ${playedProgressLabel(null, playing.positionMs, t.durationMs)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
-                                    )
-                                }
-                            } else {
-                                played?.let {
-                                    Text(
-                                        text = "上次听到 ${playedProgressLabel(null, it.positionMs, t.durationMs)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Text(text = formatDuration(t.durationMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                    } else if (emphasized) {
+                        historyPositionMs?.let { "上次听到 ${playedProgressLabel(null, it, t.durationMs)}" }
+                    } else null,
+                    durationMs = t.durationMs,
+                    isPending = isPending,
+                    onClick = { onPlayPage(idx) },
+                )
             }
         } else {
             when (val r = related) {
@@ -590,6 +695,15 @@ private fun DetailContent(
         }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+    if (showLocateCurrent) {
+        TingBiliLocateCurrentButton(
+            onClick = { onLocateCurrent() },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance + 12.dp),
+        )
+    }
     }
 }
 
@@ -728,4 +842,10 @@ private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyy
 
 private fun formatDate(epochMs: Long): String = try {
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDate().format(DATE_FORMATTER)
+} catch (_: Exception) { "$epochMs" }
+
+private val DATE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
+private fun formatDateTime(epochMs: Long): String = try {
+    Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDateTime().format(DATE_TIME_FORMATTER)
 } catch (_: Exception) { "$epochMs" }

@@ -407,6 +407,8 @@ class PlayerViewModel @Inject constructor(
         /** 当前错误发生在离线状态且属于断网类：弹窗按"网络已断开"措辞展示。 */
         val isOfflineError: Boolean = false,
         val sourceTitle: String? = null,
+        /** 队列来源收藏夹 id（非空=顶栏显示夹名，见 playerHeaderTitle） */
+        val sourceFolderId: Long? = null,
         val speed: Float = 1f,
         /** 当前队列的互斥播放模式（顺序/随机/单曲循环） */
         val playbackMode: PlaybackMode = PlaybackMode.SEQUENTIAL,
@@ -438,6 +440,7 @@ class PlayerViewModel @Inject constructor(
             ),
             isOfflineError = !online && connectivityError,
             sourceTitle = p.sourceTitle,
+            sourceFolderId = p.sourceFolderId,
             speed = p.speed,
             playbackMode = p.playbackMode,
             stepSec = stepSec,

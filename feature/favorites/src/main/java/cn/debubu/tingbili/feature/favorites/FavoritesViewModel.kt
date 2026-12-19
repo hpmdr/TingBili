@@ -6,6 +6,7 @@ import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
 import cn.debubu.tingbili.core.data.db.FavoriteFolderSummary
 import cn.debubu.tingbili.core.data.repository.FavoriteEntryKey
 import cn.debubu.tingbili.core.data.repository.FavoritesRepository
+import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -65,7 +66,23 @@ internal fun mergeUnified(
 class FavoritesViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
     auth: AuthRepository,
+    player: PlayerManager,
 ) : ViewModel() {
+
+    /** 当前队列来源收藏夹 id（null=BV 来源或无队列）：供卡片标记来源 */
+    val sourceFolderId: StateFlow<Long?> = player.state
+        .map { it.sourceFolderId }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 当前 BV 来源队列的 BV 号（仅 sourceFolderId 为空且有当前曲时非空） */
+    val sourceBvid: StateFlow<String?> = player.state
+        .map { s -> s.currentTrack?.takeIf { s.sourceFolderId == null }?.bvid }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 是否真正在播（决定来源卡音波动画还是静止） */
+    val isPlaying: StateFlow<Boolean> = player.state
+        .map { it.isPlaying }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val folders: StateFlow<List<FavoriteFolderSummary>> =
         favoritesRepository.observeFolderSummaries()

@@ -25,7 +25,6 @@ import cn.debubu.tingbili.feature.history.HistoryScreen
 import cn.debubu.tingbili.feature.home.HomeScreen
 import cn.debubu.tingbili.feature.space.SpaceScreen
 import cn.debubu.tingbili.feature.player.PlayerScreen
-import cn.debubu.tingbili.feature.favorites.BvFavoriteScreen
 import cn.debubu.tingbili.feature.favorites.FavoriteFolderScreen
 import cn.debubu.tingbili.feature.mine.AboutScreen
 import cn.debubu.tingbili.feature.mine.AppearanceScreen
@@ -238,16 +237,6 @@ fun AppRootNavHost(
         composable<FavoriteFolderRoute> {
             ImageFormatScope(mainViewModel) {
                 FavoriteFolderScreen(
-                    onBack = { navController.popBackStack() },
-                    onPlayNavigate = { navController.navigateToPlayer() },
-                )
-            }
-        }
-        composable<BvFavoriteRoute> { entry ->
-            val args = entry.toRoute<BvFavoriteRoute>()
-            ImageFormatScope(mainViewModel) {
-                BvFavoriteScreen(
-                    bvid = args.bvid,
                     onBack = { navController.popBackStack() },
                     onPlayNavigate = { navController.navigateToPlayer() },
                 )

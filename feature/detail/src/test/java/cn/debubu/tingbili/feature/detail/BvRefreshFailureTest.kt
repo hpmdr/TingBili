@@ -1,4 +1,4 @@
-package cn.debubu.tingbili.feature.favorites
+package cn.debubu.tingbili.feature.detail
 
 import cn.debubu.tingbili.core.data.Result
 import java.io.IOException

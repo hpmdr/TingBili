@@ -353,21 +353,15 @@ class DetailViewModelTest {
     }
 
     @Test
-    fun `focus ignores folder history and follows own BV row`() = runTest(dispatcher) {
-        // 只有收藏夹队列的历史（且 updatedAt 更新）：不点亮本页「继续播放」
+    fun `focus ignores history rows when queue source is not this BV`() = runTest(dispatcher) {
+        // 只有历史行（夹来源与 BV 来源各一条）、没有 BV 来源的当前队列时不点亮任何行：
+        // 「继续播放」与高亮只认当前队列曲目，非来源页不再亮自己的历史行
         fakeDao.save(
             HistoryEntity(
                 bvid = "BV1", cid = 1, positionMs = 1_000, updatedAt = 200L,
                 sourceType = HistoryEntity.SOURCE_FOLDER, sourceId = "7",
             )
         )
-        val vm = vm()
-        // focus 是 WhileSubscribed 的 StateFlow，必须有订阅者才计算
-        val collectJob = launch { vm.focus.collect { } }
-        advanceUntilIdle()
-        assertNull(vm.focus.value)
-
-        // 本 BV 列表行出现（updatedAt 更旧）：焦点落它记的那一集，不被更新的收藏夹行抢走
         fakeDao.save(
             HistoryEntity(
                 bvid = "BV1", cid = 2, positionMs = 2_000, updatedAt = 100L,
@@ -375,9 +369,45 @@ class DetailViewModelTest {
                 playbackMode = PlaybackMode.REPEAT_ONE.code,
             )
         )
+        val vm = vm()
+        // focus 是 WhileSubscribed 的 StateFlow，必须有订阅者才计算
+        val collectJob = launch { vm.focus.collect { } }
         advanceUntilIdle()
-        assertEquals(1, vm.focus.value?.index)
-        assertEquals(false, vm.focus.value?.isPlaying)
+        assertNull(vm.focus.value)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `historyPoint follows BV source row only`() = runTest(dispatcher) {
+        // 夹来源行更新（更新时间更新）也不算本 BV 的落点：只认 BV 来源行记的 cid
+        fakeDao.save(
+            HistoryEntity(
+                bvid = "BV1", cid = 1, positionMs = 1_000, updatedAt = 300L,
+                sourceType = HistoryEntity.SOURCE_FOLDER, sourceId = "7",
+            )
+        )
+        // BV 行记的 cid 不在分P列表里（分P下架）：无落点
+        fakeDao.save(
+            HistoryEntity(
+                bvid = "BV1", cid = 99, positionMs = 2_000, updatedAt = 200L,
+                sourceType = HistoryEntity.SOURCE_BV, sourceId = "BV1",
+            )
+        )
+        val vm = vm()
+        val collectJob = launch { vm.historyPoint.collect { } }
+        advanceUntilIdle()
+        assertNull(vm.historyPoint.value)
+
+        // BV 行落点回到列表内的 cid=2：按钮落点为下标 1（focus 仍为 null，两者互不影响）
+        fakeDao.save(
+            HistoryEntity(
+                bvid = "BV1", cid = 2, positionMs = 2_000, updatedAt = 400L,
+                sourceType = HistoryEntity.SOURCE_BV, sourceId = "BV1",
+            )
+        )
+        advanceUntilIdle()
+        assertEquals(1, vm.historyPoint.value?.index)
+        assertEquals(2_000L, vm.historyPoint.value?.positionMs)
         collectJob.cancel()
     }
 

@@ -36,10 +36,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +58,10 @@ import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliPlayingEqBars
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -77,8 +83,25 @@ fun FavoriteFolderScreen(
     val pendingIndex by vm.pendingIndex.collectAsStateWithLifecycle()
     val playingTrack by vm.playingTrack.collectAsStateWithLifecycle()
     val focus by vm.focus.collectAsStateWithLifecycle()
+    val historyPoint by vm.historyPoint.collectAsStateWithLifecycle()
 
     val listState = rememberLazyListState()
+    val locateScope = rememberCoroutineScope()
+    // 定位按钮：列表区出现且当前行不在屏内才显示，与播放页章节行一致
+    val focusIndex = focus?.index
+    val currentRowVisible by remember(listState, focusIndex, tracks.size) {
+        derivedStateOf {
+            val idx = focusIndex
+            if (idx == null || tracks.size <= 1) return@derivedStateOf true
+            val info = listState.layoutInfo
+            val header = (info.totalItemsCount - tracks.size).coerceAtLeast(0)
+            val item = info.visibleItemsInfo.firstOrNull { it.index == header + idx }
+            item != null && item.offset >= info.viewportStartOffset &&
+                item.offset + item.size <= info.viewportEndOffset
+        }
+    }
+    val showLocateCurrent = focusIndex != null && tracks.size > 1 &&
+        listState.firstVisibleItemIndex >= 2 && !currentRowVisible
 
     var showMenu by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
@@ -145,10 +168,12 @@ fun FavoriteFolderScreen(
             return@TingBiliScaffold
         }
 
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 24.dp + MiniPlayerClearance),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item(key = "header") {
                 FolderHeader(
@@ -157,8 +182,10 @@ fun FavoriteFolderScreen(
                 )
             }
             item(key = "play") {
+                val currentFocus = focus
+                val currentHistoryPoint = historyPoint
                 Button(
-                    onClick = { vm.playAll(focus?.index ?: 0); onPlayNavigate() },
+                    onClick = { vm.playAll(focus?.index ?: historyPoint?.index ?: 0); onPlayNavigate() },
                     enabled = tracks.isNotEmpty() && !startingPlay,
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
@@ -174,14 +201,39 @@ fun FavoriteFolderScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text("准备中…")
-                    } else {
+                    } else if (currentFocus != null && currentFocus.isPlaying) {
+                        // 队列来源是本夹且正在播：音波动画 + 写明正在播第几集，点击只进播放页
+                        TingBiliPlayingEqBars(
+                            isPlaying = true,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("正在播放 第${currentFocus.index + 1}集")
+                    } else if (currentFocus != null) {
                         Icon(
-                            if (focus != null) Icons.Default.Replay else Icons.Default.PlayArrow,
+                            Icons.Default.Replay,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(if (focus != null) "继续播放" else "全部播放")
+                        Text("继续播放 第${currentFocus.index + 1}集")
+                    } else if (currentHistoryPoint != null) {
+                        // 非当前来源但本夹有播放记录：从历史落点那一集接着播（位置由播放器按来源行恢复）
+                        Icon(
+                            Icons.Default.Replay,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("继续播放 第${currentHistoryPoint.index + 1}集")
+                    } else {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("全部播放")
                     }
                 }
                 HorizontalDivider(
@@ -212,18 +264,39 @@ fun FavoriteFolderScreen(
                     tracks,
                     key = { _, entity -> "${entity.folderId}:${entity.bvid}:${entity.cid}" },
                 ) { index, entity ->
-                    FavoriteTrackRow(
-                        index = index,
-                        entity = entity,
-                        played = progress["${entity.bvid}:${entity.cid}"],
-                        isPending = startingPlay && pendingIndex == index,
-                        focused = focus?.index == index,
-                        playing = playingTrack?.takeIf { it.key == "${entity.bvid}:${entity.cid}" },
-                        onClick = { vm.playAt(index); onPlayNavigate() },
-                        onDelete = { removeTarget = entity },
-                    )
+                    // 横向留白与播放页章节列表一致，让当前行卡片有完整边框空间
+                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        FavoriteTrackRow(
+                            index = index,
+                            entity = entity,
+                            played = progress["${entity.bvid}:${entity.cid}"],
+                            isPending = startingPlay && pendingIndex == index,
+                            focused = focus?.index == index,
+                            playing = playingTrack?.takeIf { it.key == "${entity.bvid}:${entity.cid}" },
+                            // 历史落点行只在无当前行时强调（一个列表只标一项），与按钮「继续播放 第N集」同源
+                            emphasized = focus == null && historyPoint?.index == index,
+                            historyPositionMs = if (focus == null && historyPoint?.index == index) {
+                                historyPoint?.positionMs
+                            } else null,
+                            onClick = { vm.playAt(index); onPlayNavigate() },
+                            onDelete = { removeTarget = entity },
+                        )
+                    }
                 }
             }
+        }
+        if (showLocateCurrent) {
+            TingBiliLocateCurrentButton(
+                onClick = {
+                    val idx = focusIndex ?: return@TingBiliLocateCurrentButton
+                    val header = (listState.layoutInfo.totalItemsCount - tracks.size).coerceAtLeast(0)
+                    locateScope.launch { listState.scrollToItemCentered(header + idx) }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
+            )
+        }
         }
     }
 

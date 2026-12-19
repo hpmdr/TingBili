@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 
 /**
  * 路由守卫（REVIEW_REPORT I-04）：
- * 1) 补齐 NavigationTest 没覆盖的 8 条路由，验证它们能在真实的 Nav 图里解析；
+ * 1) 补齐 NavigationTest 没覆盖的 7 条路由，验证它们能在真实的 Nav 图里解析；
  * 2) 一条元测试：Routes.kt 里新增的 @Serializable 路由必须在测试源码里出现，
  *    否则「改路由必须同步改 NavigationTest」就还只是口头约定。
  */
@@ -47,7 +47,6 @@ class RouteCoverageTest {
                 composable<UpSpaceRoute> { Text("space") }
                 composable<VideoDetailRoute> { Text("detail") }
                 composable<FavoriteFolderRoute> { Text("folder") }
-                composable<BvFavoriteRoute> { Text("bv fav") }
                 composable<VideoCommentsRoute> { Text("comments") }
                 composable<VideoCommentRepliesRoute> { Text("replies") }
             }
@@ -80,9 +79,6 @@ class RouteCoverageTest {
 
         composeTestRule.runOnIdle { navController.navigate(FavoriteFolderRoute(7L)) }
         composeTestRule.onNodeWithText("folder").assertIsDisplayed()
-
-        composeTestRule.runOnIdle { navController.navigate(BvFavoriteRoute("BV1xx")) }
-        composeTestRule.onNodeWithText("bv fav").assertIsDisplayed()
 
         composeTestRule.runOnIdle { navController.navigate(VideoCommentsRoute("BV1xx", 2L)) }
         composeTestRule.onNodeWithText("comments").assertIsDisplayed()

@@ -26,15 +26,22 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 正在播放的曲目快照，供列表行渲染「正在播放 + 当前进度」 */
-data class PlayingTrack(val key: String, val positionMs: Long)
+/** 当前队列曲目快照（仅队列来源为本夹时非空），供列表行渲染进度与音波状态 */
+data class PlayingTrack(val key: String, val positionMs: Long, val isPlaying: Boolean)
 
 /**
- * 列表里被重点标出的那一项。一个列表同时只会有一个。
+ * 列表里被重点标出的那一项。一个列表同时只会有一个，且只认队列来源为本夹的当前曲。
  * @param index 夹内下标
- * @param isPlaying true=正在播这一项（显示实时进度）；false=历史续播点（显示上次听到的进度）
+ * @param isPlaying true=真正在播（显示实时进度）；false=暂停在这一集（音波静止）
  */
 data class TrackFocus(val index: Int, val isPlaying: Boolean)
+
+/**
+ * 本夹播放列表的历史落点（非当前来源时按钮与列表行的唯一历史标记）。
+ * @param index 夹内下标
+ * @param positionMs 历史行记的续播位置
+ */
+data class HistoryPoint(val index: Int, val positionMs: Long)
 
 @HiltViewModel
 class FavoriteFolderViewModel @Inject constructor(
@@ -58,33 +65,21 @@ class FavoriteFolderViewModel @Inject constructor(
         repo.observeTracks(folderId)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** "bvid:cid" -> 该集的播放记录（只订阅本夹相关 BV，空夹直接空 Map，防 Room IN() 空集崩） */
+    /** 本夹相关 BV 的全部历史行（任意来源）：进度图与夹历史落点共用同一订阅 */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val progress: StateFlow<Map<String, HistoryEntity>> = tracks
+    private val historyRows: StateFlow<List<HistoryEntity>> = tracks
         .map { list -> list.map { it.bvid }.distinct() }
         .distinctUntilChanged()
         .flatMapLatest { bvids ->
             if (bvids.isEmpty()) flowOf(emptyList())
             else historyRepository.observeByBvids(bvids)
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** "bvid:cid" -> 该集的播放记录（只订阅本夹相关 BV，空夹直接空 Map，防 Room IN() 空集崩） */
+    val progress: StateFlow<Map<String, HistoryEntity>> = historyRows
         .map { list -> list.latestPerTrack() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    /** 本夹自己的历史行：「继续播放」只认它，别的列表听过夹内某集不会让本夹亮继续。 */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val ownHistory: StateFlow<HistoryEntity?> = tracks
-        .map { list -> list.map { it.bvid }.distinct() }
-        .distinctUntilChanged()
-        .flatMapLatest { bvids ->
-            if (bvids.isEmpty()) flowOf(emptyList())
-            else historyRepository.observeByBvids(bvids)
-        }
-        .map { list ->
-            list.firstOrNull {
-                it.sourceType == HistoryEntity.SOURCE_FOLDER && it.sourceId == folderId.toString()
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -98,28 +93,43 @@ class FavoriteFolderViewModel @Inject constructor(
 
     val pendingIndex: StateFlow<Int?> = _pendingIndex.asStateFlow()
 
+    /** 只认来源：队列的 sourceFolderId 就是本夹时才认当前曲，别处播的同曲不亮本夹 */
     val playingTrack: StateFlow<PlayingTrack?> = player.state
         .map { s ->
-            if (s.isPlaying || s.isLoading) {
-                s.currentTrack?.let {
-                    PlayingTrack(key = "${it.bvid}:${it.cid}", positionMs = s.positionMs / 1000L * 1000L)
-                }
+            val current = s.currentTrack
+            if (s.sourceFolderId == folderId && current != null) {
+                PlayingTrack(
+                    key = "${current.bvid}:${current.cid}",
+                    positionMs = s.positionMs / 1000L * 1000L,
+                    isPlaying = s.isPlaying,
+                )
             } else null
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** 唯一重点项即当前曲：来源匹配且曲目还在本夹里才有，否则为 null（按钮回到「全部播放」） */
     val focus: StateFlow<TrackFocus?> =
-        combine(tracks, ownHistory, playingTrack) { list, own, playing ->
-            fun keyOf(e: FavoriteTrackEntity) = "${e.bvid}:${e.cid}"
-            fun idxOfKey(k: String) = list.indexOfFirst { keyOf(it) == k }.takeIf { i -> i >= 0 }
+        combine(tracks, playingTrack) { list, playing ->
+            val key = playing?.key ?: return@combine null
+            val idx = list.indexOfFirst { "${it.bvid}:${it.cid}" == key }.takeIf { it >= 0 }
+                ?: return@combine null
+            TrackFocus(idx, isPlaying = playing.isPlaying)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-            playing?.key?.let { idxOfKey(it) }?.let { return@combine TrackFocus(it, isPlaying = true) }
-
-            // 只认本夹历史行：行记的那集还在本夹里才亮「继续播放」
-            val ownIdx = own?.let { row ->
-                list.indexOfFirst { it.bvid == row.bvid && it.cid == row.cid }
-            }?.takeIf { it >= 0 } ?: return@combine null
-            TrackFocus(ownIdx, isPlaying = false)
+    /**
+     * 本夹播放列表的历史落点：只认本夹来源行（sourceType=收藏夹、sourceId=本夹 id），
+     * 行里记的那一集还在夹里才非空。供顶部按钮在非当前来源时「继续播放」接上次那一集，
+     * 也供列表行在无当前行时着重强调那一集。注意从原始历史行取，不能从 progress 图取——
+     * 同一集被别的来源更新后，图里会把夹行覆盖掉。
+     */
+    val historyPoint: StateFlow<HistoryPoint?> =
+        combine(tracks, historyRows) { list, rows ->
+            val row = rows.firstOrNull {
+                it.sourceType == HistoryEntity.SOURCE_FOLDER && it.sourceId == folderId.toString()
+            } ?: return@combine null
+            val idx = list.indexOfFirst { it.bvid == row.bvid && it.cid == row.cid }.takeIf { it >= 0 }
+                ?: return@combine null
+            HistoryPoint(idx, row.positionMs)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun consumeMessage() {

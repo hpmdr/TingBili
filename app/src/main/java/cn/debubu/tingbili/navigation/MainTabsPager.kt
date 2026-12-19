@@ -44,7 +44,7 @@ fun MainTabsPager(
             1 -> ImageFormatScope(mainViewModel) {
                 FavoritesScreen(
                     onFolderClick = { id -> navController.navigate(FavoriteFolderRoute(id)) },
-                    onBvClick = { bvid -> navController.navigate(BvFavoriteRoute(bvid)) },
+                    onBvClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                     onBiliClick = { navController.navigate(BiliFavoritesRoute) },
                 )
             }

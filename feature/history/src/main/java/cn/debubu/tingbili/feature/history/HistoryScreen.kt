@@ -47,6 +47,7 @@ import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.data.model.episodePageLabel
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.playedProgressLabel
+import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -98,7 +99,12 @@ fun HistoryScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 12.dp,
+                    bottom = 12.dp + MiniPlayerClearance,
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(list, key = { "${it.sourceType}:${it.sourceId}" }) { item ->

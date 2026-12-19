@@ -1,6 +1,7 @@
 package cn.debubu.tingbili.core.ui
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 
 /**
  * 把 [index] 处的列表项滚到**屏幕中部**而不是顶部。
@@ -12,6 +13,14 @@ import androidx.compose.foundation.lazy.LazyListState
  * scrollOffset 为负数表示把该项往下推（正数会把它推到视口上方之外）。
  */
 suspend fun LazyListState.scrollToItemCentered(index: Int) {
+    if (index < 0) return
+    val viewportHeight = layoutInfo.viewportSize.height
+    if (viewportHeight <= 0) return
+    animateScrollToItem(index, -(viewportHeight / 2))
+}
+
+/** 网格版居中滚动：与列表版同一语义，目标格滚到视口中部。 */
+suspend fun LazyGridState.scrollToItemCentered(index: Int) {
     if (index < 0) return
     val viewportHeight = layoutInfo.viewportSize.height
     if (viewportHeight <= 0) return

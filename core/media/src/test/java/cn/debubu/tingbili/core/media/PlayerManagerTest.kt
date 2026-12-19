@@ -2076,4 +2076,61 @@ class PlayerManagerTest {
         assertTrue(playerManager.state.value.isPlaying)
         playerManager.release()
     }
+
+    @Test
+    fun `playOrResume same track different folder source switches queue paused keeps position`() = runTest {
+        // 复现：BV 队列暂停在某集时，从夹页点同一集「继续播放」应切到夹队列而非吞成原队列续播；
+        // 且队列内进度保留（不被夹历史行的旧位置回拨），模式按夹历史行恢复（随机）
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        val tracks = listOf(
+            Track("BV1", 1, "t1", "a", "", durationMs = 100_000, subtitleUrl = null),
+            Track("BV1", 2, "t2", "a", "", durationMs = 100_000, subtitleUrl = null),
+        )
+        playerManager.play(tracks, 1)
+        playerManager.pause()
+        assertFalse(playerManager.state.value.isPlaying)
+        // 假装已播到 31s：内存态与 transport 同步对表
+        fakePlayer.setCurrentPosition(31_000L)
+        playerManager.seekTo(31_000L)
+        assertEquals(31_000L, playerManager.state.value.positionMs)
+        // 夹历史行记着同一集在 201s 且为随机模式——切过去应按夹模式起播，但位置保留 31s
+        fakeHistory.put(
+            HistoryEntity(
+                bvid = "BV1", cid = 2, positionMs = 201_000, updatedAt = 1L,
+                sourceType = HistoryEntity.SOURCE_FOLDER, sourceId = "7",
+                playbackMode = PlaybackMode.SHUFFLE.code,
+            )
+        )
+        val callsBefore = fakePlayer.setMediaItemsCalls
+        val same = playerManager.playOrResume(tracks, 1, sourceTitle = "测试收藏夹", sourceFolderId = 7L)
+        assertFalse(same)
+        assertTrue(fakePlayer.setMediaItemsCalls > callsBefore)
+        assertEquals(7L, playerManager.state.value.sourceFolderId)
+        assertEquals(PlaybackMode.SHUFFLE, playerManager.state.value.playbackMode)
+        assertEquals(31_000L, playerManager.state.value.positionMs)
+        assertTrue(playerManager.state.value.isPlaying)
+        playerManager.release()
+    }
+
+    @Test
+    fun `playOrResume same track different BV source switches queue while playing`() = runTest {
+        // 正在播同一集但从另一个 BV 入口点进来：来源不同也必须换队列（队列内容不同），
+        // 模式/位置按新列表自己的历史行恢复，不走显式保进度分支
+        playerManager.testScope = this
+        playerManager.clock = { testScheduler.currentTime }
+        val bvTracks = listOf(
+            Track("BV1", 1, "t1", "a", "", durationMs = 100_000, subtitleUrl = null),
+            Track("BV1", 2, "t2", "a", "", durationMs = 100_000, subtitleUrl = null),
+        )
+        playerManager.play(bvTracks, 1, sourceTitle = "BV标题", sourceFolderId = 7L)
+        assertTrue(playerManager.state.value.isPlaying)
+        val callsBefore = fakePlayer.setMediaItemsCalls
+        val same = playerManager.playOrResume(bvTracks, 1)
+        assertFalse(same)
+        assertTrue(fakePlayer.setMediaItemsCalls > callsBefore)
+        assertEquals(null, playerManager.state.value.sourceFolderId)
+        assertEquals(2L, playerManager.state.value.currentTrack?.cid)
+        playerManager.release()
+    }
 }

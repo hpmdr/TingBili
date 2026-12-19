@@ -2,18 +2,10 @@ package cn.debubu.tingbili.feature.player
 
 import androidx.compose.runtime.derivedStateOf
 
-import androidx.compose.animation.core.animateFloat
-
 import androidx.compose.material.icons.filled.History
 
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.keepScreenOn
-
-import androidx.compose.animation.core.rememberInfiniteTransition
-
-import androidx.compose.animation.core.infiniteRepeatable
-
-import androidx.compose.animation.core.RepeatMode
 
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
@@ -173,6 +165,8 @@ import cn.debubu.tingbili.core.ui.subtitle.SubtitleStage
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 import cn.debubu.tingbili.core.ui.subtitle.TIGHT_LINE_HEIGHT
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliTrackRow
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
 import cn.debubu.tingbili.core.ui.component.TingBiliBottomSheet
@@ -229,7 +223,7 @@ fun PlayerScreen(
     // 顶栏=合集名（“在听哪本书”）；章节行在封面下方，显示 “P1 · 章节名”
     // 全屏歌词的 P 名标题行只在全屏分支里算（见 FullscreenLyricsList 调用处），
     // 封面态不订阅 LocalShowQueueNumber。
-    val headerTitle = playerHeaderTitle(trackUi.track)
+    val headerTitle = playerHeaderTitle(trackUi.track, trackUi.sourceTitle, trackUi.sourceFolderId)
 
     var lyricFullscreen by rememberSaveable { mutableStateOf(false) }
     // 全屏字幕时拦截返回：先退回封面态，再按一次才退出播放页
@@ -544,6 +538,7 @@ fun PlayerScreen(
         ChapterSheet(
             queue = trackUi.queue,
             currentIndex = trackUi.currentIndex,
+            isPlaying = trackUi.isPlaying,
             sourceTitle = trackUi.sourceTitle,
             playOrder = trackUi.playOrder,
             playbackMode = trackUi.playbackMode,
@@ -2311,6 +2306,7 @@ internal fun playbackModeIcon(mode: cn.debubu.tingbili.core.media.PlaybackMode):
 private fun ChapterSheet(
     queue: List<cn.debubu.tingbili.core.data.model.Track>,
     currentIndex: Int,
+    isPlaying: Boolean,
     sourceTitle: String?,
     playOrder: cn.debubu.tingbili.core.media.PlayOrder,
     playbackMode: cn.debubu.tingbili.core.media.PlaybackMode,
@@ -2484,6 +2480,7 @@ private fun ChapterSheet(
                             index = idx,
                             track = track,
                             selected = idx == currentIndex,
+                            isPlaying = isPlaying,
                             onClick = { onSelect(idx) },
                         )
                     }
@@ -2491,35 +2488,18 @@ private fun ChapterSheet(
             }
             // 悬浮定位按钮：当前项滚出屏幕时才显示，一键回到正在播放
             if (!currentItemVisible) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 20.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable {
-                            scope.launch {
-                                if (currentIndex in queue.indices) {
-                                    listState.animateScrollToItem(currentIndex)
-                                }
+                TingBiliLocateCurrentButton(
+                    onClick = {
+                        scope.launch {
+                            if (currentIndex in queue.indices) {
+                                listState.animateScrollToItem(currentIndex)
                             }
                         }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Spacer(
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "定位当前",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 20.dp),
+                )
             }
         }
     }
@@ -2556,117 +2536,26 @@ private fun OrderChip(
     }
 }
 
-/** 正在播放的三段音波动画。 */
-@Composable
-private fun PlayingEqBars(color: Color) {
-    val transition = rememberInfiniteTransition(label = "chapter-eq")
-    val h1 by transition.animateFloat(4f, 14f, infiniteRepeatable(tween(400), RepeatMode.Reverse), label = "eq1")
-    val h2 by transition.animateFloat(12f, 5f, infiniteRepeatable(tween(300), RepeatMode.Reverse), label = "eq2")
-    val h3 by transition.animateFloat(6f, 15f, infiniteRepeatable(tween(450), RepeatMode.Reverse), label = "eq3")
-    Row(
-        modifier = Modifier.width(28.dp).height(16.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        listOf(h1, h2, h3).forEach { h ->
-            Spacer(
-                Modifier
-                    .width(3.dp)
-                    .height(h.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color),
-            )
-        }
-    }
-}
-
 /**
- * 播放列表行：普通态是干净的文字行；正在播放用 B 站粉渐变卡片 + 音波动画 + 「播放中」标签。
+ * 播放列表行：骨架已下沉到统一行组件 [TingBiliTrackRow]，这里只组装章节队列的数据。
  */
 @Composable
 private fun ChapterRow(
     index: Int,
     track: cn.debubu.tingbili.core.data.model.Track,
     selected: Boolean,
+    isPlaying: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val highlight = if (selected) {
-        Modifier
-            .background(
-                brush = Brush.horizontalGradient(
-                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)),
-                ),
-                shape = shape,
-            )
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)), shape)
-    } else Modifier
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(highlight)
-            .clip(shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-            if (selected) {
-                PlayingEqBars(MaterialTheme.colorScheme.primary)
-            } else {
-                Text(
-                    text = (index + 1).toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = track.title.ifBlank { track.bvid },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (selected) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "播放中",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            trackMetaLabel(track.title, track.videoTitle, track.pageIndex)?.let { meta ->
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        track.durationMs.takeIf { it > 0L }?.let { durationMs ->
-            Text(
-                text = formatDurationMs(durationMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
+    TingBiliTrackRow(
+        slotText = (index + 1).toString(),
+        title = track.title.ifBlank { track.bvid },
+        selected = selected,
+        isPlaying = isPlaying,
+        metaLabel = trackMetaLabel(track.title, track.videoTitle, track.pageIndex),
+        durationMs = track.durationMs,
+        onClick = onClick,
+    )
 }
 
 @Composable

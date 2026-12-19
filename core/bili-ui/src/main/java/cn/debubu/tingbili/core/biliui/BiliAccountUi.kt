@@ -1,5 +1,7 @@
 package cn.debubu.tingbili.core.biliui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,16 +26,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
+import cn.debubu.tingbili.core.ui.scrollToItemCentered
+import kotlinx.coroutines.launch
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
@@ -84,13 +98,23 @@ fun BiliErrorBox(message: String, onRetry: () -> Unit, modifier: Modifier = Modi
 fun BiliVideoRow(
     item: BiliSpaceVideo,
     onClick: () -> Unit,
+    /** 当前队列里正在加载/播放的 BV（与播放页章节行同语义，暂停也算当前行） */
+    isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
 ) {
     val imageFormat = LocalImageFormat.current
     Card(
         onClick = onClick,
         enabled = item.playable,
         modifier = Modifier.fillMaxWidth().alpha(if (item.playable) 1f else 0.55f),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = if (isCurrent) {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+        } else {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        },
+        border = if (isCurrent) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+        } else null,
     ) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 120.dp, height = 68.dp).clip(MaterialTheme.shapes.medium)) {
@@ -100,6 +124,14 @@ fun BiliVideoRow(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                 )
+                if (isCurrent) {
+                    TingBiliPlayingChip(
+                        isPlaying = isPlaying,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(4.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -108,6 +140,8 @@ fun BiliVideoRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -136,6 +170,8 @@ fun BiliVideoList(
     onLoadMore: () -> Unit,
     onItemClick: (BiliSpaceVideo) -> Unit,
     emptyText: String = "暂无内容",
+    currentBvid: String? = null,
+    isPlaying: Boolean = false,
 ) {
     if (list.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -143,7 +179,23 @@ fun BiliVideoList(
         }
         return
     }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val currentIndex = remember(list, currentBvid) {
+        list.indexOfFirst { currentBvid != null && it.bvid == currentBvid }
+    }
+    val currentVisible by remember(listState, currentIndex) {
+        derivedStateOf {
+            if (currentIndex < 0) return@derivedStateOf true
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+            item != null && item.offset >= info.viewportStartOffset &&
+                item.offset + item.size <= info.viewportEndOffset
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 12.dp,
@@ -154,7 +206,12 @@ fun BiliVideoList(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(list, key = { it.bvid.ifBlank { "title:${it.title.hashCode()}" } }, contentType = { "video" }) { item ->
-            BiliVideoRow(item = item, onClick = { if (item.playable) onItemClick(item) })
+            BiliVideoRow(
+                item = item,
+                onClick = { if (item.playable) onItemClick(item) },
+                isCurrent = currentBvid != null && item.bvid == currentBvid,
+                isPlaying = isPlaying,
+            )
         }
         if (hasMore) {
             item {
@@ -164,5 +221,14 @@ fun BiliVideoList(
                 }
             }
         }
+    }
+    if (currentIndex >= 0 && !currentVisible) {
+        TingBiliLocateCurrentButton(
+            onClick = { scope.launch { listState.scrollToItemCentered(currentIndex) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
+        )
+    }
     }
 }

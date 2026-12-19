@@ -134,10 +134,6 @@ data class VideoCommentRepliesRoute(
 @Serializable
 data class FavoriteFolderRoute(val folderId: Long)
 
-/** BV 收藏缓存页路由，携带 BV 号 */
-@Serializable
-data class BvFavoriteRoute(val bvid: String)
-
 /** 底部 4 个 Tab 在 HorizontalPager 里的页序号（顺序即底栏从左到右） */
 fun mainTabPageOf(route: Any?): Int = when (route) {
     is FavoritesRoute -> 1

@@ -17,6 +17,7 @@ import cn.debubu.tingbili.core.biliui.BiliErrorBox
 import cn.debubu.tingbili.core.biliui.BiliNoAuthGate
 import cn.debubu.tingbili.core.biliui.BiliVideoList
 import cn.debubu.tingbili.core.data.Result
+import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -26,15 +27,27 @@ import cn.debubu.tingbili.data.bilibili.dto.BiliSpaceVideo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class BiliToviewViewModel @Inject constructor(
     private val repo: BiliRepository,
     val auth: AuthRepository,
+    player: PlayerManager,
 ) : ViewModel() {
+    /** BV 来源队列的 BV 号（收藏夹队列时为空）：只认来源，供列表标记与定位当前 */
+    val currentBvid: StateFlow<String?> = player.state
+        .map { s -> s.currentTrack?.takeIf { s.sourceFolderId == null }?.bvid }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val isPlaying: StateFlow<Boolean> = player.state
+        .map { it.isPlaying }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val session = auth.sessionFlow
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -99,6 +112,8 @@ fun BiliToviewScreen(
     val error by vm.error.collectAsStateWithLifecycle()
     val list by vm.list.collectAsStateWithLifecycle()
     val hasMore by vm.hasMore.collectAsStateWithLifecycle()
+    val currentBvid by vm.currentBvid.collectAsStateWithLifecycle()
+    val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
@@ -126,6 +141,8 @@ fun BiliToviewScreen(
                     onLoadMore = { vm.loadMore() },
                     onItemClick = { onVideoClick(it.bvid) },
                     emptyText = "稍后再看是空的",
+                    currentBvid = currentBvid,
+                    isPlaying = isPlaying,
                 )
             }
         }
