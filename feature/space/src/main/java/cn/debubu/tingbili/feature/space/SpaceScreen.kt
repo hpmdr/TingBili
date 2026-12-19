@@ -76,7 +76,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.component.TingBiliPrimarySegmentColors
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
+import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
+import cn.debubu.tingbili.core.ui.component.TingBiliSlidingSegmentedRow
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.formatDurationMs
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
@@ -411,7 +414,7 @@ private fun LevelBadge(level: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** 吸顶的排序/搜索栏：灰底分段控件 + 独立搜索按钮，搜索框在其下方展开 */
+/** 吸顶的排序/搜索栏：主题色弹性分段控件（全局 TingBiliSlidingSegmentedRow）+ 独立搜索按钮，搜索框在其下方展开 */
 @Composable
 private fun SortSection(
     current: SpaceOrder,
@@ -429,38 +432,23 @@ private fun SortSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .padding(4.dp)
-            ) {
-                SpaceOrder.entries.forEach { option ->
-                    val selected = option == current
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .then(
-                                if (selected) Modifier.background(MaterialTheme.colorScheme.surface)
-                                else Modifier
-                            )
-                            .clickable { onSelect(option) }
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+            // 轨道色与右侧搜索按钮同色（surfaceContainerHighest），药丸为主题色
+            TingBiliSlidingSegmentedRow(
+                options = SpaceOrder.entries.map { option ->
+                    TingBiliSegmentOption(option, option.label)
+                },
+                selected = current,
+                onSelect = onSelect,
+                modifier = Modifier.weight(1f),
+                colors = TingBiliPrimarySegmentColors().copy(
+                    track = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ),
+                trackRadius = 12.dp,
+                internalPadding = 4.dp,
+                gap = 0.dp,
+                segmentVerticalPadding = 6.dp,
+                titleTextStyle = MaterialTheme.typography.labelMedium,
+            )
             Box(
                 modifier = Modifier
                     .size(36.dp)

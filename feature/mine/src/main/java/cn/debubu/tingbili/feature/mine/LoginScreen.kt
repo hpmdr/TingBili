@@ -105,7 +105,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.debubu.tingbili.core.ui.component.TingBiliPrimarySegmentColors
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
+import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
+import cn.debubu.tingbili.core.ui.component.TingBiliSlidingSegmentedRow
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -275,57 +278,25 @@ private val LOGIN_METHODS = listOf(
     LoginMethod("Cookie", Icons.Filled.Cookie, COOKIE_TAB),
 )
 
+/** 登录方式切换：四段图标+文字，弹性滑动走全局 TingBiliSlidingSegmentedRow（Tab 角色保持不变）。 */
 @Composable
 private fun LoginMethodSwitch(selected: Int, onSelect: (Int) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = scheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            LOGIN_METHODS.forEach { method ->
-                val isSelected = selected == method.index
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) scheme.primary else Color.Transparent,
-                    contentColor = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .selectable(
-                            selected = isSelected,
-                            onClick = { onSelect(method.index) },
-                            role = Role.Tab,
-                        ),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            method.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = method.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    TingBiliSlidingSegmentedRow(
+        options = LOGIN_METHODS.map { method ->
+            TingBiliSegmentOption(method.index, method.label, icon = method.icon)
+        },
+        selected = selected,
+        onSelect = onSelect,
+        colors = TingBiliPrimarySegmentColors().copy(
+            track = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+        role = Role.Tab,
+        trackRadius = 14.dp,
+        internalPadding = 4.dp,
+        gap = 4.dp,
+        segmentHeight = 48.dp,
+        titleTextStyle = MaterialTheme.typography.labelMedium,
+    )
 }
 
 // ── 表单卡片骨架 ──────────────────────────────────────

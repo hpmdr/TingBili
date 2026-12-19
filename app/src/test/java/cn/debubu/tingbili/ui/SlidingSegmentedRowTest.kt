@@ -1,9 +1,14 @@
 package cn.debubu.tingbili.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -87,6 +92,38 @@ class SlidingSegmentedRowTest {
         composeTestRule.onNodeWithText("甲").assertIsSelected()
         composeTestRule.onNodeWithText("乙").assertIsNotSelected()
         assertEquals(emptyList<String>(), chosen)
+    }
+
+    @Test
+    fun `icon tab segments at fixed height move selection on click`() {
+        val chosen = mutableListOf<String>()
+        composeTestRule.setContent {
+            TingBiliTheme {
+                var selected by remember { mutableStateOf("sms") }
+                TingBiliSlidingSegmentedRow(
+                    options = listOf(
+                        TingBiliSegmentOption("sms", "短信", icon = Icons.Filled.Sms),
+                        TingBiliSegmentOption("key", "密码", icon = Icons.Filled.Key),
+                    ),
+                    selected = selected,
+                    onSelect = {
+                        selected = it
+                        chosen += it
+                    },
+                    role = Role.Tab,
+                    segmentHeight = 48.dp,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("短信").assertIsSelected()
+        composeTestRule.onNodeWithText("密码").assertIsNotSelected()
+
+        composeTestRule.onNodeWithText("密码").performClick()
+
+        composeTestRule.onNodeWithText("密码").assertIsSelected()
+        composeTestRule.onNodeWithText("短信").assertIsNotSelected()
+        assertEquals(listOf("key"), chosen)
     }
 
     @Test
