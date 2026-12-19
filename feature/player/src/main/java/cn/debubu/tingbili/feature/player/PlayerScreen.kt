@@ -1886,10 +1886,16 @@ private fun MiniLyricCard(
  * - 标题行 timeMs=0、结束于第一句开始：进度在首句前（VM 给 -1）时标题自动成为
  *   当前行、高亮到第一句出来；无歌词时 endMs=0、标题常亮；首句 timeMs<=0 时标题
  *   永不点亮（退化为普通暗行，可接受）。
+ * - 标题行与歌词共用普通歌词样式，用书名号《》把标题和歌词区分开；已带书名号时不重复套。
  */
 internal fun prependTitleRow(title: String, lyrics: List<LyricLine>): List<LyricLine> {
     val firstStart = lyrics.firstOrNull()?.timeMs
-    return listOf(LyricLine(timeMs = 0L, text = title, endMs = firstStart ?: 0L)) + lyrics
+    val displayTitle = when {
+        title.isBlank() -> title
+        title.startsWith("《") && title.endsWith("》") -> title
+        else -> "《$title》"
+    }
+    return listOf(LyricLine(timeMs = 0L, text = displayTitle, endMs = firstStart ?: 0L)) + lyrics
 }
 
 /**

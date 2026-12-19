@@ -111,11 +111,17 @@ class PlayerHeaderTest {
         )
         val display = prependTitleRow("03 · 歌名", lyrics)
         assertEquals(3, display.size)
-        assertEquals("03 · 歌名", display[0].text)
+        assertEquals("《03 · 歌名》", display[0].text)
         assertEquals(0L, display[0].timeMs)
         assertEquals(5000L, display[0].endMs)
         // 原列表不动、不被改写
         assertEquals(lyrics, display.drop(1))
+    }
+
+    @Test
+    fun `title row does not double wrap existing book title marks`() {
+        val display = prependTitleRow("《歌名》", emptyList())
+        assertEquals("《歌名》", display.single().text)
     }
 
     @Test
