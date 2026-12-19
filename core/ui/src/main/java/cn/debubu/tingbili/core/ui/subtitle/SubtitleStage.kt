@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -95,10 +96,40 @@ private fun edgeFadeModifier(miniCard: Boolean): Modifier {
 }
 
 /**
+ * 静态权重刷新：按当前可见行几何重算焦点权重，供静态模式落位与返回动画逐帧复用。
+ * 与帧循环同公式：当前锁 1、其余按离锚线距离连续衰减封顶 0.5；不可见行清零。
+ */
+private fun refreshStaticWeights(
+    weights: Array<MutableFloatState>,
+    visible: List<LazyListItemInfo>,
+    currentIndex: Int,
+    anchorLinePx: Float,
+    radiusPx: Float,
+    seen: HashSet<Int>,
+    shiftPx: Float = 0f,
+) {
+    seen.clear()
+    visible.forEach { item ->
+        val idx = item.index - 1
+        if (idx !in weights.indices) return@forEach
+        seen.add(idx)
+        val center = item.offset + item.size / 2f + shiftPx
+        val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
+        val e = if (idx == currentIndex) 1f else base.coerceAtMost(LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
+        val w = weights[idx]
+        if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
+    }
+    weights.forEachIndexed { idx, w ->
+        if (idx !in seen && w.floatValue != 0f) w.floatValue = 0f
+    }
+}
+
+/**
  * 字幕视口：全屏与小卡共用同一套连续焦点渲染，差异只在配置和锚点。
  *
  * 对齐 temp/lyric-scroll-demo.html 组合模式（⑤）：
- * - 滚动：每帧把当前行行顶向锚线指数逼近（k = 1-exp(-dt*8)），远距离直接 SNAP；
+ * - 滚动：每帧把当前行行顶向锚线指数逼近（k = 1-exp(-dt*8)）；拖动后 4 秒自动回归
+ *   走一次短暂动画（静态模式同样只在回归这一次动起来），切歌/跳转仍直接 SNAP；
  * - 焦点：每帧按可见行中心到锚线的像素距离算 e，颜色/透明度/缩放全由 e 派生；
  * - 扫光：当前行双层叠加，软边随播放时钟扫过，拖动暂停跟随也不停扫光。
  *
@@ -134,6 +165,7 @@ fun <T> SubtitleStage(
     val density = LocalDensity.current
     val weights = remember(items.size) { Array(items.size) { mutableFloatStateOf(0f) } }
     var followSuspended by remember { mutableStateOf(false) }
+    val autoReturningState = remember { mutableStateOf(false) }
     val smoothClock = remember { mutableLongStateOf(positionMs) }
     val clockBase = remember { mutableLongStateOf(positionMs) }
     val clockBaseNanos = remember { mutableLongStateOf(System.nanoTime()) }
@@ -192,7 +224,71 @@ fun <T> SubtitleStage(
                         resumeJob = launch {
                             snapshotFlow { listState.isScrollInProgress }.first { !it }
                             delay(FOLLOW_RESUME_DELAY_MS)
-                            followSuspended = false
+                            var animated = false
+                            val cur = currentNow
+                            if (cur in itemsNow.indices) {
+                                val vpH = listState.layoutInfo.viewportSize.height
+                                if (vpH > 0) {
+                                    val anchorLinePx = if (anchorParamNow != Dp.Unspecified) {
+                                        with(density) { anchorParamNow.toPx() }
+                                    } else {
+                                        vpH * configNow.anchorRatioPercent / 100f
+                                    }
+                                    val row = listState.layoutInfo.visibleItemsInfo
+                                        .firstOrNull { it.index == cur + 1 }
+                                    if (row == null || kotlin.math.abs(row.offset - anchorLinePx) >= 1f) {
+                                        val anchorInt = if (anchorParamNow != Dp.Unspecified) {
+                                            with(density) { anchorParamNow.roundToPx() }
+                                        } else {
+                                            (vpH * configNow.anchorRatioPercent / 100f).roundToInt()
+                                        }
+                                        animated = true
+                                        // 先置动画态再放开 followSuspended：帧循环/静态分支看到 false
+                                        // 时不会再走 scrollToItem 直跳，而是只更新权重，由动画驱动滚动。
+                                        autoReturningState.value = true
+                                        followSuspended = false
+                                        var weightJob: Job? = null
+                                        if (configNow.staticMode) {
+                                            // 静态模式平时无帧循环；仅回归动画这几百毫秒临时逐帧刷权重，
+                                            // 动画结束立即取消，恢复静态零帧。
+                                            weightJob = launch {
+                                                val seen = HashSet<Int>(32)
+                                                while (autoReturningState.value) {
+                                                    withFrameNanos {
+                                                        val info = listState.layoutInfo
+                                                        val vh = info.viewportSize.height
+                                                        if (vh > 0) {
+                                                            val cfg = configNow
+                                                            val anchor = if (anchorParamNow != Dp.Unspecified) {
+                                                                with(density) { anchorParamNow.toPx() }
+                                                            } else {
+                                                                vh * cfg.anchorRatioPercent / 100f
+                                                            }
+                                                            refreshStaticWeights(
+                                                                weights = weights,
+                                                                visible = info.visibleItemsInfo,
+                                                                currentIndex = currentNow,
+                                                                anchorLinePx = anchor,
+                                                                radiusPx = vh * cfg.radiusPercent / 100f,
+                                                                seen = seen,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        try {
+                                            listState.animateScrollToItem(cur + 1, scrollOffset = -anchorInt)
+                                        } finally {
+                                            weightJob?.cancel()
+                                            autoReturningState.value = false
+                                        }
+                                    }
+                                }
+                            }
+                            if (!animated) {
+                                followSuspended = false
+                            }
                         }
                     }
                 }
@@ -205,13 +301,16 @@ fun <T> SubtitleStage(
     // 静态模式：无动画闪现。行切换/切歌/跳转/调参时先按预测几何写权重再 SNAP，
     // 缩放与滚动同帧落定（否则出现"先滚动、后缩放"的两拍错位）；落位后再读 settled 几何
     // 纠偏一次（处理新滚入的行与残差），行间零帧。公式与均衡同源：当前锁 1、
-    // 其余按离锚线距离连续衰减封顶 0.5。拖动浏览保留，松手按现有 4 秒逻辑 SNAP 回来。
+    // 其余按离锚线距离连续衰减封顶 0.5。拖动浏览保留，松手 4 秒后与普通模式一样平滑滚回。
     // 扫光层调用点另行门控（静态永不画）；miniGradient 在静态下恒走连续分支。
     if (config.staticMode) {
+        val autoReturning = autoReturningState.value
         LaunchedEffect(
-            currentIndex, items.size, navigationGeneration, followSuspended, config.staticMode,
-            config.anchorRatioPercent, config.radiusPercent, anchorPx, lineSpacing, fontScale,
+            currentIndex, items.size, navigationGeneration, followSuspended, autoReturning,
+            config.staticMode, config.anchorRatioPercent, config.radiusPercent, anchorPx,
+            lineSpacing, fontScale,
         ) {
+            if (autoReturning) return@LaunchedEffect
             if (listState.isScrollInProgress) return@LaunchedEffect
             if (followSuspended) return@LaunchedEffect
             // 切歌首帧 LazyColumn 可能尚未量测（vpH=0）：此时读几何全是错的，
@@ -233,20 +332,9 @@ fun <T> SubtitleStage(
                 radiusPx: Float,
                 shiftPx: Float = 0f,
             ) {
-                val seenOnce = HashSet<Int>(32)
-                visible.forEach { item ->
-                    val idx = item.index - 1
-                    if (idx !in weights.indices) return@forEach
-                    seenOnce.add(idx)
-                    val center = item.offset + item.size / 2f + shiftPx
-                    val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
-                    val e = if (idx == target) 1f else base.coerceAtMost(LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
-                    val w = weights[idx]
-                    if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
-                }
-                weights.forEachIndexed { idx, w ->
-                    if (idx !in seenOnce && w.floatValue != 0f) w.floatValue = 0f
-                }
+                refreshStaticWeights(
+                    weights, visible, target, anchorLinePx, radiusPx, HashSet(32), shiftPx,
+                )
             }
             val anchorTarget = if (anchorParamNow != Dp.Unspecified) {
                 with(density) { anchorParamNow.toPx() }
@@ -324,12 +412,13 @@ fun <T> SubtitleStage(
         // pitch 只在小卡算（全屏走视口百分比，旧代码白算两份临时 list），且单遍手写求和代替 filter+map+average。
         val seen = HashSet<Int>(32)
         while (true) {
-            if (!playingNow && settled && !listState.isScrollInProgress) {
+            if (!playingNow && settled && !listState.isScrollInProgress && !autoReturningState.value) {
                 val parkedCur = currentNow
                 val parkedSusp = suspendedNow
                 snapshotFlow {
                     playingNow || currentNow != parkedCur ||
-                        listState.isScrollInProgress || suspendedNow != parkedSusp
+                        listState.isScrollInProgress || suspendedNow != parkedSusp ||
+                        autoReturningState.value
                 }.first { it }
                 // 出 park 后至少跑一帧再重新判定收敛。
                 settled = false
@@ -367,7 +456,7 @@ fun <T> SubtitleStage(
 
                 val cur = currentNow
                 // 歌词行 i 对应 item 下标 i+1（下标 0 是顶部 spacer）。
-                if (cur in itemsNow.indices && !suspendedNow) {
+                if (cur in itemsNow.indices && !suspendedNow && !autoReturningState.value) {
                     val row = visible.firstOrNull { it.index == cur + 1 }
                     if (row != null) {
                         // demo 语义：当前行行顶对齐锚线；焦点按行中心到锚线距离算。
