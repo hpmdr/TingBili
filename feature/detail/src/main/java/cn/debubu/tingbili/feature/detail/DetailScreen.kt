@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +76,8 @@ import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.util.BiliOpenResult
+import cn.debubu.tingbili.core.ui.util.openInBiliApp
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderMultiPickerSheet
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderOption
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -105,6 +108,7 @@ fun DetailScreen(
     val pendingIndex by viewModel.pendingIndex.collectAsStateWithLifecycle()
     val focus by viewModel.focus.collectAsStateWithLifecycle()
     val playingTrack by viewModel.playingTrack.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val related by viewModel.related.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
@@ -143,7 +147,7 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    // 暂时只有一项：查看 BV 评论。后续要加"复制链接/分享"等直接往这里塞
+                    // 菜单项：查看 BV 评论 / 打开官方客户端。后续要加"复制链接/分享"等直接往这里塞
                     Box {
                         IconButton(
                             onClick = { showCommentsMenu = true },
@@ -168,6 +172,19 @@ fun DetailScreen(
                                             upMid = video.owner?.mid ?: 0L,
                                         )
                                     )
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("打开官方客户端") },
+                                onClick = {
+                                    showCommentsMenu = false
+                                    val video = loadedVideo ?: return@DropdownMenuItem
+                                    // 拉起官方 B 站到本 BV 详情页（P1）；未安装回退浏览器，再失败给提示
+                                    when (openInBiliApp(context, video.bvid)) {
+                                        BiliOpenResult.APP -> Unit
+                                        BiliOpenResult.BROWSER -> TingBiliMessageBus.show("B 站未安装，已在浏览器打开")
+                                        BiliOpenResult.FAILED -> TingBiliMessageBus.show("无法打开 B 站或浏览器")
+                                    }
                                 },
                             )
                         }
