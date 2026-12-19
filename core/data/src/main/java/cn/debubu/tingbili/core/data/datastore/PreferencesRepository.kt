@@ -544,7 +544,8 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             audioQuality = p[AUDIO_QUALITY],
             sleepFinishChapter = p[SLEEP_FINISH_CHAPTER],
             sleepLastMinutes = p[SLEEP_LAST_MINUTES],
-            themeMode = p[THEME_MODE],
+            // 旧安装可能只有 dynamic_color 没有 theme_mode；导出时把实际生效的模式落成 key，避免恢复后丢主题。
+            themeMode = p[THEME_MODE] ?: if (p[DYNAMIC_COLOR] == true) ThemeMode.SYSTEM.key else null,
             customThemeColor = p[CUSTOM_THEME_COLOR],
             darkMode = p[DARK_MODE],
             darkThemeStyle = p[DARK_THEME_STYLE],
@@ -569,7 +570,7 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
                 p[LOOP_AFTER_LIST_END] = loop
                 p[REPEAT_MODE] = if (loop) 2 else 0
             }
-            s.randomPlayMode?.let { p[RANDOM_PLAY_MODE] = it }
+            s.randomPlayMode?.let { p[RANDOM_PLAY_MODE] = RandomPlayMode.fromCode(it).code }
             s.speed?.let { if (it.isFinite()) p[SPEED] = it.coerceIn(MIN_SPEED, MAX_SPEED) }
             s.subtitleScale?.let { p[SUBTITLE_SCALE] = it.coerceIn(0.85f, 1.3f) }
             s.fullscreenAnchorRatio?.let { p[FULLSCREEN_ANCHOR_RATIO] = it.coerceIn(10, 55) }
@@ -595,11 +596,11 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
             }
             s.sleepFinishChapter?.let { p[SLEEP_FINISH_CHAPTER] = it }
             s.sleepLastMinutes?.let { p[SLEEP_LAST_MINUTES] = it.coerceIn(30, 600) }
-            s.themeMode?.let { p[THEME_MODE] = it }
+            s.themeMode?.let { p[THEME_MODE] = ThemeMode.fromKey(it).key }
             s.customThemeColor?.let { p[CUSTOM_THEME_COLOR] = it }
-            s.darkMode?.let { p[DARK_MODE] = it }
-            s.darkThemeStyle?.let { p[DARK_THEME_STYLE] = it }
-            s.imageFormat?.let { p[IMAGE_FORMAT] = it }
+            s.darkMode?.let { p[DARK_MODE] = DarkMode.fromKey(it).key }
+            s.darkThemeStyle?.let { p[DARK_THEME_STYLE] = DarkThemeStyle.fromKey(it).key }
+            s.imageFormat?.let { p[IMAGE_FORMAT] = ImageFormat.fromKey(it).name }
             s.coverDisplayMode?.let {
                 p[COVER_DISPLAY_MODE] = CoverDisplayMode.fromKey(it).name
             }

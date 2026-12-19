@@ -13,6 +13,7 @@ import cn.debubu.tingbili.core.data.backup.HistoryBackup
 import cn.debubu.tingbili.core.data.backup.ImportMode
 import cn.debubu.tingbili.core.data.backup.ImportResult
 import cn.debubu.tingbili.core.data.backup.TrackBackup
+import cn.debubu.tingbili.core.data.backup.hasAnyData
 import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
 import cn.debubu.tingbili.core.data.db.BvFavoritePageEntity
 import cn.debubu.tingbili.core.data.db.DEFAULT_FOLDER_ID
@@ -21,6 +22,7 @@ import cn.debubu.tingbili.core.data.db.FavoriteFolderEntity
 import cn.debubu.tingbili.core.data.db.FavoriteTrackEntity
 import cn.debubu.tingbili.core.data.db.HistoryDao
 import cn.debubu.tingbili.core.data.db.HistoryEntity
+import cn.debubu.tingbili.core.data.db.PlayQueueDao
 import cn.debubu.tingbili.core.data.db.TingBiliDatabase
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
@@ -40,13 +42,15 @@ class AppBackupStore @Inject constructor(
     private val db: TingBiliDatabase,
     private val favoriteDao: FavoriteDao,
     private val historyDao: HistoryDao,
+    private val playQueueDao: PlayQueueDao,
     private val prefs: PreferencesRepository,
     private val auth: AuthRepository,
     @ApplicationContext private val context: Context,
 ) : BackupStore {
 
     override suspend fun export(includeAuth: Boolean): BackupPayload = withContext(Dispatchers.IO) {
-        val session = if (includeAuth) auth.sessionNow() else null
+        // 启动后加密会话是异步加载的：必须等待加载完成，不能 sessionNow() 直接读可能为 null 的内存快照。
+        val session = if (includeAuth) auth.awaitSession() else null
         BackupPayload(
             appVersion = appVersion(),
             exportedAt = System.currentTimeMillis(),
@@ -73,6 +77,8 @@ class AppBackupStore @Inject constructor(
                     favoriteDao.clearAllBvPages()
                     favoriteDao.clearAllBvFavorites()
                     historyDao.clearAll()
+                    // 当前播放队列属于本机播放现场，不随备份迁移；替换后旧队列可能指向已删除/重映射的收藏夹，一并清掉。
+                    playQueueDao.clear()
                 }
 
                 val defaultFolderId = ensureDefaultFolder()
@@ -80,8 +86,16 @@ class AppBackupStore @Inject constructor(
                 val folderIdMap = mutableMapOf<Long, Long>()
                 var foldersAdded = 0
                 var foldersMatched = 0
+                var nextFolderSortOrder =
+                    (localFolders.filter { !it.isDefault }.maxOfOrNull { it.sortOrder } ?: -1) + 1
 
-                data.folders.forEach { folder ->
+                val backupFolders = data.folders.sortedWith(
+                    compareByDescending<FolderBackup> { it.isDefault }
+                        .thenBy { it.sortOrder }
+                        .thenBy { it.createdAt }
+                        .thenBy { it.id }
+                )
+                backupFolders.forEach { folder ->
                     if (folder.isDefault) {
                         folderIdMap[folder.id] = defaultFolderId
                         return@forEach
@@ -91,12 +105,14 @@ class AppBackupStore @Inject constructor(
                         folderIdMap[folder.id] = sameName.id
                         foldersMatched++
                     } else {
+                        val createdAt = folder.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+                        val sortOrder = nextFolderSortOrder++
                         val newId = favoriteDao.insertFolder(
                             FavoriteFolderEntity(
                                 name = folder.name,
                                 isDefault = false,
-                                createdAt = folder.createdAt,
-                                sortOrder = folder.sortOrder,
+                                createdAt = createdAt,
+                                sortOrder = sortOrder,
                             )
                         )
                         if (newId > 0L) {
@@ -105,44 +121,55 @@ class AppBackupStore @Inject constructor(
                                 id = newId,
                                 name = folder.name,
                                 isDefault = false,
-                                createdAt = folder.createdAt,
-                                sortOrder = folder.sortOrder,
+                                createdAt = createdAt,
+                                sortOrder = sortOrder,
                             )
                             foldersAdded++
                         }
                     }
                 }
 
-                val tracks = data.tracks.mapNotNull { track ->
-                    val folderId = folderIdMap[track.folderId] ?: return@mapNotNull null
-                    FavoriteTrackEntity(
-                        folderId = folderId,
-                        bvid = track.bvid,
-                        cid = track.cid,
-                        title = track.title,
-                        author = track.author,
-                        cover = track.cover,
-                        durationMs = track.durationMs,
-                        videoTitle = track.videoTitle,
-                        pageIndex = track.pageIndex,
-                        pageCount = track.pageCount,
-                        firstFrame = track.firstFrame,
-                        order = track.order,
-                    )
+                // 收藏曲目按备份里的顺序追加到映射后的本地收藏夹；order 基于本地最大值重排，避免合并时撞号。
+                val tracksByFolder = data.tracks.groupBy { it.folderId }
+                var tracksAdded = 0
+                var tracksSkipped = 0
+                folderIdMap.forEach { (backupFolderId, localFolderId) ->
+                    val backupTracks = tracksByFolder[backupFolderId].orEmpty().sortedBy { it.order }
+                    if (backupTracks.isEmpty()) return@forEach
+                    var nextOrder = favoriteDao.maxOrder(localFolderId) + 1
+                    val entities = backupTracks.map { track ->
+                        FavoriteTrackEntity(
+                            folderId = localFolderId,
+                            bvid = track.bvid,
+                            cid = track.cid,
+                            title = track.title,
+                            author = track.author,
+                            cover = track.cover,
+                            durationMs = track.durationMs,
+                            videoTitle = track.videoTitle,
+                            pageIndex = track.pageIndex,
+                            pageCount = track.pageCount,
+                            firstFrame = track.firstFrame,
+                            order = nextOrder++,
+                        )
+                    }
+                    val insertedRows = favoriteDao.insertTracksIgnore(entities)
+                    tracksAdded += insertedRows.count { it != -1L }
+                    tracksSkipped += insertedRows.count { it == -1L }
                 }
-                val insertedRows = favoriteDao.insertTracksIgnore(tracks)
-                val tracksAdded = insertedRows.count { it != -1L }
-                val tracksSkipped = insertedRows.size - tracksAdded
 
                 val bvFavorites = data.bvFavorites.map { it.toEntity() }
                 if (bvFavorites.isNotEmpty()) favoriteDao.insertBvFavorites(bvFavorites)
                 data.bvFavorites.forEach { favorite ->
-                    // 合并时也按 bvid 替换分 P，避免旧分 P 残留。
-                    favoriteDao.clearBvPages(favorite.bvid)
                     val pages = data.bvPages
                         .filter { it.bvid == favorite.bvid }
+                        .sortedBy { it.order }
                         .map { it.toEntity() }
-                    if (pages.isNotEmpty()) favoriteDao.insertBvPages(pages)
+                    // 备份里没有该 BV 的分 P（旧备份/未缓存）时保留本地分 P；有时再按 bvid 替换，避免旧分 P 残留。
+                    if (pages.isNotEmpty()) {
+                        favoriteDao.clearBvPages(favorite.bvid)
+                        favoriteDao.insertBvPages(pages)
+                    }
                 }
 
                 var historyAdded = 0
@@ -178,7 +205,7 @@ class AppBackupStore @Inject constructor(
                     bvFavorites = bvFavorites.size,
                     historyAdded = historyAdded,
                     historyUpdated = historyUpdated,
-                    settingsRestored = true,
+                    settingsRestored = data.settings.hasAnyData(),
                 )
             }
 

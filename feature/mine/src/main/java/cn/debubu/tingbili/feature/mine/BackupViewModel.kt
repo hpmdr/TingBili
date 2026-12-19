@@ -10,6 +10,7 @@ import cn.debubu.tingbili.core.data.backup.BackupPreview
 import cn.debubu.tingbili.core.data.backup.BackupStore
 import cn.debubu.tingbili.core.data.backup.ImportMode
 import cn.debubu.tingbili.core.data.backup.ImportResult
+import cn.debubu.tingbili.core.data.backup.settingCount
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -64,11 +65,7 @@ class BackupViewModel @Inject constructor(
             _state.value = UiState.Working
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val text = context.contentResolver.openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                        ?: error("无法读取所选文件")
-                    if (text.length > MAX_FILE_CHARS) error("备份文件过大")
+                    val text = readTextLimited(uri, MAX_FILE_CHARS)
                     BackupCodec.decode(text).getOrThrow()
                 }
             }
@@ -86,7 +83,7 @@ class BackupViewModel @Inject constructor(
             val result = runCatching { store.import(preview.payload, mode) }
             _state.value = result.fold(
                 onSuccess = { UiState.Imported(it) },
-                onFailure = { UiState.Error(it.message ?: "导入失败，本地数据未变") },
+                onFailure = { UiState.Error(it.message ?: "导入失败，请检查当前数据后重试") },
             )
         }
     }
@@ -102,41 +99,36 @@ class BackupViewModel @Inject constructor(
     private fun BackupPayload.toPreview(): BackupPreview {
         val data = data
         val settings = data.settings
-        val settingsCount = listOf(
-            settings.stepSec,
-            settings.repeatMode,
-            settings.randomPlayMode,
-            settings.speed,
-            settings.subtitleScale,
-            settings.audioHwDecode,
-            settings.audioOffload,
-            settings.audioQuality,
-            settings.sleepFinishChapter,
-            settings.sleepLastMinutes,
-            settings.themeMode,
-            settings.customThemeColor,
-            settings.darkMode,
-            settings.darkThemeStyle,
-            settings.imageFormat,
-            settings.coverDisplayMode,
-            settings.singlePartUsesBvCover,
-            settings.showQueueNumber,
-            settings.homeKeywords,
-            settings.cacheMaxMb,
-            settings.autoCheckUpdate,
-            settings.searchHistory,
-        ).count { it != null }
+        // 与导入逻辑保持一致：只有标记包含登录且确实有非空 SESSDATA 才会恢复登录。
+        val willRestoreAuth = includesAuth && !data.auth?.sessdata.isNullOrBlank()
         return BackupPreview(
             appVersion = appVersion.ifBlank { "未知" },
             exportedAt = exportedAt,
-            includesAuth = includesAuth || data.auth != null,
+            includesAuth = willRestoreAuth,
             folderCount = data.folders.size,
             trackCount = data.tracks.size,
             bvFavoriteCount = data.bvFavorites.size,
             historyCount = data.history.size,
             searchHistoryCount = settings.searchHistory?.size ?: 0,
-            settingsCount = settingsCount,
+            settingsCount = settings.settingCount(),
         )
+    }
+
+    /** 流式读取并限制字符数，避免误选超大文件时先把整个文件读进内存。 */
+    private fun readTextLimited(uri: Uri, maxChars: Int): String {
+        val reader = context.contentResolver.openInputStream(uri)?.bufferedReader()
+            ?: error("无法读取所选文件")
+        return reader.use { input ->
+            val out = StringBuilder()
+            val buffer = CharArray(8192)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                if (out.length + n > maxChars) error("备份文件过大")
+                out.append(buffer, 0, n)
+            }
+            out.toString()
+        }
     }
 
     private companion object {

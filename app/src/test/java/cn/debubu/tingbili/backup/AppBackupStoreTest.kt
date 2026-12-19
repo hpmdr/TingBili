@@ -19,6 +19,7 @@ import cn.debubu.tingbili.core.data.db.BvFavoritePageEntity
 import cn.debubu.tingbili.core.data.db.FavoriteFolderEntity
 import cn.debubu.tingbili.core.data.db.FavoriteTrackEntity
 import cn.debubu.tingbili.core.data.db.HistoryEntity
+import cn.debubu.tingbili.core.data.db.PlayQueueSnapshotEntity
 import cn.debubu.tingbili.core.data.db.TingBiliDatabase
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import cn.debubu.tingbili.data.bilibili.auth.AuthStore
@@ -38,6 +39,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -82,7 +84,15 @@ class AppBackupStoreTest {
             store = authStore,
             io = Dispatchers.Unconfined,
         )
-        store = AppBackupStore(db, db.favoriteDao(), db.historyDao(), prefs, auth, context)
+        store = AppBackupStore(
+            db = db,
+            favoriteDao = db.favoriteDao(),
+            historyDao = db.historyDao(),
+            playQueueDao = db.playQueueDao(),
+            prefs = prefs,
+            auth = auth,
+            context = context,
+        )
     }
 
     @After
@@ -252,5 +262,76 @@ class AppBackupStoreTest {
         assertFalse(payload.includesAuth)
         assertNotNull(payload.data)
         assertEquals(null, payload.data.auth)
+    }
+
+    @Test
+    fun `merge appends tracks after local order without collisions`() = runTest(dispatcher) {
+        val localFolderId = db.favoriteDao().insertFolder(
+            FavoriteFolderEntity(name = "合集A", isDefault = false, sortOrder = 3)
+        )
+        db.favoriteDao().insertTrack(
+            FavoriteTrackEntity(localFolderId, "BV1", 1001, "本地曲", order = 0)
+        )
+        val payload = BackupPayload(
+            data = BackupData(
+                folders = listOf(FolderBackup(99, "合集A", sortOrder = 0)),
+                tracks = listOf(
+                    TrackBackup(99, "BV2", 2002, "备份曲2", order = 1),
+                    TrackBackup(99, "BV3", 3003, "备份曲1", order = 0),
+                ),
+            )
+        )
+
+        store.import(payload, ImportMode.MERGE)
+
+        val tracks = db.favoriteDao().getTracks(localFolderId)
+        assertEquals(listOf("BV1", "BV3", "BV2"), tracks.map { it.bvid })
+        assertEquals(listOf(0, 1, 2), tracks.map { it.order })
+        // 本地已有文件夹的顺序不被备份里的 sortOrder 覆盖。
+        assertEquals(3, db.favoriteDao().getFolder(localFolderId)?.sortOrder)
+    }
+
+    @Test
+    fun `merge keeps local bv pages when backup has none`() = runTest(dispatcher) {
+        db.favoriteDao().upsertBvFavorite(BvFavoriteEntity(bvid = "BV1", title = "合集"))
+        db.favoriteDao().insertBvPages(
+            listOf(BvFavoritePageEntity("BV1", 1001, 1, "本地P1"))
+        )
+        val payload = BackupPayload(
+            data = BackupData(bvFavorites = listOf(BvFavoriteBackup("BV1", "合集")))
+        )
+
+        store.import(payload, ImportMode.MERGE)
+
+        assertEquals(listOf(1001L), db.favoriteDao().getBvPages("BV1").map { it.cid })
+    }
+
+    @Test
+    fun `replace import clears stale play queue snapshot`() = runTest(dispatcher) {
+        db.playQueueDao().save(
+            PlayQueueSnapshotEntity(
+                tracksJson = "[]",
+                currentIndex = 0,
+                sourceTitle = "旧队列",
+                sourceFolderId = 9L,
+            )
+        )
+
+        store.import(BackupPayload(data = BackupData()), ImportMode.REPLACE)
+
+        assertNull(db.playQueueDao().get())
+    }
+
+    @Test
+    fun `import result only reports settings restored when backup has settings`() = runTest(dispatcher) {
+        val emptyResult = store.import(BackupPayload(data = BackupData()), ImportMode.MERGE)
+        assertFalse(emptyResult.settingsRestored)
+
+        val withSettings = store.import(
+            BackupPayload(data = BackupData(settings = SettingsBackup(stepSec = 20))),
+            ImportMode.MERGE,
+        )
+        assertTrue(withSettings.settingsRestored)
+        assertEquals(20, prefs.stepSec.first())
     }
 }

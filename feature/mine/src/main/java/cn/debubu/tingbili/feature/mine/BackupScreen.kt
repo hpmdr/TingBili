@@ -59,7 +59,8 @@ fun BackupScreen(
     vm: BackupViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var includeAuth by remember { mutableStateOf(true) }
+    // 登录凭证默认不导出（明文 SESSDATA 风险高），需要迁移登录态时由用户显式打开。
+    var includeAuth by remember { mutableStateOf(false) }
     var showReplaceConfirm by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -80,9 +81,16 @@ fun BackupScreen(
                 vm.reset()
             }
             is BackupViewModel.UiState.Imported -> {
-                TingBiliMessageBus.show(
-                    "导入完成：收藏 +${s.result.tracksAdded}，历史 +${s.result.historyAdded}，设置已恢复"
-                )
+                val r = s.result
+                val summary = buildList {
+                    add("收藏夹 +${r.foldersAdded}")
+                    add("收藏 +${r.tracksAdded}")
+                    add("BV 收藏 ${r.bvFavorites}")
+                    add("历史 +${r.historyAdded}")
+                    if (r.settingsRestored) add("设置已恢复")
+                    if (r.authRestored) add("登录已恢复")
+                }.joinToString("，")
+                TingBiliMessageBus.show("导入完成：$summary")
                 vm.reset()
             }
             is BackupViewModel.UiState.Error -> {
@@ -118,7 +126,7 @@ fun BackupScreen(
                 SettingSectionLabel("备份内容")
                 SettingsGroup {
                     Text(
-                        "收藏夹、BV 收藏、播放历史、搜索历史与用户设置会写入一个 JSON 文件。",
+                        "收藏夹、BV 收藏、播放历史、搜索历史与用户设置会写入一个 JSON 文件；当前播放队列/进度、缓存和设备信息不会备份。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -133,7 +141,7 @@ fun BackupScreen(
                         icon = Icons.Filled.Key,
                         accent = SettingAccent.PURPLE,
                         title = "包含登录信息",
-                        subtitle = "明文保存 SESSDATA；文件泄露后他人可登录你的账号，请妥善保管",
+                        subtitle = "默认不包含；打开后明文保存 SESSDATA，文件泄露后他人可登录你的账号，请妥善保管",
                         checked = includeAuth,
                         onCheckedChange = { includeAuth = it },
                     )
@@ -198,7 +206,7 @@ fun BackupScreen(
         AlertDialog(
             onDismissRequest = { showReplaceConfirm = false },
             title = { Text("替换导入？") },
-            text = { Text("将先清空本地收藏夹、BV 收藏和播放历史，再写入备份内容。此操作不可撤销。") },
+            text = { Text("将先清空本地收藏夹、BV 收藏、播放历史和当前播放队列，再写入备份内容；设置与登录信息按备份覆盖。此操作不可撤销。") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -243,6 +251,13 @@ private fun ImportPreviewDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (preview.settingsCount > 0) {
+                    Text(
+                        "包含设置：导入后将覆盖当前设置",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Spacer(Modifier.size(4.dp))
                 Text(
                     "收藏夹 ${preview.folderCount} 个 · 收藏 ${preview.trackCount} 首",
@@ -255,6 +270,12 @@ private fun ImportPreviewDialog(
                 Text(
                     "搜索历史 ${preview.searchHistoryCount} 条 · 设置 ${preview.settingsCount} 项",
                     style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    "合并导入：保留本地现有收藏与历史并合入备份；设置与登录按备份覆盖。\n替换导入：先清空本地收藏、历史与当前播放队列，再写入备份。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },

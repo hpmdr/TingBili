@@ -2,6 +2,7 @@ package cn.debubu.tingbili.core.data.backup
 
 import cn.debubu.tingbili.core.data.model.CoverDisplayMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,6 +96,52 @@ class BackupCodecTest {
         val history = decoded.data.history.single()
         assertEquals(5000L, history.positionMs)
         assertEquals(0, history.playbackMode)
+    }
+
+    @Test
+    fun `settings count covers every field without a manual list`() {
+        val all = SettingsBackup(
+            stepSec = 30,
+            repeatMode = 1,
+            loopAfterListEnd = true,
+            randomPlayMode = 1,
+            speed = 1.2f,
+            subtitleScale = 1.1f,
+            fullscreenAnchorRatio = 33,
+            fullscreenScaleMin = 88,
+            fullscreenFocusRadius = 60,
+            fullscreenScaleMax = 115,
+            subtitleLineSpacing = 2,
+            karaokeSweep = true,
+            karaokeSweepOffsetMs = 600,
+            sweepStyle = "BRIGHT",
+            edgeFade = false,
+            miniGradient = false,
+            staticLyrics = true,
+            showAnchorLine = true,
+            audioHwDecode = true,
+            audioOffload = true,
+            audioQuality = 30280,
+            sleepFinishChapter = true,
+            sleepLastMinutes = 60,
+            themeMode = "system",
+            customThemeColor = 0xFF112233.toInt(),
+            darkMode = "dark",
+            darkThemeStyle = "pure_black",
+            imageFormat = "WEBP",
+            coverDisplayMode = "FIRST_FRAME",
+            singlePartUsesBvCover = false,
+            showQueueNumber = false,
+            homeKeywords = listOf("悬疑"),
+            cacheMaxMb = 2048,
+            autoCheckUpdate = false,
+            searchHistory = listOf("盗墓"),
+        )
+        assertTrue(all.hasAnyData())
+        // 35 个字段里 searchHistory 单独展示/计数，设置项为 34。
+        assertEquals(34, all.settingCount())
+        assertFalse(SettingsBackup().hasAnyData())
+        assertEquals(0, SettingsBackup().settingCount())
     }
 
     @Test

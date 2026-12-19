@@ -1,6 +1,8 @@
 package cn.debubu.tingbili.core.data.backup
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 const val BACKUP_FORMAT = "tingbili-backup"
 const val BACKUP_FORMAT_VERSION = 1
@@ -146,6 +148,19 @@ data class SettingsBackup(
     val autoCheckUpdate: Boolean? = null,
     val searchHistory: List<String>? = null,
 )
+
+/** 统计已填写的设置项：用序列化结果数非空字段，新增设置字段时无需再维护一份手写清单。 */
+private val settingsCountJson = Json { encodeDefaults = false }
+
+private fun SettingsBackup.nonNullFieldCount(): Int =
+    settingsCountJson.encodeToJsonElement(SettingsBackup.serializer(), this).jsonObject.size
+
+/** 设置项数量（不含单独展示的搜索历史）。 */
+fun SettingsBackup.settingCount(): Int =
+    nonNullFieldCount() - if (searchHistory != null) 1 else 0
+
+/** 备份里是否带了任何设置或搜索历史。 */
+fun SettingsBackup.hasAnyData(): Boolean = nonNullFieldCount() > 0
 
 /** 登录账号快照（明文；SESSDATA 等同长期密码，导出前必须强提示）。 */
 @Serializable

@@ -139,16 +139,16 @@ interface FavoriteDao {
 
     // ── 备份/恢复：全量读写与清空 ─────────────────────────
 
-    @Query("SELECT * FROM FavoriteFolderEntity")
+    @Query("SELECT * FROM FavoriteFolderEntity ORDER BY isDefault DESC, sortOrder ASC, createdAt ASC, id ASC")
     suspend fun getAllFolders(): List<FavoriteFolderEntity>
 
-    @Query("SELECT * FROM FavoriteTrackEntity")
+    @Query("SELECT * FROM FavoriteTrackEntity ORDER BY folderId ASC, `order` ASC, bvid ASC, cid ASC")
     suspend fun getAllTracks(): List<FavoriteTrackEntity>
 
-    @Query("SELECT * FROM BvFavoriteEntity")
+    @Query("SELECT * FROM BvFavoriteEntity ORDER BY addedAt DESC, bvid ASC")
     suspend fun getAllBvFavorites(): List<BvFavoriteEntity>
 
-    @Query("SELECT * FROM BvFavoritePageEntity")
+    @Query("SELECT * FROM BvFavoritePageEntity ORDER BY bvid ASC, `order` ASC, cid ASC")
     suspend fun getAllBvPages(): List<BvFavoritePageEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -158,7 +158,8 @@ interface FavoriteDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTracksIgnore(tracks: List<FavoriteTrackEntity>): List<Long>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    /** 用 Upsert 保留原行，避免 REPLACE 触发 ON DELETE CASCADE 把本地分 P 缓存删掉。 */
+    @Upsert
     suspend fun insertBvFavorites(favorites: List<BvFavoriteEntity>)
 
     @Query("DELETE FROM FavoriteTrackEntity")
