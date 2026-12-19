@@ -35,6 +35,8 @@ keystore.properties
 .superpowers/
 .codebuddy/
 .workbuddy/
+.agents/
+.opencode/
 # 文件管理器回收站（删除文件时可能落在仓库根）
 .Trash-*/
 .pi/
