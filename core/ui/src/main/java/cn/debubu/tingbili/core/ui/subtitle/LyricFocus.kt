@@ -71,7 +71,7 @@ object LyricFocusMath {
     const val SWEEP_GLOW_BLUR_PX = 4f
 
     /**
-     * 非当前行权重上限：当前行 e=1 锁满亮，其余行封顶于此（见 SubtitleStage 帧循环）。
+     * 非锚定行权重上限：行顶未贴锚线时焦点封顶于此（见 [anchoredFocus]）。
      * 扫光未唱底色与它同源（= 邻行封顶色），扫过/未扫过才连贯。
      */
     const val NON_CURRENT_WEIGHT_MAX = 0.5f
@@ -95,6 +95,21 @@ object LyricFocusMath {
     fun followFactor(dtSeconds: Float): Float {
         if (dtSeconds <= 0f) return 0f
         return (1f - kotlin.math.exp(-dtSeconds * 8f)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * 锚定增益焦点：以 [base]（行中心距离权重）封顶 [NON_CURRENT_WEIGHT_MAX] 为底，
+     * 再按行顶到锚线的距离 [topDistancePx] 在一个行高（[rowExtentPx]）内连续增益到 1。
+     * 滚动跟随把当前行**行顶**对齐锚线，所以增益纯由几何决定：停稳时只有当前行
+     * 增益满格、邻行增益归零（与旧的「当前锁 1、其余封顶 0.5」定版值逐行一致），
+     * 滚动途中进出行全程连续（无 idx 条件跳变）；硬定位跳转时几何瞬移、增益同帧到位。
+     * [rowExtentPx] ≤ 0（尚未量测）只给封顶值。
+     */
+    fun anchoredFocus(base: Float, topDistancePx: Float, rowExtentPx: Float): Float {
+        val capped = base.coerceAtMost(NON_CURRENT_WEIGHT_MAX)
+        if (rowExtentPx <= 0f) return capped
+        val boost = weight(kotlin.math.abs(topDistancePx), rowExtentPx)
+        return capped + (1f - capped) * boost
     }
 
     /** 行内扫光进度；无 endMs 时用下一行起点或默认 2.5s 兜底。 */

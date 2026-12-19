@@ -59,6 +59,40 @@ class LyricFocusMathTest {
     }
 
     @Test
+    fun `anchored focus gives full weight only at anchor and caps elsewhere`() {
+        val extent = 100f
+        // 行顶贴锚线：增益满格，与 base 无关
+        assertEquals(1f, LyricFocusMath.anchoredFocus(0.2f, 0f, extent), 0.0001f)
+        assertEquals(1f, LyricFocusMath.anchoredFocus(0.98f, 0f, extent), 0.0001f)
+        // 距锚线 ≥ 一个行高：增益归零，只剩封顶后的 base（停稳时邻行/远行）
+        assertEquals(0.5f, LyricFocusMath.anchoredFocus(0.98f, extent, extent), 0.0001f)
+        assertEquals(0.5f, LyricFocusMath.anchoredFocus(0.98f, -extent, extent), 0.0001f)
+        assertEquals(0.12f, LyricFocusMath.anchoredFocus(0.12f, 500f, extent), 0.0001f)
+        // 半行高处：boost = smoothstep(0.5) = 0.5（与 weight 同公式）
+        assertEquals(0.75f, LyricFocusMath.anchoredFocus(0.9f, extent / 2f, extent), 0.0001f)
+        // 未量测行高：只给封顶值
+        assertEquals(0.5f, LyricFocusMath.anchoredFocus(0.9f, 0f, 0f), 0.0001f)
+        assertEquals(0.3f, LyricFocusMath.anchoredFocus(0.3f, 0f, -1f), 0.0001f)
+    }
+
+    @Test
+    fun `anchored focus is continuous and monotonic as top approaches anchor`() {
+        // 换行滚动途中行顶连续移动 → e 必须单调、无跳变（旧锁行在切行帧有 0.5→1 的阶跃）
+        val extent = 120f
+        var prev = -1f
+        var d = extent
+        while (d >= 0f) {
+            val e = LyricFocusMath.anchoredFocus(0.9f, d, extent)
+            assertEquals(true, e >= prev && e in 0.5f..1f)
+            // 连续性：相邻采样（1px 步进）变化量远小于旧阶跃的 0.5
+            if (prev >= 0f) assertEquals(true, e - prev < 0.05f)
+            prev = e
+            d -= 1f
+        }
+        assertEquals(1f, prev, 0.0001f)
+    }
+
+    @Test
     fun `follow factor rises with dt and saturates`() {
         assertEquals(0f, LyricFocusMath.followFactor(0f), 0.0001f)
         assertEquals(1f - kotlin.math.exp(-(1f / 60f) * 8f), LyricFocusMath.followFactor(1f / 60f), 0.0001f)

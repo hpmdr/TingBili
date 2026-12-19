@@ -97,16 +97,18 @@ private fun edgeFadeModifier(miniCard: Boolean): Modifier {
 
 /**
  * 静态权重刷新：按当前可见行几何重算焦点权重，供静态模式落位与返回动画逐帧复用。
- * 与帧循环同公式：当前锁 1、其余按离锚线距离连续衰减封顶 0.5；不可见行清零。
+ * 与帧循环顺滑开分支同公式（[LyricFocusMath.anchoredFocus]，增益纯由几何决定、
+ * 不再按下标锁行）；不可见行清零。[spacingPx] 为行间距像素值，行高增益范围取
+ * item.size + spacingPx。
  */
 private fun refreshStaticWeights(
     weights: Array<MutableFloatState>,
     visible: List<LazyListItemInfo>,
-    currentIndex: Int,
     anchorLinePx: Float,
     radiusPx: Float,
     seen: HashSet<Int>,
     shiftPx: Float = 0f,
+    spacingPx: Float = 0f,
 ) {
     seen.clear()
     visible.forEach { item ->
@@ -115,7 +117,8 @@ private fun refreshStaticWeights(
         seen.add(idx)
         val center = item.offset + item.size / 2f + shiftPx
         val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
-        val e = if (idx == currentIndex) 1f else base.coerceAtMost(LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
+        val topDistance = item.offset + shiftPx - anchorLinePx
+        val e = LyricFocusMath.anchoredFocus(base, topDistance, item.size + spacingPx)
         val w = weights[idx]
         if (LyricFocusMath.focusChanged(w.floatValue, e)) w.floatValue = e
     }
@@ -267,10 +270,10 @@ fun <T> SubtitleStage(
                                                             refreshStaticWeights(
                                                                 weights = weights,
                                                                 visible = info.visibleItemsInfo,
-                                                                currentIndex = currentNow,
                                                                 anchorLinePx = anchor,
                                                                 radiusPx = vh * cfg.radiusPercent / 100f,
                                                                 seen = seen,
+                                                                spacingPx = with(density) { spacingNow.toPx() },
                                                             )
                                                         }
                                                     }
@@ -323,17 +326,17 @@ fun <T> SubtitleStage(
             }
             if (listState.layoutInfo.viewportSize.height <= 0) return@LaunchedEffect
             val cur = currentIndex
-            // 与帧循环同公式的一次性版本：cur 非法（-1、首行前）时无行锁满亮，全按距离算；
+            // 与帧循环同公式的一次性版本（增益纯由几何决定，cur 非法时同样适用）；
             // 不可见行清零。shiftPx 用于 SNAP 前的预测（纯平移下精确，行高不变）。
             fun applyStaticWeights(
-                target: Int,
                 visible: List<LazyListItemInfo>,
                 anchorLinePx: Float,
                 radiusPx: Float,
                 shiftPx: Float = 0f,
             ) {
                 refreshStaticWeights(
-                    weights, visible, target, anchorLinePx, radiusPx, HashSet(32), shiftPx,
+                    weights, visible, anchorLinePx, radiusPx, HashSet(32), shiftPx,
+                    spacingPx = with(density) { spacingNow.toPx() },
                 )
             }
             val anchorTarget = if (anchorParamNow != Dp.Unspecified) {
@@ -351,7 +354,7 @@ fun <T> SubtitleStage(
                         val vpH = listState.layoutInfo.viewportSize.height
                         val d = anchorTarget - preRow.offset.toFloat()
                         applyStaticWeights(
-                            cur, before, anchorTarget,
+                            before, anchorTarget,
                             vpH * configNow.radiusPercent / 100f, d,
                         )
                     } else {
@@ -393,7 +396,7 @@ fun <T> SubtitleStage(
             } else {
                 vpH * configNow.anchorRatioPercent / 100f
             }
-            applyStaticWeights(cur, settled, anchorLinePx, vpH * configNow.radiusPercent / 100f)
+            applyStaticWeights(settled, anchorLinePx, vpH * configNow.radiusPercent / 100f)
         }
     }
 
@@ -453,6 +456,7 @@ fun <T> SubtitleStage(
                 }
                 val visible = info.visibleItemsInfo
                 val radiusPx = vpH * cfg.radiusPercent / 100f
+                val spacingPx = with(density) { spacingNow.toPx() }
 
                 val cur = currentNow
                 // 歌词行 i 对应 item 下标 i+1（下标 0 是顶部 spacer）。
@@ -470,10 +474,12 @@ fun <T> SubtitleStage(
                     }
                 }
 
-                // 当前行锁满亮、其余行封顶：相邻两行到锚线的距离只差一个行间距，
-                // 纯距离公式算出来一个 0.94 一个 0.92（半径 55% 下甚至 0.98 对 0.97），
-                // 颜色大小糊在一起分不清谁是当前句——设置页预览卡中行 e=1 写死就是这个道理。
-                // 代价是换行瞬间新行先亮（约 0.4 秒后滚动跟上），比之前差三行的两拍错位轻得多。
+                // 当前行满亮、其余行封顶：相邻两行行中心到锚线的距离只差一个行间距，
+                // 纯中心距离公式算出来一个 0.94 一个 0.92（半径 55% 下甚至 0.98 对 0.97），
+                // 分不清谁是当前句。满亮增益改由**行顶**到锚线的距离决定（anchoredFocus）：
+                // 跟随滚动把当前行行顶对齐锚线，停稳时只有它增益满格、邻行增益归零，
+                // 与旧的「按下标锁 1」定版值逐行一致；滚动途中增益随行顶位置连续变化，
+                // 进出行一起渐亮渐暗，不再有换行瞬间先亮的阶跃。硬定位时几何瞬移、增益同帧到位。
                 seen.clear()
                 visible.forEach { item ->
                     val idx = item.index - 1
@@ -490,7 +496,8 @@ fun <T> SubtitleStage(
                     } else {
                         val center = item.offset + item.size / 2f
                         val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
-                        if (idx == cur) 1f else base.coerceAtMost(LyricFocusMath.NON_CURRENT_WEIGHT_MAX)
+                        val topDistance = item.offset - anchorLinePx
+                        LyricFocusMath.anchoredFocus(base, topDistance, item.size + spacingPx)
                     }
                     // S3-1(2)：微抖不写回，挡掉无意义重组
                     val w = weights[idx]
