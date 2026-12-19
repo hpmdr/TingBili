@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,25 +25,24 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
-import cn.debubu.tingbili.core.ui.component.SettingRadioRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
 import cn.debubu.tingbili.core.ui.component.SettingSliderRow
 import cn.debubu.tingbili.core.ui.component.SettingSwitchRow
 import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
+import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
+import cn.debubu.tingbili.core.ui.component.TingBiliSlidingSegmentedRow
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.data.model.SweepStyle
 
@@ -97,7 +95,7 @@ fun SubtitleSettingsScreen(
         ) {
             Column {
                 SettingSectionLabel("播放模式 · 越往右越省电")
-                SettingsGroup(modifier = Modifier.selectableGroup()) {
+                SettingsGroup {
                     PlaybackModeSegmented(
                         mode = playbackMode,
                         onSelect = { vm.setPlaybackMode(it) },
@@ -209,7 +207,7 @@ fun SubtitleSettingsScreen(
 
             Column {
                 SettingSectionLabel("逐字点亮 · 只在完整里能调")
-                SettingsGroup(modifier = Modifier.selectableGroup()) {
+                SettingsGroup {
                     SweepStyleSegmented(
                         style = sweepStyle,
                         enabled = isFull,
@@ -268,43 +266,30 @@ private fun sweepOffsetText(offsetMs: Int): String = when {
     else -> "0s"
 }
 
-/** 播放模式横向三段：只放标题大字，说明由下面的 PlaybackModeDesc 整宽讲，选中谁讲谁。 */
+/**
+ * 播放模式横向三段：只放标题大字，说明由下面的 PlaybackModeDesc 整宽讲，选中谁讲谁。
+ * 弹性滑动走全局 TingBiliSlidingSegmentedRow（主色款）；几何与原三段块一致
+ * （16/12 内边距、8dp 间距、12dp 圆角、总高度不变）。
+ */
 @Composable
 private fun PlaybackModeSegmented(
     mode: SubtitlePlaybackMode,
     onSelect: (SubtitlePlaybackMode) -> Unit,
 ) {
-    val items = listOf(
-        SubtitlePlaybackMode.FULL to "完整",
-        SubtitlePlaybackMode.BALANCED to "均衡",
-        SubtitlePlaybackMode.POWER_SAVER to "省电",
+    TingBiliSlidingSegmentedRow(
+        options = listOf(
+            TingBiliSegmentOption(SubtitlePlaybackMode.FULL, "完整"),
+            TingBiliSegmentOption(SubtitlePlaybackMode.BALANCED, "均衡"),
+            TingBiliSegmentOption(SubtitlePlaybackMode.POWER_SAVER, "省电"),
+        ),
+        selected = mode,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        trackRadius = 12.dp,
+        internalPadding = 0.dp,
+        gap = 8.dp,
+        segmentVerticalPadding = 14.dp,
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items.forEach { (value, label) ->
-            val selected = value == mode
-            Surface(
-                onClick = { onSelect(value) },
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 14.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-        }
-    }
 }
 
 /** 选中模式的整宽说明：标题 + 一句话（效果/代价/适合什么时候），切模式即换文案。 */
@@ -338,52 +323,26 @@ private fun PlaybackModeDesc(mode: SubtitlePlaybackMode) {
     }
 }
 
-/** 扫光样式横向两段：一行两键；非完整模式整行置灰不可点。 */
+/** 扫光样式横向两段：弹性滑动走全局 TingBiliSlidingSegmentedRow；非完整模式整行置灰不可点。 */
 @Composable
 private fun SweepStyleSegmented(
     style: SweepStyle,
     enabled: Boolean,
     onSelect: (SweepStyle) -> Unit,
 ) {
-    val items = listOf(
-        SweepStyle.CLASSIC to ("经典" to "灰字一个一个变亮"),
-        SweepStyle.BRIGHT to ("明亮" to "整行先亮起，再扫过加亮"),
+    TingBiliSlidingSegmentedRow(
+        options = listOf(
+            TingBiliSegmentOption(SweepStyle.CLASSIC, "经典", "灰字一个一个变亮"),
+            TingBiliSegmentOption(SweepStyle.BRIGHT, "明亮", "整行先亮起，再扫过加亮"),
+        ),
+        selected = style,
+        onSelect = onSelect,
+        enabled = enabled,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        trackRadius = 12.dp,
+        internalPadding = 0.dp,
+        gap = 8.dp,
+        segmentVerticalPadding = 10.dp,
+        titleTextStyle = MaterialTheme.typography.bodyMedium,
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .alpha(if (enabled) 1f else 0.38f),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items.forEach { (value, label) ->
-            val selected = value == style
-            Surface(
-                onClick = { onSelect(value) },
-                enabled = enabled,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.weight(1f),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(vertical = 10.dp),
-                ) {
-                    Text(
-                        text = label.first,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = label.second,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
 }

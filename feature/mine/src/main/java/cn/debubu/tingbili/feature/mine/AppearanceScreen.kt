@@ -25,6 +25,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.toSize
@@ -69,6 +73,8 @@ import cn.debubu.tingbili.core.data.model.ThemeMode
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
 import cn.debubu.tingbili.core.ui.component.TingBiliBottomSheet
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
+import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
+import cn.debubu.tingbili.core.ui.component.TingBiliSlidingSegmentedRow
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
 import cn.debubu.tingbili.core.ui.theme.LocalDarkAmoled
@@ -115,14 +121,14 @@ fun AppearanceScreen(
                 )
             }
 
-            if (darkMode != DarkMode.LIGHT) {
-                Column {
-                    SettingSectionLabel("深色风格")
-                    DarkStyleCards(
-                        selected = darkThemeStyle,
-                        onSelect = vm::setDarkThemeStyle,
-                    )
-                }
+            // 深色风格常驻显示：浅色生效（含跟随系统且系统为浅色）时整组置灰不可选，页面不跳动
+            Column {
+                SettingSectionLabel("深色风格")
+                DarkStyleCards(
+                    selected = darkThemeStyle,
+                    onSelect = vm::setDarkThemeStyle,
+                    enabled = LocalDarkTheme.current,
+                )
             }
 
             ThemeColorSettings(
@@ -184,66 +190,40 @@ private fun ThemeColorSettings(
 }
 
 
-/** A 方案：柔光分段 —— 深色模式三段胶囊，横排。 */
+/**
+ * 深色模式三段胶囊，横排。弹性滑动与配色走全局 TingBiliSlidingSegmentedRow
+ * （主色款，与字幕页等设置页分段统一用主题色）：药丸点击当帧乐观起步，色板
+ * 240ms 淡变到新主题色，页面其余部分保持瞬切（主题协调同组件约定）。
+ */
 @Composable
 private fun DarkModeSegmentedRow(
     selected: DarkMode,
     onSelect: (DarkMode) -> Unit,
 ) {
-    val options = listOf(
-        DarkMode.FOLLOW_SYSTEM to ("跟随系统" to "自动切换"),
-        DarkMode.LIGHT to ("浅色" to "始终日间"),
-        DarkMode.DARK to ("深色" to "始终夜间"),
+    TingBiliSlidingSegmentedRow(
+        options = listOf(
+            TingBiliSegmentOption(DarkMode.FOLLOW_SYSTEM, "跟随系统", "自动切换"),
+            TingBiliSegmentOption(DarkMode.LIGHT, "浅色", "始终日间"),
+            TingBiliSegmentOption(DarkMode.DARK, "深色", "始终夜间"),
+        ),
+        selected = selected,
+        onSelect = onSelect,
+        trackRadius = 20.dp,
+        internalPadding = 4.dp,
+        gap = 4.dp,
+        segmentVerticalPadding = 10.dp,
+        titleTextStyle = MaterialTheme.typography.bodyMedium.copy(
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        ),
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(4.dp)
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEach { (mode, label) ->
-            val on = selected == mode
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        if (on) MaterialTheme.colorScheme.surfaceContainerLowest
-                        else Color.Transparent,
-                    )
-                    .selectable(
-                        selected = on,
-                        role = androidx.compose.ui.semantics.Role.RadioButton,
-                        onClick = { onSelect(mode) },
-                    )
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    label.first,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = if (on) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    label.second,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
 }
 
-/** A 方案：深色风格双卡，带 mini 界面示意，横排。 */
+/** A 方案：深色风格双卡，带 mini 界面示意，横排。浅色生效时 enabled=false 整组淡出不可选。 */
 @Composable
 private fun DarkStyleCards(
     selected: DarkThemeStyle,
     onSelect: (DarkThemeStyle) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -255,6 +235,7 @@ private fun DarkStyleCards(
             isSelected = selected == DarkThemeStyle.DARK_GRAY,
             onClick = { onSelect(DarkThemeStyle.DARK_GRAY) },
             modifier = Modifier.weight(1f),
+            enabled = enabled,
         )
         DarkStyleMini(
             title = "纯黑",
@@ -262,6 +243,7 @@ private fun DarkStyleCards(
             isSelected = selected == DarkThemeStyle.PURE_BLACK,
             onClick = { onSelect(DarkThemeStyle.PURE_BLACK) },
             modifier = Modifier.weight(1f),
+            enabled = enabled,
         )
     }
 }
@@ -273,16 +255,24 @@ private fun DarkStyleMini(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.outlineVariant
+    val alpha by animateFloatAsState(
+        if (enabled) 1f else 0.45f,
+        tween(220, easing = FastOutSlowInEasing),
+        label = "styleAlpha",
+    )
     Column(
         modifier = modifier
+            .graphicsLayer { this.alpha = alpha }
             .clip(RoundedCornerShape(20.dp))
             .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .selectable(
                 selected = isSelected,
+                enabled = enabled,
                 role = androidx.compose.ui.semantics.Role.RadioButton,
                 onClick = onClick,
             ),
