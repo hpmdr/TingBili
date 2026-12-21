@@ -780,7 +780,7 @@ private fun RelatedRow(track: Track, onClick: () -> Unit) {
             AsyncImage(
                 model = coverUrl,
                 contentDescription = null,
-                modifier = Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)),
                 contentScale = ContentScale.Crop
             )
             if (durationText != null) {

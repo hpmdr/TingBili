@@ -3,6 +3,7 @@ package cn.debubu.tingbili.feature.favorites
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -273,7 +274,8 @@ private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val thumbModifier = Modifier
-                .size(width = 96.dp, height = 60.dp)
+                .width(96.dp)
+                .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
             if (folder.cover.isBlank()) {
                 Box(

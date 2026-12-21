@@ -3,6 +3,7 @@ package cn.debubu.tingbili.core.biliui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -118,7 +119,7 @@ fun BiliVideoRow(
         } else null,
     ) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 120.dp, height = 68.dp).clip(MaterialTheme.shapes.medium)) {
+            Box(Modifier.width(120.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)) {
                 AsyncImage(
                     model = item.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                     contentDescription = null,

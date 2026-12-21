@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -566,7 +567,7 @@ private fun UpVideoRow(video: UpVideo, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(6.dp)
     ) {
-        Box(modifier = Modifier.size(width = 112.dp, height = 72.dp)) {
+        Box(modifier = Modifier.width(112.dp).aspectRatio(16f / 9f)) {
             AsyncImage(
                 model = cover,
                 contentDescription = null,
@@ -595,7 +596,7 @@ private fun UpVideoRow(video: UpVideo, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(
             // 最小高度：字体放大时两行标题允许长高（REVIEW_REPORT H-05）
-            modifier = Modifier.weight(1f).heightIn(min = 72.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 63.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
