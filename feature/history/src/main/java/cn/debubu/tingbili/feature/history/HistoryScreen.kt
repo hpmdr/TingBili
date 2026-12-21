@@ -277,12 +277,15 @@ private fun HistoryRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.width(6.dp))
-                    SourceBadge(
-                        isFolder = isFolder,
-                        folderExists = folderExists,
-                        onClick = onFolderClick,
-                    )
+                    // BV 角标不显示（占标题宽度无信息量）；收藏夹角标是跳转入口，保留
+                    if (isFolder) {
+                        Spacer(Modifier.width(6.dp))
+                        SourceBadge(
+                            isFolder = isFolder,
+                            folderExists = folderExists,
+                            onClick = onFolderClick,
+                        )
+                    }
                 }
                 Column {
                 if (metaLine.isNotBlank()) {

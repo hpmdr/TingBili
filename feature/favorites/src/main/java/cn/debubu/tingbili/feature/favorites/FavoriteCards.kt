@@ -137,7 +137,6 @@ fun FavoriteFolderCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tag?.let {
                         FavoriteTypeTag(text = it, isBv = false, onCurrentCard = isCurrent)
@@ -151,8 +150,7 @@ fun FavoriteFolderCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // 行高与封面等高：标题 2 行 + 概要 1 行 + 底行 1 行（有续播点优先显示续播，否则显示建夹日期）
-                Spacer(Modifier.height(3.dp))
+                // 三行均分满高：标题 / 概要 / 底行（有续播点优先显示续播，否则显示建夹日期）
                 val lastPosition = summary.lastPlayedPositionMs
                 if (lastPosition != null) {
                     Text(
@@ -175,7 +173,6 @@ fun FavoriteFolderCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -274,12 +271,10 @@ fun BvFavoriteCard(
                         FavoriteTypeTag(text = it, isBv = true, onCurrentCard = isCurrent)
                         Spacer(Modifier.width(6.dp))
                     }
-                    // 日期并入信息行：行高 = 标题2行 + 信息1行，与封面等高
                     Text(
                         text = buildString {
                             if (favorite.author.isNotBlank()) append(favorite.author).append(" · ")
-                            append("${favorite.pageCount} P · ")
-                            append(formatDate(favorite.addedAt))
+                            append("${favorite.pageCount} P")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -287,6 +282,13 @@ fun BvFavoriteCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    text = "收藏于 " + formatDate(favorite.addedAt),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             trailingSlot?.let {
                 Spacer(Modifier.width(4.dp))
