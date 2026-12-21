@@ -3,11 +3,14 @@ package cn.debubu.tingbili.feature.favorites
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -108,10 +111,10 @@ fun FavoriteFolderCard(
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box {
+            Box(Modifier.width(136.dp).aspectRatio(16f / 9f)) {
                 FolderCover(cover = summary.firstCover, isDefault = folder.isDefault)
                 if (isCurrent) {
                     TingBiliPlayingChip(
@@ -121,7 +124,11 @@ fun FavoriteFolderCard(
                 }
             }
             Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            // 文字柱满行高：名称置顶、概要+底行置底，与封面上下对齐
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyMedium,
@@ -130,7 +137,7 @@ fun FavoriteFolderCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
+                Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tag?.let {
                         FavoriteTypeTag(text = it, isBv = false, onCurrentCard = isCurrent)
@@ -168,6 +175,7 @@ fun FavoriteFolderCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -212,10 +220,10 @@ fun BvFavoriteCard(
             ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box {
+            Box(Modifier.width(136.dp).aspectRatio(16f / 9f)) {
                 if (favorite.cover.isBlank()) {
                     Box(
                         modifier = Modifier
@@ -248,7 +256,11 @@ fun BvFavoriteCard(
                 }
             }
             Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            // 文字柱满行高：标题置顶、信息行置底，与封面上下对齐
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
                     text = favorite.title,
                     style = MaterialTheme.typography.bodyMedium,
@@ -257,7 +269,6 @@ fun BvFavoriteCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tag?.let {
                         FavoriteTypeTag(text = it, isBv = true, onCurrentCard = isCurrent)

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -214,6 +216,7 @@ private fun HistoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Max)
             .clickable(enabled = !isPending, onClick = onResume)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -260,7 +263,11 @@ private fun HistoryRow(
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            // 文字柱满行高：标题置顶、元信息置底，与封面上下对齐（官方历史行同结构）
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = mainTitle,
@@ -277,8 +284,8 @@ private fun HistoryRow(
                         onClick = onFolderClick,
                     )
                 }
+                Column {
                 if (metaLine.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = metaLine,
                         style = MaterialTheme.typography.bodySmall,
@@ -286,8 +293,8 @@ private fun HistoryRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.height(2.dp))
                 }
-                Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = dateText,
@@ -304,6 +311,7 @@ private fun HistoryRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                }
                 }
             }
             if (isPending) {

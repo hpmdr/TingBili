@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -270,7 +272,7 @@ private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
     val imageFormat = LocalImageFormat.current
     Box(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val thumbModifier = Modifier
@@ -297,8 +299,11 @@ private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
                     contentScale = ContentScale.Crop,
                 )
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = folder.title,
@@ -316,7 +321,6 @@ private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
                         )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "${folder.count} 个视频",
                     style = MaterialTheme.typography.bodySmall,
