@@ -35,8 +35,19 @@ keystore.properties
 .superpowers/
 .codebuddy/
 .workbuddy/
-.agents/
+.agents/*
+!.agents/skills/
+!.agents/skills/android-cli/
+!.agents/skills/android-cli/**
+!.agents/skills/edge-to-edge/
+!.agents/skills/edge-to-edge/**
+!.agents/skills/LICENSE.txt
 .opencode/
+.claude/
+.hermes/
+.qoder/
+.reasonix/
+.trae/
 # 文件管理器回收站（删除文件时可能落在仓库根）
 .Trash-*/
 .pi/
