@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,13 +44,25 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** 类型 tag：收藏夹 / BV。统一列表里用颜色区分两类条目。 */
+/**
+ * 类型 tag：收藏夹 / BV。统一列表里用颜色区分两类条目。
+ * 在当前播放卡（primaryContainer 实色底）上改用 surface/onSurface 中性配对，
+ * 否则 tag 底色与卡面同色、边界消失。
+ */
 @Composable
-private fun FavoriteTypeTag(text: String, isBv: Boolean) {
-    val container = if (isBv) MaterialTheme.colorScheme.tertiaryContainer
-    else MaterialTheme.colorScheme.primaryContainer
-    val content = if (isBv) MaterialTheme.colorScheme.onTertiaryContainer
-    else MaterialTheme.colorScheme.onPrimaryContainer
+private fun FavoriteTypeTag(text: String, isBv: Boolean, onCurrentCard: Boolean = false) {
+    val container: Color
+    val content: Color
+    if (onCurrentCard) {
+        container = MaterialTheme.colorScheme.surface
+        content = MaterialTheme.colorScheme.onSurface
+    } else if (isBv) {
+        container = MaterialTheme.colorScheme.tertiaryContainer
+        content = MaterialTheme.colorScheme.onTertiaryContainer
+    } else {
+        container = MaterialTheme.colorScheme.primaryContainer
+        content = MaterialTheme.colorScheme.onPrimaryContainer
+    }
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
@@ -89,12 +102,13 @@ fun FavoriteFolderCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        // 当前卡用成对角色（primaryContainer/onPrimaryContainer），明暗都由色板保证对比，不另加 alpha 或明暗分支
         colors = if (isCurrent) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         } else {
             CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
         },
-        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)) else null,
+        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -115,14 +129,14 @@ fun FavoriteFolderCard(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tag?.let {
-                        FavoriteTypeTag(text = it, isBv = false)
+                        FavoriteTypeTag(text = it, isBv = false, onCurrentCard = isCurrent)
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
@@ -141,7 +155,9 @@ fun FavoriteFolderCard(
                             positionMs,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        // primary 作小字在浅色下不达对比度：当前卡用 onPrimaryContainer，其余用次级文字色
+                        color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -191,12 +207,13 @@ fun BvFavoriteCard(
                 onLongClick = onLongClick,
             ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        // 同 FavoriteFolderCard：当前卡用 primaryContainer/onPrimaryContainer 成对角色
         colors = if (isCurrent) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         } else {
             CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
         },
-        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)) else null,
+        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -239,14 +256,14 @@ fun BvFavoriteCard(
                     text = favorite.title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tag?.let {
-                        FavoriteTypeTag(text = it, isBv = true)
+                        FavoriteTypeTag(text = it, isBv = true, onCurrentCard = isCurrent)
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(

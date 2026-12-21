@@ -107,13 +107,14 @@ fun BiliVideoRow(
         onClick = onClick,
         enabled = item.playable,
         modifier = Modifier.fillMaxWidth().alpha(if (item.playable) 1f else 0.55f),
+        // 当前卡用成对角色（primaryContainer/onPrimaryContainer），明暗都由色板保证对比，不另加 alpha 或明暗分支
         colors = if (isCurrent) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         } else {
             CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         },
         border = if (isCurrent) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
         } else null,
     ) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +142,7 @@ fun BiliVideoRow(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
