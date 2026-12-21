@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import cn.debubu.tingbili.data.bilibili.model.BiliComment
@@ -70,6 +71,7 @@ internal fun CommentRow(
     val timeText = remember(comment.ctimeSec) { formatCommentTime(comment.ctimeSec) }
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         AsyncImage(
+            placeholder = rememberCoverPlaceholderPainter(),
             model = avatar,
             contentDescription = null,
             modifier = Modifier.size(36.dp).clip(CircleShape),

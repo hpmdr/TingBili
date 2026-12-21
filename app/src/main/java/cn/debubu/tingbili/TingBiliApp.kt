@@ -10,6 +10,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.request.crossfade
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -62,17 +63,20 @@ class TingBiliApp : Application(), SingletonImageLoader.Factory {
     }
 
     /**
-     * Coil 全局图片加载器：只收紧磁盘上限，其余（解码器/网络/内存）全部走 Coil 默认。
+     * Coil 全局图片加载器：只收紧磁盘上限 + 开全局交叉淡入，其余（解码器/网络/内存）全部走 Coil 默认。
      *
      * 图片盘上限 = 音频上限的 1/4（无封顶，见 [PreferencesRepository.imageCacheMaxMb]）。
      * 目录沿用 Coil 默认（`cacheDir/coil3_disk_cache`），存量缓存跨版本保留；
      * 上限构造时固定，调整后需重启生效（与音频缓存同约束）。
+     * crossfade 全局开：各调用点另传 surfaceVariant 占位 painter（core/ui rememberCoverPlaceholderPainter），
+     * 实图从色块淡入而不是空白框突然弹出。
      */
     override fun newImageLoader(context: Context): ImageLoader {
         // 镜像优先（App.onCreate 已预热），缺失才 80ms 有界兜底；配置仍在构造期固定，改动下次启动生效
         val audioMaxMb = prefs.cacheMaxMbNow()
         val imageMaxBytes = PreferencesRepository.imageCacheMaxMb(audioMaxMb).toLong() * 1024 * 1024
         return ImageLoader.Builder(context)
+            .crossfade(true)
             .diskCache {
                 DiskCache.Builder()
                     .directory(context.cacheDir.resolve("coil3_disk_cache"))

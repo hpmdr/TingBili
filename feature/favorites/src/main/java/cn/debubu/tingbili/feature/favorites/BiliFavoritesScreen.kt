@@ -53,6 +53,7 @@ import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.data.bilibili.BiliRepository
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import cn.debubu.tingbili.data.bilibili.dto.BiliFavFolder
@@ -293,6 +294,7 @@ private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
                 }
             } else {
                 AsyncImage(
+                    placeholder = rememberCoverPlaceholderPainter(),
                     model = folder.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                     contentDescription = null,
                     modifier = thumbModifier,

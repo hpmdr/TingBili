@@ -83,6 +83,7 @@ import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
 import cn.debubu.tingbili.core.ui.component.TingBiliSlidingSegmentedRow
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.formatDurationMs
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.UpSpaceInfo
 import cn.debubu.tingbili.data.bilibili.dto.UpVideo
@@ -262,6 +263,7 @@ private fun SpaceHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(64.dp)) {
                 AsyncImage(
+                    placeholder = rememberCoverPlaceholderPainter(),
                     model = info?.face?.takeIf { it.isNotBlank() }
                         ?.biliImage(BiliImageVariant.Avatar, imageFormat),
                     contentDescription = null,
@@ -569,6 +571,7 @@ private fun UpVideoRow(video: UpVideo, onClick: () -> Unit) {
     ) {
         Box(modifier = Modifier.width(112.dp).aspectRatio(16f / 9f)) {
             AsyncImage(
+                placeholder = rememberCoverPlaceholderPainter(),
                 model = cover,
                 contentDescription = null,
                 modifier = Modifier

@@ -155,6 +155,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.playbackCover
 import cn.debubu.tingbili.core.ui.LocalCoverDisplayMode
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.rememberPinnedImageFormat
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
@@ -302,6 +303,7 @@ fun PlayerScreen(
 
         if (!lyricFullscreen) {
             AsyncImage(
+                placeholder = rememberCoverPlaceholderPainter(),
                 model = coverModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,

@@ -88,6 +88,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
@@ -786,6 +787,7 @@ private fun TrackGridCard(
     ) {
         Box {
             AsyncImage(
+                placeholder = rememberCoverPlaceholderPainter(),
                 model = coverUrl,
                 contentDescription = null,
                 modifier = Modifier

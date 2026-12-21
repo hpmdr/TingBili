@@ -60,6 +60,7 @@ import cn.debubu.tingbili.core.ui.LocalCoverDisplayMode
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
 import cn.debubu.tingbili.core.ui.formatDurationMs
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.rememberPinnedImageFormat
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
@@ -268,6 +269,7 @@ private fun MiniPlayerBarContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
+                    placeholder = rememberCoverPlaceholderPainter(),
                     model = coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

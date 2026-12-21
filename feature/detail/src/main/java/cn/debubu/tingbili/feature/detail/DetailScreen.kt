@@ -76,6 +76,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import cn.debubu.tingbili.core.ui.headerOffsetOf
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.data.model.Track
@@ -381,9 +382,9 @@ private fun DetailContent(
         if (selectedTab == 1) onEnsureRelated()
     }
     val tabScope = rememberCoroutineScope()
-    // TabRow 吸顶 header 在整列里的下标：刷新条/封面/标题/UP/统计/按钮按实际出现项数算
+    // TabRow 吸顶 header 在整列里的下标：封面/标题/UP/统计/按钮按实际出现项数算
+    //（刷新条已改浮层、不占列表项，不再计入）
     val tabHeaderIndex = 3 +
-        (if (refreshing) 1 else 0) +
         (if (refreshError != null) 1 else 0) +
         (if (video.stat != null) 1 else 0) +
         1 +
@@ -419,12 +420,8 @@ private fun DetailContent(
             bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance
         )
     ) {
-        if (refreshing) {
-            item {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-            }
-        }
+        // 刷新指示改浮层（下方 Box 顶对齐），不再插入列表项：插项会把整列顶下去、
+        // 结束时再弹回，是缓存→网络两段渲染时页面跳动的主因
         refreshError?.let { failure ->
             item {
                 Card(
@@ -461,6 +458,7 @@ private fun DetailContent(
         }
         item {
             AsyncImage(
+                placeholder = rememberCoverPlaceholderPainter(),
                 model = coverUrl,
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
@@ -492,6 +490,7 @@ private fun DetailContent(
                     ?.biliImage(BiliImageVariant.Avatar, imageFormat)
                 if (faceUrl != null) {
                     AsyncImage(
+                        placeholder = rememberCoverPlaceholderPainter(),
                         model = faceUrl,
                         contentDescription = null,
                         modifier = Modifier.size(36.dp).clip(CircleShape),
@@ -696,6 +695,12 @@ private fun DetailContent(
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
+    // 刷新中：顶部浮层细条盖在内容上，不占布局、不顶动列表（缓存秒开时整列位置稳定）
+    if (refreshing) {
+        LinearProgressIndicator(
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+        )
+    }
     if (showLocateCurrent) {
         TingBiliLocateCurrentButton(
             onClick = { onLocateCurrent() },
@@ -778,6 +783,7 @@ private fun RelatedRow(track: Track, onClick: () -> Unit) {
     ) {
         Box {
             AsyncImage(
+                placeholder = rememberCoverPlaceholderPainter(),
                 model = coverUrl,
                 contentDescription = null,
                 modifier = Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)),

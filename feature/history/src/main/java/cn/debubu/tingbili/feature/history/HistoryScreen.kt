@@ -56,6 +56,7 @@ import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import coil3.compose.AsyncImage
@@ -230,6 +231,7 @@ private fun HistoryRow(
                     .clip(RoundedCornerShape(8.dp))
             ) {
                 AsyncImage(
+                    placeholder = rememberCoverPlaceholderPainter(),
                     model = coverUrl,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),

@@ -69,6 +69,7 @@ import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.theme.LocalDarkAmoled
 import cn.debubu.tingbili.core.ui.component.SettingRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
@@ -313,6 +314,7 @@ private fun MeHeader(
                     session.face.biliImage(BiliImageVariant.Avatar, imageFormat)
                 }
                 coil3.compose.AsyncImage(
+                    placeholder = rememberCoverPlaceholderPainter(),
                     model = faceUrl,
                     contentDescription = "用户头像",
                     modifier = Modifier

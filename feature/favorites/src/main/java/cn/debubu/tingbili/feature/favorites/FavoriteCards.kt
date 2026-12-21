@@ -39,6 +39,7 @@ import cn.debubu.tingbili.core.data.db.FavoriteFolderSummary
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
 import cn.debubu.tingbili.core.ui.playedProgressLabel
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import coil3.compose.AsyncImage
@@ -239,6 +240,7 @@ fun BvFavoriteCard(
                     }
                 } else {
                     AsyncImage(
+                        placeholder = rememberCoverPlaceholderPainter(),
                         model = favorite.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                         contentDescription = null,
                         modifier = Modifier.width(136.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
@@ -366,6 +368,7 @@ private fun FolderCover(cover: String?, isDefault: Boolean) {
         }
     } else {
         AsyncImage(
+            placeholder = rememberCoverPlaceholderPainter(),
             model = cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
             contentDescription = null,
             modifier = Modifier.width(136.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),

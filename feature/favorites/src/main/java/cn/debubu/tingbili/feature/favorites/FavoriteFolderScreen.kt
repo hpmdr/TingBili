@@ -62,6 +62,7 @@ import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliPlayingEqBars
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -371,6 +372,7 @@ private fun FolderHeader(folder: FavoriteFolderEntity, tracks: List<FavoriteTrac
             }
         } else {
             AsyncImage(
+                placeholder = rememberCoverPlaceholderPainter(),
                 model = cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                 contentDescription = null,
                 modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)),

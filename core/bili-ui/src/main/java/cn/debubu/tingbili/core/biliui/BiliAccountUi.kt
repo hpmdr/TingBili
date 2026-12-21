@@ -45,6 +45,7 @@ import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
+import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import kotlinx.coroutines.launch
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -121,6 +122,7 @@ fun BiliVideoRow(
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(120.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)) {
                 AsyncImage(
+                    placeholder = rememberCoverPlaceholderPainter(),
                     model = item.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
