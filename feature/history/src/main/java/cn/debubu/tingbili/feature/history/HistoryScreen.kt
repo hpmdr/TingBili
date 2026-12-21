@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.db.HistoryEntity
@@ -251,7 +252,12 @@ private fun HistoryRow(
                 durationText?.let { text ->
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        // 长音频总时长可达两位数小时，小标用 10sp 等宽字保「当前 / 总时长」完整不溢出封面
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                        ),
                         color = Color.White,
                         maxLines = 1,
                         modifier = Modifier
