@@ -1,7 +1,7 @@
 package cn.debubu.tingbili.feature.favorites
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -19,8 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -99,20 +97,18 @@ fun FavoriteFolderCard(
 ) {
     val imageFormat = LocalImageFormat.current
     val folder = summary.folder
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        // 当前卡用成对角色（primaryContainer/onPrimaryContainer），明暗都由色板保证对比，不另加 alpha 或明暗分支
-        colors = if (isCurrent) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        } else {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-        },
-        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+    // 扁平列表行（无卡片）：当前项整行 primaryContainer 底色带，用成对角色保证明暗对比
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                else Modifier
+            )
+            .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
@@ -199,25 +195,22 @@ fun BvFavoriteCard(
     isPlaying: Boolean = false,
 ) {
     val imageFormat = LocalImageFormat.current
-    Card(
+    // 同 FavoriteFolderCard：扁平列表行，当前项整行 primaryContainer 底色带（成对角色）
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                else Modifier
+            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClickLabel = "取消收藏",
                 onLongClick = onLongClick,
             ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        // 同 FavoriteFolderCard：当前卡用 primaryContainer/onPrimaryContainer 成对角色
-        colors = if (isCurrent) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        } else {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-        },
-        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
@@ -226,7 +219,7 @@ fun BvFavoriteCard(
                         modifier = Modifier
                             .width(128.dp)
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -241,7 +234,7 @@ fun BvFavoriteCard(
                     AsyncImage(
                         model = favorite.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                         contentDescription = null,
-                        modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
+                        modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
                         contentScale = ContentScale.Crop,
                     )
                 }
@@ -302,20 +295,15 @@ fun BiliEntryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
+    Box(modifier = modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -356,7 +344,7 @@ private fun FolderCover(cover: String?, isDefault: Boolean) {
             modifier = Modifier
                 .width(128.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
@@ -371,7 +359,7 @@ private fun FolderCover(cover: String?, isDefault: Boolean) {
         AsyncImage(
             model = cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
             contentDescription = null,
-            modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
+            modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
             contentScale = ContentScale.Crop,
         )
     }

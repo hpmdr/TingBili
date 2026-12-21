@@ -22,9 +22,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WatchLater
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -145,15 +145,16 @@ fun BiliFavoritesScreen(
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 12.dp,
-                        top = 12.dp,
-                        end = 12.dp,
+                        top = 4.dp,
                         bottom = 12.dp + MiniPlayerClearance,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     item(key = "toview") {
-                        ToviewEntry(onClick = onToviewClick)
+                        Column {
+                            ToviewEntry(onClick = onToviewClick)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        }
                     }
 
                     defaultFolder?.let { folder ->
@@ -161,10 +162,13 @@ fun BiliFavoritesScreen(
                             SectionTitle("默认收藏夹")
                         }
                         item(key = "default_${folder.id}") {
-                            BiliFolderCard(
-                                folder = folder,
-                                onClick = { onFolderClick(folder.id, folder.title) },
-                            )
+                            Column {
+                                BiliFolderCard(
+                                    folder = folder,
+                                    onClick = { onFolderClick(folder.id, folder.title) },
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            }
                         }
                     }
 
@@ -187,10 +191,13 @@ fun BiliFavoritesScreen(
                         }
                     } else {
                         items(createdFolders, key = { it.id }) { folder ->
-                            BiliFolderCard(
-                                folder = folder,
-                                onClick = { onFolderClick(folder.id, folder.title) },
-                            )
+                            Column {
+                                BiliFolderCard(
+                                    folder = folder,
+                                    onClick = { onFolderClick(folder.id, folder.title) },
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            }
                         }
                     }
 
@@ -216,25 +223,21 @@ private fun SectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 6.dp),
     )
 }
 
 @Composable
 private fun ToviewEntry(onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
+    Box(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -265,18 +268,15 @@ private fun ToviewEntry(onClick: () -> Unit) {
 @Composable
 private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
     val imageFormat = LocalImageFormat.current
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
+    Box(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val thumbModifier = Modifier
                 .width(128.dp)
                 .aspectRatio(16f / 9f)
-                .clip(MaterialTheme.shapes.medium)
+                .clip(RoundedCornerShape(8.dp))
             if (folder.cover.isBlank()) {
                 Box(
                     modifier = thumbModifier.background(MaterialTheme.colorScheme.surfaceVariant),

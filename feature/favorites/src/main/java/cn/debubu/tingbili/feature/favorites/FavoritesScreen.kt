@@ -3,6 +3,7 @@ package cn.debubu.tingbili.feature.favorites
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,8 +16,10 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -177,30 +180,34 @@ fun FavoritesScreen(
             state = lazyListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 12.dp,
                 top = 8.dp,
-                end = 12.dp,
                 bottom = 12.dp + MiniPlayerClearance,
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             // 顶部两项固定：enabled=false 表示不可重排、也不被拖过的项交换位置
             item(key = "my_favorite") {
                 ReorderableItem(reorderableState, key = "my_favorite", enabled = false) {
-                    defaultFolder?.let { summary ->
-                        FavoriteFolderCard(
-                            summary = summary,
-                            onClick = { onFolderClick(summary.folder.id) },
-                            tag = "收藏夹",
-                            isCurrent = sourceFolderId == summary.folder.id,
-                            isPlaying = isPlaying,
-                        )
-                    } ?: EmptyHint("我的最爱初始化中")
+                    Column {
+                        defaultFolder?.let { summary ->
+                            FavoriteFolderCard(
+                                summary = summary,
+                                onClick = { onFolderClick(summary.folder.id) },
+                                tag = "收藏夹",
+                                isCurrent = sourceFolderId == summary.folder.id,
+                                isPlaying = isPlaying,
+                            )
+                        } ?: EmptyHint("我的最爱初始化中")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    }
                 }
             }
             item(key = "bili_entry") {
                 ReorderableItem(reorderableState, key = "bili_entry", enabled = false) {
-                    BiliEntryCard(loggedIn = loggedIn, onClick = onBiliClick)
+                    Column {
+                        BiliEntryCard(loggedIn = loggedIn, onClick = onBiliClick)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    }
                 }
             }
             if (entries.isEmpty()) {
@@ -240,25 +247,31 @@ fun FavoritesScreen(
                         // 排序模式只吞回调、不禁用卡片：禁用节点 TalkBack 可能聚焦不到，
                         // “上移/下移”自定义动作就够不着
                         when {
-                            folder != null -> FavoriteFolderCard(
-                                summary = folder,
-                                onClick = { if (!sortMode) onFolderClick(folder.folder.id) },
-                                tag = "收藏夹",
-                                trailingSlot = dragHandle,
-                                modifier = accessibilityModifier,
-                                isCurrent = sourceFolderId == folder.folder.id,
-                                isPlaying = isPlaying,
-                            )
-                            bv != null -> BvFavoriteCard(
-                                favorite = bv,
-                                onClick = { if (!sortMode) onBvClick(bv.bvid) },
-                                onLongClick = { if (!sortMode) cancelTarget = bv },
-                                tag = "BV",
-                                trailingSlot = dragHandle,
-                                modifier = accessibilityModifier,
-                                isCurrent = sourceBvid == bv.bvid,
-                                isPlaying = isPlaying,
-                            )
+                            folder != null -> Column {
+                                FavoriteFolderCard(
+                                    summary = folder,
+                                    onClick = { if (!sortMode) onFolderClick(folder.folder.id) },
+                                    tag = "收藏夹",
+                                    trailingSlot = dragHandle,
+                                    modifier = accessibilityModifier,
+                                    isCurrent = sourceFolderId == folder.folder.id,
+                                    isPlaying = isPlaying,
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            }
+                            bv != null -> Column {
+                                BvFavoriteCard(
+                                    favorite = bv,
+                                    onClick = { if (!sortMode) onBvClick(bv.bvid) },
+                                    onLongClick = { if (!sortMode) cancelTarget = bv },
+                                    tag = "BV",
+                                    trailingSlot = dragHandle,
+                                    modifier = accessibilityModifier,
+                                    isCurrent = sourceBvid == bv.bvid,
+                                    isPlaying = isPlaying,
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            }
                         }
                     }
                 }

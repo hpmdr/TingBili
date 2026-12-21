@@ -20,9 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +48,7 @@ import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.data.model.episodePageLabel
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.formatDurationMs
 import cn.debubu.tingbili.core.ui.playedProgressLabel
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
@@ -56,6 +57,9 @@ import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import coil3.compose.AsyncImage
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun HistoryScreen(
@@ -102,32 +106,48 @@ fun HistoryScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
                 contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = 12.dp,
+                    top = 4.dp,
                     bottom = 12.dp + MiniPlayerClearance,
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                items(list, key = { "${it.sourceType}:${it.sourceId}" }) { item ->
-                    // 可见才拉：行进入组合才发 view 请求，进页不再 N 路齐发
-                    LaunchedEffect(item.bvid) { vm.prefetch(item.bvid) }
-                    val track = info[item.bvid].orEmpty().firstOrNull { it.cid == item.cid }
-                    val isFolder = item.sourceType == HistoryEntity.SOURCE_FOLDER
-                    val folderId = item.sourceId.toLongOrNull()
-                    val folderExists = isFolder && folderId != null &&
-                        (folderIds?.contains(folderId) ?: true)
-                    HistoryRow(
-                        entity = item,
-                        track = track,
-                        isFolder = isFolder,
-                        folderExists = folderExists,
-                        isPending = startingResume &&
-                            pendingKey == "${item.sourceType}:${item.sourceId}",
-                        onResume = { vm.resume(item); onPlayNavigate() },
-                        onFolderClick = { folderId?.let(onFolderClick) },
-                        onDelete = { vm.delete(item) }
-                    )
+                // 扁平列表 + 日期分组头（今天/昨天/更早），组内行以发丝线分隔
+                list.forEachIndexed { index, item ->
+                    val group = historyGroupLabel(item.updatedAt)
+                    if (index == 0 || group != historyGroupLabel(list[index - 1].updatedAt)) {
+                        item(key = "group_$group") {
+                            Text(
+                                text = group,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 6.dp),
+                            )
+                        }
+                    }
+                    item(key = "${item.sourceType}:${item.sourceId}") {
+                        // 可见才拉：行进入组合才发 view 请求，进页不再 N 路齐发
+                        LaunchedEffect(item.bvid) { vm.prefetch(item.bvid) }
+                        val track = info[item.bvid].orEmpty().firstOrNull { it.cid == item.cid }
+                        val isFolder = item.sourceType == HistoryEntity.SOURCE_FOLDER
+                        val folderId = item.sourceId.toLongOrNull()
+                        val folderExists = isFolder && folderId != null &&
+                            (folderIds?.contains(folderId) ?: true)
+                        Column {
+                            HistoryRow(
+                                entity = item,
+                                track = track,
+                                isFolder = isFolder,
+                                folderExists = folderExists,
+                                isPending = startingResume &&
+                                    pendingKey == "${item.sourceType}:${item.sourceId}",
+                                onResume = { vm.resume(item); onPlayNavigate() },
+                                onFolderClick = { folderId?.let(onFolderClick) },
+                                onDelete = { vm.delete(item) }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        }
+                    }
                 }
             }
         }
@@ -164,13 +184,23 @@ private fun HistoryRow(
         track?.cover?.takeIf { it.isNotBlank() }?.biliImage(BiliImageVariant.ListThumb, imageFormat)
     }
     val dateText = remember(entity.updatedAt) { formatDate(entity.updatedAt) }
+    // 封面右下小标：播过显示「当前/总时长」，未播只显示总时长（官方历史行同口径）
+    val durationText = remember(track?.durationMs, entity.positionMs) {
+        track?.durationMs?.takeIf { it > 0 }?.let { duration ->
+            if (entity.positionMs > 0) {
+                "${formatDurationMs(entity.positionMs)} / ${formatDurationMs(duration)}"
+            } else {
+                formatDurationMs(duration)
+            }
+        }
+    }
     val progressText = remember(track?.pageIndex, entity.positionMs, track?.durationMs, track?.videoTitle) {
         // 单 P 不显示 P1，与播放页/迷你/通知栏统一
         val page = track?.let { episodePageLabel(it.title, it.videoTitle, it.pageIndex) }
+        // 总时长已在封面小标呈现，这行只留进度点 + 百分比，避免窄列截断
         val label = "上次听到 " + playedProgressLabel(
             pageIndex = if (page != null) track.pageIndex else null,
             positionMs = entity.positionMs,
-            durationMs = track?.durationMs,
         )
         val duration = track?.durationMs?.takeIf { it > 0 }
         if (duration != null) {
@@ -181,25 +211,20 @@ private fun HistoryRow(
         }
     }
 
-    Card(
-        onClick = onResume,
-        enabled = !isPending,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    // 扁平列表行（无卡片底色/边框）：封面 + 标题 + 章节/日期/进度三行小字，行间由列表加发丝线
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !isPending, onClick = onResume)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 16:9 封面显示完整画面；播放进度压在封面底边（与进度文案呼应），不再占文字区一行
+            // 16:9 封面显示完整画面；进度压封面底边、时长小标在右下，不占文字区
             Box(
                 modifier = Modifier
                     .width(128.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
             ) {
                 AsyncImage(
                     model = coverUrl,
@@ -219,6 +244,19 @@ private fun HistoryRow(
                         trackColor = Color.White.copy(alpha = 0.35f),
                         // 细线末端圆点会溢出封面圆角成脏点，去掉（与 mini 条一致）
                         drawStopIndicator = {},
+                    )
+                }
+                durationText?.let { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 6.dp, bottom = 9.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
             }
@@ -250,23 +288,23 @@ private fun HistoryRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chapterText.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = chapterText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = dateText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
                     )
                 }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = dateText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = progressText,
@@ -290,7 +328,6 @@ private fun HistoryRow(
                     )
                 }
             }
-        }
     }
 }
 
@@ -352,9 +389,20 @@ private fun historyChapterLine(track: Track?, bvTitle: String): String {
 
 private fun formatDate(epochMs: Long): String {
     return try {
-        val sdf = java.text.SimpleDateFormat("MM-dd", java.util.Locale.getDefault())
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
         sdf.format(java.util.Date(epochMs))
     } catch (_: Exception) {
         "$epochMs"
+    }
+}
+
+/** 历史分组头：今天 / 昨天 / 更早（按本地日期，列表已按更新时间倒序） */
+private fun historyGroupLabel(epochMs: Long): String {
+    val date = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDate()
+    val today = LocalDate.now()
+    return when (date) {
+        today -> "今天"
+        today.minusDays(1) -> "昨天"
+        else -> "更早"
     }
 }
