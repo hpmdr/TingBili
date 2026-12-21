@@ -9,10 +9,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -54,10 +57,10 @@ import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.data.model.playbackCover
 import cn.debubu.tingbili.core.data.model.queueLabel
 import cn.debubu.tingbili.core.ui.LocalCoverDisplayMode
-import cn.debubu.tingbili.core.ui.rememberPinnedImageFormat
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
 import cn.debubu.tingbili.core.ui.formatDurationMs
+import cn.debubu.tingbili.core.ui.rememberPinnedImageFormat
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import coil3.compose.AsyncImage
@@ -72,9 +75,12 @@ import kotlinx.coroutines.launch
  * - [scrollVisible] 只做位移+淡出，不改布局：内容内边距全程不动，滑到底不弹；
  * - [floating] 悬浮卡片样式：圆角 + 阴影，盖在内容上，列表从它后面滚过；
  *   为 false 时是贴底全宽矩形（与底栏连成一体）。
- * - [bottomFlush] 只在悬浮时有效：底部直角、顶部 16dp 圆角，视觉上与底栏连成一体。
- * - 封面 16:9 满条高左缘贴边显示（128×72dp）：与底栏融合时封面即条的左半截海报，
- *   进度线只走文字区（起点与文字左对齐），不压封面；
+ * - [bottomFlush] 只在悬浮时有效：整条直角贴紧底栏连成一体，不加顶部圆角——
+ *   圆角会切掉满幅封面的左上角，与底栏融合时直角边框才是同一块面板；
+ * - 封面 16:9 满条高左缘贴边显示（128×72dp）：与底栏融合时封面即条的左半截海报；
+ *   文字柱满行高、标题置顶/章节时间置底，与封面上下对齐（官方列表行同结构）；
+ * - 进度线全宽贴条底兼作与底栏的分割线，与封面/文字隔 4dp 条面色带：
+ *   直接贴封面底边会读作封面下划线（主流播放器封面内嵌留白、进度线不碰图，同一道理）；
  * - 条上上滑超过阈值（或快速上甩）打开全屏（[onOpen]）；
  * - 不提供滑动关闭：关闭后同首歌无召回入口、进不去播放页，误触代价太大故禁用；
  * - 无曲目时由调用方隐藏（不占位）。
@@ -163,12 +169,12 @@ private fun MiniPlayerBarContent(
     val timeText = remember(positionMs, durationMs) {
         if (durationMs > 0L) "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)}" else null
     }
-    // 封面左缘 bleed：左侧圆角跟随条形（融合时底边直角、悬浮时四角圆），右侧直角接文字区
+    // 封面左缘 bleed：融合贴底时直角满幅（圆角会切封面左上）；仅真悬浮卡时左角跟随卡形圆角
     val coverWidth = 128.dp
     val coverGap = 12.dp
     val coverShape = when {
         !floating -> RectangleShape
-        bottomFlush -> RoundedCornerShape(topStart = 16.dp)
+        bottomFlush -> RectangleShape
         else -> RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
     }
     val offsetY = remember { Animatable(0f) }
@@ -242,7 +248,7 @@ private fun MiniPlayerBarContent(
             ),
         shape = when {
             !floating -> RectangleShape
-            bottomFlush -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            bottomFlush -> RectangleShape
             else -> RoundedCornerShape(16.dp)
         },
         // 悬浮时与内容分离：圆角卡片 + 阴影；贴底时与底栏同色连成一体
@@ -253,8 +259,9 @@ private fun MiniPlayerBarContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 用最小高度而不是固定高度：系统字体放大到 200% 时两行文本需要更多空间（REVIEW_REPORT H-05）；
-                    // 72dp 封面高即 16:9 宽 128dp，字体放大时封面保持该尺寸居中、行随文字长高
+                    // 行高取封面高（文字满高对齐靠它）：字体放大到 200% 时 IntrinsicSize 随文字长高，
+                    // 封面保持 72dp 居中（REVIEW_REPORT H-05）
+                    .height(IntrinsicSize.Max)
                     .heightIn(min = 72.dp)
                     // 左侧不留内边距：封面贴条左缘满高显示
                     .padding(start = 0.dp, end = 10.dp),
@@ -271,7 +278,11 @@ private fun MiniPlayerBarContent(
                 )
                 Spacer(Modifier.width(coverGap))
                 // 层级：标题（主）> 章节（次）> 时间（辅，等宽数字）
-                Column(modifier = Modifier.weight(1f)) {
+                // 文字柱满行高：标题置顶、章节时间置底，与封面上下对齐，不再整体居中悬空
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium,
@@ -279,7 +290,6 @@ private fun MiniPlayerBarContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = subtitle,
@@ -332,14 +342,19 @@ private fun MiniPlayerBarContent(
                     }
                 }
             }
-            // 进度线落在底边、只走文字区（起点=封面宽+间隙，与标题左对齐）：不压封面读作"时间轴"
+            // 进度线全宽贴条底兼作与底栏的分割线：轨道即界限，不另加描边；
+            // 与封面/文字隔 4dp 条面色带（主流播放器靠缩略图内边距实现同一隔离）
+            Spacer(Modifier.height(4.dp))
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = coverWidth + coverGap, end = 14.dp)
+                    // 真悬浮圆角卡的底角是圆的：全宽线会顶出卡外，收进 14dp 内边距（无生产调用方，仅预览/测试路径）
+                    .padding(
+                        start = if (floating && !bottomFlush) 14.dp else 0.dp,
+                        end = if (floating && !bottomFlush) 14.dp else 0.dp,
+                    )
                     .height(3.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
                     .testTag("miniProgress"),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
@@ -347,7 +362,6 @@ private fun MiniPlayerBarContent(
                 // M3 默认在轨道末端画 4dp stop 圆点，细线上像一颗"脏点"，去掉
                 drawStopIndicator = {},
             )
-            Spacer(Modifier.height(7.dp))
         }
     }
 }
