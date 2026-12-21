@@ -29,8 +29,8 @@ import cn.debubu.tingbili.core.ui.formatDurationMs
 
 /**
  * 统一播放列表行（播放页章节 / 详情分P / 手动收藏夹共用骨架）：
- * 普通态是干净的文字行；当前行（[selected]）用粉色渐变卡片 + 音波动画 + 「播放中」标签，
- * 暂停时音波静止但标签保留，与播放页章节行完全一致。
+ * 普通态是干净的文字行；当前行（[selected]）用粉色渐变卡片 + 音波动画 + 「播放中/暂停中」标签，
+ * 暂停时音波静止、标签同步切为「暂停中」，与封面角标口径一致。
  * [emphasized] 是「上次听到」弱一档：同款卡片底+粉标题，但槽位保留序号、无音波无角标，
  * 只在当前行不存在时标出历史落点（调用方负责两者互斥）。列表层请给横向 contentPadding 并统一行间距。
  */
@@ -100,7 +100,8 @@ fun TingBiliTrackRow(
                 if (selected) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "播放中",
+                        // 加载中（换页起播）不是暂停，仍显示播放中；与角标的三字宽度一致，不跳宽
+                        text = if (isPending || isPlaying) "播放中" else "暂停中",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier

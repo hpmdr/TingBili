@@ -18,18 +18,22 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * 正在播放的三段音波小动画：16dp 方形画布画药丸竖条。
+ * 正在播放的三段音波小动画：方形画布画药丸竖条，竖条贴画布底部。
  * 播放中按比例跳动、暂停时停在不齐的静止高度；状态在绘制阶段读取，只重绘不重组。
  * 纯装饰，调用方行内已有「正在播放」语义文案时无需再加无障碍描述。
+ * [canvasSize] 默认 16dp；与文字同行的场景传字号大小，让音波底边与字形底边对齐。
+ * 条宽/间距按画布比例缩放，缩小画布不会溢出。
  */
 @Composable
 fun TingBiliPlayingEqBars(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
+    canvasSize: Dp = 16.dp,
 ) {
     val durationsMs = listOf(520, 380, 610)
     val pausedLevels = listOf(0.35f, 0.6f, 0.45f)
@@ -53,9 +57,10 @@ fun TingBiliPlayingEqBars(
             remember { mutableFloatStateOf(pausedLevels[2]) },
         )
     }
-    Canvas(modifier = modifier.size(16.dp)) {
-        val barWidthPx = 3.dp.toPx()
-        val gapPx = 2.5.dp.toPx()
+    Canvas(modifier = modifier.size(canvasSize)) {
+        // 条宽/间距按 16dp 基准比例缩放画布宽，任意 canvasSize 下都不溢出
+        val barWidthPx = size.width * (3f / 16f)
+        val gapPx = size.width * (2.5f / 16f)
         val totalWidthPx = barWidthPx * levels.size + gapPx * (levels.size - 1)
         var x = (size.width - totalWidthPx) / 2f
         val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
