@@ -3,6 +3,7 @@ package cn.debubu.tingbili.feature.favorites
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -223,7 +224,8 @@ fun BvFavoriteCard(
                 if (favorite.cover.isBlank()) {
                     Box(
                         modifier = Modifier
-                            .size(96.dp)
+                            .width(128.dp)
+                            .aspectRatio(16f / 9f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,
@@ -239,7 +241,7 @@ fun BvFavoriteCard(
                     AsyncImage(
                         model = favorite.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                         contentDescription = null,
-                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),
+                        modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
                         contentScale = ContentScale.Crop,
                     )
                 }
@@ -352,7 +354,8 @@ private fun FolderCover(cover: String?, isDefault: Boolean) {
     if (cover.isNullOrBlank()) {
         Box(
             modifier = Modifier
-                .size(96.dp)
+                .width(128.dp)
+                .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
@@ -368,7 +371,7 @@ private fun FolderCover(cover: String?, isDefault: Boolean) {
         AsyncImage(
             model = cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
             contentDescription = null,
-            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)),
+            modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
             contentScale = ContentScale.Crop,
         )
     }

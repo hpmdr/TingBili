@@ -3,6 +3,7 @@ package cn.debubu.tingbili.feature.history
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,11 +167,18 @@ private fun HistoryRow(
     val progressText = remember(track?.pageIndex, entity.positionMs, track?.durationMs, track?.videoTitle) {
         // 单 P 不显示 P1，与播放页/迷你/通知栏统一
         val page = track?.let { episodePageLabel(it.title, it.videoTitle, it.pageIndex) }
-        "上次听到 " + playedProgressLabel(
+        val label = "上次听到 " + playedProgressLabel(
             pageIndex = if (page != null) track.pageIndex else null,
             positionMs = entity.positionMs,
             durationMs = track?.durationMs,
         )
+        val duration = track?.durationMs?.takeIf { it > 0 }
+        if (duration != null) {
+            val pct = (entity.positionMs.toFloat() / duration * 100).toInt().coerceIn(0, 100)
+            "$label（$pct%）"
+        } else {
+            label
+        }
     }
 
     Card(
@@ -185,16 +194,34 @@ private fun HistoryRow(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = null,
-                // 正方封面：横/方/竖源都只居中裁掉边缘，主体不断头；
-                // 96dp 与右侧文字区等高，不再显小
+            // 16:9 封面显示完整画面；播放进度压在封面底边（与进度文案呼应），不再占文字区一行
+            Box(
                 modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
+                    .width(128.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
+            ) {
+                AsyncImage(
+                    model = coverUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                track?.durationMs?.takeIf { it > 0 }?.let { duration ->
+                    val fraction = (entity.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(4.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.35f),
+                        // 细线末端圆点会溢出封面圆角成脏点，去掉（与 mini 条一致）
+                        drawStopIndicator = {},
+                    )
+                }
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -248,20 +275,6 @@ private fun HistoryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                track?.durationMs?.takeIf { it > 0 }?.let { duration ->
-                    Spacer(Modifier.height(6.dp))
-                    val fraction = (entity.positionMs.toFloat() / duration).coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        // 细线上末端圆点像脏点，去掉（与 mini 条一致）
-                        drawStopIndicator = {},
-                    )
-                }
             }
             if (isPending) {
                 // 续播要两跳网络等待，就地给反馈并禁掉重复点击

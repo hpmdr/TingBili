@@ -73,6 +73,8 @@ import kotlinx.coroutines.launch
  * - [floating] 悬浮卡片样式：圆角 + 阴影，盖在内容上，列表从它后面滚过；
  *   为 false 时是贴底全宽矩形（与底栏连成一体）。
  * - [bottomFlush] 只在悬浮时有效：底部直角、顶部 16dp 圆角，视觉上与底栏连成一体。
+ * - 封面 16:9 满条高左缘贴边显示（128×72dp）：与底栏融合时封面即条的左半截海报，
+ *   进度线只走文字区（起点与文字左对齐），不压封面；
  * - 条上上滑超过阈值（或快速上甩）打开全屏（[onOpen]）；
  * - 不提供滑动关闭：关闭后同首歌无召回入口、进不去播放页，误触代价太大故禁用；
  * - 无曲目时由调用方隐藏（不占位）。
@@ -161,6 +163,14 @@ private fun MiniPlayerBarContent(
     val timeText = remember(positionMs, durationMs) {
         if (durationMs > 0L) "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)}" else null
     }
+    // 封面左缘 bleed：左侧圆角跟随条形（融合时底边直角、悬浮时四角圆），右侧直角接文字区
+    val coverWidth = 128.dp
+    val coverGap = 12.dp
+    val coverShape = when {
+        !floating -> RectangleShape
+        bottomFlush -> RoundedCornerShape(topStart = 16.dp)
+        else -> RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+    }
     val offsetY = remember { Animatable(0f) }
     var barHeightPx by remember { mutableFloatStateOf(0f) }
     // 滚动隐藏只改位移：Scaffold 内边距不动，内容不重测、不弹跳
@@ -243,9 +253,11 @@ private fun MiniPlayerBarContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 用最小高度而不是固定高度：系统字体放大到 200% 时两行文本需要更多空间（REVIEW_REPORT H-05）
-                    .heightIn(min = 60.dp)
-                    .padding(start = 14.dp, end = 10.dp),
+                    // 用最小高度而不是固定高度：系统字体放大到 200% 时两行文本需要更多空间（REVIEW_REPORT H-05）；
+                    // 72dp 封面高即 16:9 宽 128dp，字体放大时封面保持该尺寸居中、行随文字长高
+                    .heightIn(min = 72.dp)
+                    // 左侧不留内边距：封面贴条左缘满高显示
+                    .padding(start = 0.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
@@ -253,10 +265,11 @@ private fun MiniPlayerBarContent(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .width(coverWidth)
+                        .height(72.dp)
+                        .clip(coverShape),
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(coverGap))
                 // 层级：标题（主）> 章节（次）> 时间（辅，等宽数字）
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -319,12 +332,12 @@ private fun MiniPlayerBarContent(
                     }
                 }
             }
-            // 进度线落在底边、与内容左右对齐：读作"时间轴"，而不是条顶的分隔线
+            // 进度线落在底边、只走文字区（起点=封面宽+间隙，与标题左对齐）：不压封面读作"时间轴"
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
+                    .padding(start = coverWidth + coverGap, end = 14.dp)
                     .height(3.dp)
                     .clip(RoundedCornerShape(1.5.dp))
                     .testTag("miniProgress"),

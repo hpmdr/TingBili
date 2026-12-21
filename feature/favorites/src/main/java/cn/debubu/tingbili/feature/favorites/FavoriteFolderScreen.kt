@@ -2,6 +2,7 @@ package cn.debubu.tingbili.feature.favorites
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -355,7 +356,8 @@ private fun FolderHeader(folder: FavoriteFolderEntity, tracks: List<FavoriteTrac
         if (cover.isNullOrBlank()) {
             Box(
                 modifier = Modifier
-                    .size(96.dp)
+                    .width(128.dp)
+                    .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
@@ -371,7 +373,7 @@ private fun FolderHeader(folder: FavoriteFolderEntity, tracks: List<FavoriteTrac
             AsyncImage(
                 model = cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                 contentDescription = null,
-                modifier = Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)),
+                modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)),
                 contentScale = ContentScale.Crop,
             )
         }

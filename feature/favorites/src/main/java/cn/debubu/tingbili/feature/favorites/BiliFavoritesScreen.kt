@@ -274,7 +274,7 @@ private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val thumbModifier = Modifier
-                .width(96.dp)
+                .width(128.dp)
                 .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
             if (folder.cover.isBlank()) {
