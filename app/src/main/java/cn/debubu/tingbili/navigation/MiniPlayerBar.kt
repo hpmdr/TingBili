@@ -76,10 +76,9 @@ import kotlinx.coroutines.launch
  * - [scrollVisible] 只做位移+淡出，不改布局：内容内边距全程不动，滑到底不弹；
  * - [floating] 悬浮卡片样式：圆角 + 阴影，盖在内容上，列表从它后面滚过；
  *   为 false 时是贴底全宽矩形（与底栏连成一体）。
- * - [bottomFlush] 只在悬浮时有效：整条直角贴紧底栏连成一体，不加顶部圆角——
- *   圆角会切掉满幅封面的左上角，与底栏融合时直角边框才是同一块面板；
- * - 封面 16:9 满条高左缘贴边显示（128×72dp）：与底栏融合时封面即条的左半截海报；
- *   文字柱满行高、标题置顶/章节时间置底，与封面上下对齐（官方列表行同结构）；
+ * - [bottomFlush] 只在悬浮时有效：整条直角贴紧底栏连成一体，不加顶部圆角（同面板）；
+ * - 封面 16:9 内嵌显示（112×63dp，8dp 圆角）：条顶留 8dp 间隙、左缘内收 8dp，不再满幅贴边；
+ *   文字柱满行高、标题（最多两行）置顶/章节时间置底，与封面上下对齐（官方列表行同结构）；
  * - 进度线全宽贴条底兼作与底栏的分割线，与封面/文字隔 4dp 条面色带：
  *   直接贴封面底边会读作封面下划线（主流播放器封面内嵌留白、进度线不碰图，同一道理）；
  * - 条上上滑超过阈值（或快速上甩）打开全屏（[onOpen]）；
@@ -170,14 +169,11 @@ private fun MiniPlayerBarContent(
     val timeText = remember(positionMs, durationMs) {
         if (durationMs > 0L) "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)}" else null
     }
-    // 封面左缘 bleed：融合贴底时直角满幅（圆角会切封面左上）；仅真悬浮卡时左角跟随卡形圆角
-    val coverWidth = 128.dp
+    // 封面内嵌小图：顶部/左缘各留 8dp 间隙（见下方行内边距），四角 8dp 圆角
+    val coverWidth = 112.dp
+    val coverHeight = 63.dp
     val coverGap = 12.dp
-    val coverShape = when {
-        !floating -> RectangleShape
-        bottomFlush -> RectangleShape
-        else -> RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
-    }
+    val coverShape = RoundedCornerShape(8.dp)
     val offsetY = remember { Animatable(0f) }
     var barHeightPx by remember { mutableFloatStateOf(0f) }
     // 滚动隐藏只改位移：Scaffold 内边距不动，内容不重测、不弹跳
@@ -261,11 +257,12 @@ private fun MiniPlayerBarContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 行高取封面高（文字满高对齐靠它）：字体放大到 200% 时 IntrinsicSize 随文字长高，
-                    // 封面保持 72dp 居中（REVIEW_REPORT H-05）
+                    // 封面保持 63dp 居中（REVIEW_REPORT H-05）
                     .height(IntrinsicSize.Max)
-                    .heightIn(min = 72.dp)
-                    // 左侧不留内边距：封面贴条左缘满高显示
-                    .padding(start = 0.dp, end = 10.dp),
+                    // 顶部留 8dp 间隙、封面左缘内收 8dp；heightIn(min) 在 padding 内侧：
+                    // 最小高只管内容行（63dp 封面），8dp 顶间隙另加，避免内容被压矮
+                    .padding(start = 8.dp, top = 8.dp, end = 10.dp)
+                    .heightIn(min = coverHeight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
@@ -275,7 +272,7 @@ private fun MiniPlayerBarContent(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .width(coverWidth)
-                        .height(72.dp)
+                        .height(coverHeight)
                         .clip(coverShape),
                 )
                 Spacer(Modifier.width(coverGap))
@@ -289,7 +286,8 @@ private fun MiniPlayerBarContent(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        // 允许换行（最多两行）：长合集名不再被单行省略号吞掉尾巴
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
