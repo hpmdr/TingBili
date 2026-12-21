@@ -124,7 +124,7 @@ fun FavoriteFolderCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = folder.name,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -144,12 +144,14 @@ fun FavoriteFolderCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                summary.lastPlayedPositionMs?.let { positionMs ->
-                    Spacer(Modifier.height(2.dp))
+                // 行高与封面等高：标题 2 行 + 概要 1 行 + 底行 1 行（有续播点优先显示续播，否则显示建夹日期）
+                Spacer(Modifier.height(3.dp))
+                val lastPosition = summary.lastPlayedPositionMs
+                if (lastPosition != null) {
                     Text(
                         text = "上次听到 " + playedProgressLabel(
                             summary.lastPlayedPageIndex,
-                            positionMs,
+                            lastPosition,
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         // primary 作小字在浅色下不达对比度：当前卡用 onPrimaryContainer，其余用次级文字色
@@ -158,15 +160,15 @@ fun FavoriteFolderCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                } else {
+                    Text(
+                        text = (if (folder.isDefault) "默认收藏夹 · " else "") + formatDate(folder.createdAt),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = (if (folder.isDefault) "默认收藏夹 · " else "") + formatDate(folder.createdAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             Spacer(Modifier.width(8.dp))
             Icon(
@@ -217,7 +219,7 @@ fun BvFavoriteCard(
                 if (favorite.cover.isBlank()) {
                     Box(
                         modifier = Modifier
-                            .width(128.dp)
+                            .width(136.dp)
                             .aspectRatio(16f / 9f)
                             .clip(RoundedCornerShape(8.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -234,7 +236,7 @@ fun BvFavoriteCard(
                     AsyncImage(
                         model = favorite.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
                         contentDescription = null,
-                        modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
+                        modifier = Modifier.width(136.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
                         contentScale = ContentScale.Crop,
                     )
                 }
@@ -249,7 +251,7 @@ fun BvFavoriteCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = favorite.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -261,10 +263,12 @@ fun BvFavoriteCard(
                         FavoriteTypeTag(text = it, isBv = true, onCurrentCard = isCurrent)
                         Spacer(Modifier.width(6.dp))
                     }
+                    // 日期并入信息行：行高 = 标题2行 + 信息1行，与封面等高
                     Text(
                         text = buildString {
                             if (favorite.author.isNotBlank()) append(favorite.author).append(" · ")
-                            append("${favorite.pageCount} P")
+                            append("${favorite.pageCount} P · ")
+                            append(formatDate(favorite.addedAt))
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -272,14 +276,6 @@ fun BvFavoriteCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "收藏于 " + formatDate(favorite.addedAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             trailingSlot?.let {
                 Spacer(Modifier.width(4.dp))
@@ -342,7 +338,7 @@ private fun FolderCover(cover: String?, isDefault: Boolean) {
     if (cover.isNullOrBlank()) {
         Box(
             modifier = Modifier
-                .width(128.dp)
+                .width(136.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -359,7 +355,7 @@ private fun FolderCover(cover: String?, isDefault: Boolean) {
         AsyncImage(
             model = cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
             contentDescription = null,
-            modifier = Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.width(136.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)),
             contentScale = ContentScale.Crop,
         )
     }

@@ -49,7 +49,6 @@ import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.data.model.episodePageLabel
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.formatDurationMs
-import cn.debubu.tingbili.core.ui.playedProgressLabel
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -194,14 +193,11 @@ private fun HistoryRow(
             }
         }
     }
-    val progressText = remember(track?.pageIndex, entity.positionMs, track?.durationMs, track?.videoTitle) {
-        // 单 P 不显示 P1，与播放页/迷你/通知栏统一
-        val page = track?.let { episodePageLabel(it.title, it.videoTitle, it.pageIndex) }
-        // 总时长已在封面小标呈现，这行只留进度点 + 百分比，避免窄列截断
-        val label = "上次听到 " + playedProgressLabel(
-            pageIndex = if (page != null) track.pageIndex else null,
-            positionMs = entity.positionMs,
-        )
+    // 行高预算：标题 2 行 + 章节行 + 日期/进度行，与封面等高；分P 已在章节行、总时长在封面小标，
+    // 这行只留进度点 + 百分比，避免窄列截断
+    val progressText = remember(entity.positionMs, track?.durationMs) {
+        // 不带「上次听到」前缀：封面小标已是同一进度点，省宽度保日期与百分比同行完整
+        val label = formatDurationMs(entity.positionMs)
         val duration = track?.durationMs?.takeIf { it > 0 }
         if (duration != null) {
             val pct = (entity.positionMs.toFloat() / duration * 100).toInt().coerceIn(0, 100)
@@ -209,6 +205,9 @@ private fun HistoryRow(
         } else {
             label
         }
+    }
+    val metaLine = remember(folderSubtitle, chapterText) {
+        listOfNotNull(folderSubtitle, chapterText.takeIf { it.isNotBlank() }).joinToString(" · ")
     }
 
     // 扁平列表行（无卡片底色/边框）：封面 + 标题 + 章节/日期/进度三行小字，行间由列表加发丝线
@@ -222,7 +221,7 @@ private fun HistoryRow(
             // 16:9 封面显示完整画面；进度压封面底边、时长小标在右下，不占文字区
             Box(
                 modifier = Modifier
-                    .width(128.dp)
+                    .width(136.dp)
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(8.dp))
             ) {
@@ -278,20 +277,10 @@ private fun HistoryRow(
                         onClick = onFolderClick,
                     )
                 }
-                folderSubtitle?.let {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (chapterText.isNotBlank()) {
+                if (metaLine.isNotBlank()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = chapterText,
+                        text = metaLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -299,20 +288,23 @@ private fun HistoryRow(
                     )
                 }
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = progressText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = progressText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             if (isPending) {
                 // 续播要两跳网络等待，就地给反馈并禁掉重复点击
@@ -389,7 +381,7 @@ private fun historyChapterLine(track: Track?, bvTitle: String): String {
 
 private fun formatDate(epochMs: Long): String {
     return try {
-        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+        val sdf = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
         sdf.format(java.util.Date(epochMs))
     } catch (_: Exception) {
         "$epochMs"
