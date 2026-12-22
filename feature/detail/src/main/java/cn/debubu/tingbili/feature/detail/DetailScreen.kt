@@ -406,8 +406,13 @@ private fun DetailContent(
                 item.offset + item.size <= info.viewportEndOffset
         }
     }
+    // 显隐判定放进 derivedStateOf：firstVisibleItemIndex 在组合期直读会让滑动时的
+    // 每一次首项变化都触发整页（列表 DSL 所在函数）重组，播放页章节行同款写法
+    val listAtHeader by remember(listState, tabHeaderIndex) {
+        derivedStateOf { listState.firstVisibleItemIndex >= tabHeaderIndex }
+    }
     val showLocateCurrent = selectedTab == 0 && focusIndex != null && tracks.size > 1 &&
-        listState.firstVisibleItemIndex >= tabHeaderIndex && !currentRowVisible
+        listAtHeader && !currentRowVisible
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,

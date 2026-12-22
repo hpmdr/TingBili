@@ -102,8 +102,13 @@ fun FavoriteFolderScreen(
                 item.offset + item.size <= info.viewportEndOffset
         }
     }
+    // 显隐判定放进 derivedStateOf：firstVisibleItemIndex 在组合期直读会让滑动时的
+    // 每一次首项变化都触发整页重组，与详情页同款写法
+    val listAtHeader by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex >= 2 }
+    }
     val showLocateCurrent = focusIndex != null && tracks.size > 1 &&
-        listState.firstVisibleItemIndex >= 2 && !currentRowVisible
+        listAtHeader && !currentRowVisible
 
     var showMenu by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }

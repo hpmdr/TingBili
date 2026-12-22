@@ -19,6 +19,9 @@ class SpacePagingSource(
     private val onTotal: (Int) -> Unit = {},
 ) : PagingSource<Int, UpVideo>() {
 
+    // 同一个 Pager 存活期间见过的 bvid：翻页可能重复返回同一 BV，跨页去重（同首页搜索口径）
+    private val seenBvids = mutableSetOf<String>()
+
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, UpVideo> {
         val page = params.key ?: 1
         return when (val r = repo.videos(mid, page, order, keyword)) {
@@ -26,7 +29,7 @@ class SpacePagingSource(
                 val (videos, total) = r.data
                 if (page == 1) onTotal(total)
                 LoadResult.Page(
-                    data = videos,
+                    data = videos.filter { seenBvids.add(it.bvid) },
                     prevKey = if (page == 1) null else page - 1,
                     nextKey = if (videos.isEmpty()) null else page + 1,
                 )

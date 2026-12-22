@@ -83,7 +83,9 @@ class BiliToviewViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = repo.getToview(pn = pn + 1, ps = 20)) {
                 is Result.Success -> {
-                    _list.value = _list.value + r.data.first
+                    // B 站翻页可能重复返回同一 BV：按 bvid 去重，避免 LazyColumn 重复 key 崩溃
+                    val seen = _list.value.mapTo(HashSet()) { it.bvid }
+                    _list.value = _list.value + r.data.first.filter { seen.add(it.bvid) }
                     _hasMore.value = r.data.first.size >= 20
                     pn += 1
                 }

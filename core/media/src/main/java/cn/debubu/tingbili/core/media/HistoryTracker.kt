@@ -189,8 +189,10 @@ class HistoryTracker(
         if (key != lastSourceKey) {
             listenAccumMs = try {
                 historyDao.getSource(source.type, source.id)?.listenDurationMs ?: 0L
-            } catch (_: Exception) {
-                0L
+            } catch (e: Exception) {
+                // 读失败保留上次累计值：瞬时 DB 异常不应把整播单收听统计清零并落盘
+                android.util.Log.w("HistoryTracker", "读取累计收听时长失败，保留上次值: ${e.message}")
+                listenAccumMs
             }
             lastSourceKey = key
             lastListenBvid = track.bvid
@@ -247,7 +249,8 @@ class HistoryTracker(
                     playbackMode = l.playbackMode().code,
                 ),
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("HistoryTracker", "历史进度落盘失败: ${e.message}")
         }
         try {
             l.onPersistPosition(pos)

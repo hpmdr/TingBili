@@ -95,7 +95,9 @@ class BiliHistoryViewModel @Inject constructor(
                 is cn.debubu.tingbili.core.data.Result.Success -> {
                     val dto = r.data
                     val items = dto.data?.list.orEmpty()
-                    _list.value = _list.value + dto.toSpaceVideosCompat()
+                    // B 站翻页可能重复返回同一 BV：按 bvid 去重，避免 LazyColumn 重复 key 崩溃
+                    val seen = _list.value.mapTo(HashSet()) { it.bvid }
+                    _list.value = _list.value + dto.toSpaceVideosCompat().filter { seen.add(it.bvid) }
                     if (items.isNotEmpty()) {
                         nextMax = items.last().history.oid
                         nextViewAt = items.last().viewAt
