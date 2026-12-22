@@ -4,6 +4,7 @@ import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -128,7 +129,7 @@ open class AuthRepository @Inject constructor(
                 86038 -> QrStatus.Expired
                 else -> QrStatus.Failed(dto.message.ifBlank { "poll failed: ${dto.code}" })
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             QrStatus.Failed(e.message ?: "poll error")
         }
     }
@@ -176,7 +177,7 @@ open class AuthRepository @Inject constructor(
     open suspend fun finishWebLogin(redirectUrl: String, refreshToken: String = ""): Result<BiliSession> {
         val cookies = try {
             exchangeCookies(redirectUrl)
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             return Result.failure(e)
         }
         val sessdata = cookies["SESSDATA"].orEmpty()
@@ -388,7 +389,7 @@ open class AuthRepository @Inject constructor(
         val body = try {
             val form = "cid=$cid&tel=$tel&code=$code&source=main_web&captcha_key=$captchaKey&keep=true"
             post("$passportBase/x/passport-login/web/login/sms", form, null)
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             return@withContext Result.failure(e)
         }
         return@withContext completePasswordLikeLogin(body)
@@ -429,7 +430,7 @@ open class AuthRepository @Inject constructor(
         val (hash, key) = fetchWebKey().getOrElse { return@withContext Result.failure(it) }
         val encrypted = try {
             rsaEncrypt(key, hash + password)
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             return@withContext Result.failure(IllegalStateException("密码加密失败，请重试"))
         }
         val body = try {
@@ -437,7 +438,7 @@ open class AuthRepository @Inject constructor(
                 "&keep=0&token=${ticket.token}&challenge=${result.challenge}" +
                 "&validate=${result.validate}&seccode=${result.seccode}&source=main_web"
             post("$passportBase/x/passport-login/web/login", form, null)
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             return@withContext Result.failure(e)
         }
         return@withContext completePasswordLikeLogin(body)
@@ -452,7 +453,7 @@ open class AuthRepository @Inject constructor(
         }
         val dto = try {
             json.decodeFromString(PasswordLoginDto.serializer(), body)
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             return Result.failure(e)
         }
         if (dto.code != 0) return Result.failure(IllegalStateException(dto.message.ifBlank { "login failed: ${dto.code}" }))

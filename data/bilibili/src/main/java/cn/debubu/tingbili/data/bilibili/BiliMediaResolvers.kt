@@ -51,7 +51,10 @@ class BiliMediaResolvers @Inject constructor(
         // 这里直接给下一条备链，不用再打一次 playurl（原地换线路）。
         // 键带偏好档：换音质会删缓存重解析，新档必须走网络拿新直链，不能吃旧档备链。
         backupPool.poll(backupKey)?.let {
-            android.util.Log.i("TingBiliPlay", "backup $backupKey -> ${it.url}")
+            android.util.Log.i(
+                "TingBiliPlay",
+                "backup $backupKey -> host=${runCatching { java.net.URI(it.url).host }.getOrNull()}",
+            )
             return it
         }
         val coolingDown = System.currentTimeMillis() < guestUntilMs

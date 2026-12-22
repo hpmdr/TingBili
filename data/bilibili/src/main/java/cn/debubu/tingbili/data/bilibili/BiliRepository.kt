@@ -26,6 +26,7 @@ import cn.debubu.tingbili.data.bilibili.model.CommentDetailPage
 import cn.debubu.tingbili.data.bilibili.model.CommentPage
 import cn.debubu.tingbili.data.bilibili.model.CommentSort
 import cn.debubu.tingbili.data.bilibili.model.LyricLine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,7 +110,7 @@ class BiliRepository @Inject constructor(
         }
     } catch (e: BiliRateLimitedException) {
         Result.Error(e.message ?: "请求太频繁（412），稍后再试", e)
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "search failed", e)
     }
 
@@ -177,7 +178,7 @@ class BiliRepository @Inject constructor(
                 }
                 Result.Success(tracks)
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             Result.Error(e.message ?: "view failed", e)
         }
     }
@@ -213,7 +214,7 @@ class BiliRepository @Inject constructor(
                 }
                 Result.Success(normalized)
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             Result.Error(e.message ?: "view failed", e)
         }
     }
@@ -233,7 +234,7 @@ class BiliRepository @Inject constructor(
         }
     } catch (e: BiliRateLimitedException) {
         Result.Error(e.message ?: "请求太频繁（412），稍后再试", e)
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "related failed", e)
     }
 
@@ -273,7 +274,7 @@ class BiliRepository @Inject constructor(
                     Result.Success(dto.toCommentPage())
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             Result.Error(e.message ?: "评论加载失败", e)
         }
     }
@@ -321,7 +322,7 @@ class BiliRepository @Inject constructor(
                         ?: Result.Error("评论可能已被删除")
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             Result.Error(e.message ?: "评论加载失败", e)
         }
     }
@@ -383,7 +384,7 @@ class BiliRepository @Inject constructor(
                 )
             }
         }
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "playurl failed", e)
     }
 
@@ -404,7 +405,7 @@ class BiliRepository @Inject constructor(
         } else {
             Result.Success(dto.toAudioOptions())
         }
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "playurl failed", e)
     }
 
@@ -424,7 +425,7 @@ class BiliRepository @Inject constructor(
         } else {
             Result.Success(dto.toTracks())
         }
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "subtitle failed", e)
     }
 
@@ -436,7 +437,7 @@ class BiliRepository @Inject constructor(
             noteAuth(dto.code)
             Result.Error(dto.message.ifBlank { "fav folders failed: code ${dto.code}" })
         } else Result.Success(dto.toAllFolders())
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "fav folders failed", e)
     }
 
@@ -446,7 +447,7 @@ class BiliRepository @Inject constructor(
             noteAuth(dto.code)
             Result.Error(dto.message.ifBlank { "fav medias failed: code ${dto.code}" })
         } else Result.Success(dto.toSpaceVideos())
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "fav medias failed", e)
     }
 
@@ -456,7 +457,7 @@ class BiliRepository @Inject constructor(
             noteAuth(dto.code)
             Result.Error(dto.message.ifBlank { "toview failed: code ${dto.code}" })
         } else Result.Success(dto.toSpaceVideos() to (dto.data?.count ?: 0))
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "toview failed", e)
     }
 
@@ -474,7 +475,7 @@ class BiliRepository @Inject constructor(
             noteAuth(dto.code)
             Result.Error(dto.message.ifBlank { "history failed: code ${dto.code}" })
         } else Result.Success(dto)
-    } catch (e: Exception) {
+    } catch (e: CancellationException) { throw e } catch (e: Exception) {
         Result.Error(e.message ?: "history failed", e)
     }
 
@@ -497,11 +498,11 @@ class BiliRepository @Inject constructor(
                 if (text.isBlank()) return@use Result.Success(emptyList())
                 try {
                     Result.Success(json.decodeFromString<SubtitleFile>(text).toLyricLines())
-                } catch (e: Exception) {
+                } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     Result.Error("字幕解析失败", e)
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
             Result.Error("字幕网络异常", e)
         }
     }

@@ -90,11 +90,11 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     val loopAfterListEnd: Flow<Boolean> = ds.data.map { p ->
         if (p.contains(LOOP_AFTER_LIST_END)) p[LOOP_AFTER_LIST_END] == true
         else (p[REPEAT_MODE] ?: 0) == 2
-    }
+    }.distinctUntilChanged()
     /** 随机播放方式（洗牌 / 纯随机；只管方式，开关属于当前播放列表） */
     val randomPlayMode: Flow<RandomPlayMode> = ds.data.map {
         RandomPlayMode.fromCode(it[RANDOM_PLAY_MODE] ?: RandomPlayMode.SHUFFLE.code)
-    }
+    }.distinctUntilChanged()
     // 倍速读侧钳制：面板提供 0.5~3.0，但异常值（NaN/负数/10x）会直接喂给 ExoPlayer。coerceIn 对 NaN 无效，先判空区间
     val speed: Flow<Float> = ds.data.map { p ->
         val raw = p[SPEED] ?: 1f
@@ -127,9 +127,9 @@ class PreferencesRepository(private val ds: DataStore<Preferences>) {
     /** 静态歌词：无滚动/扫光动画，行切换直接闪现（默认关） */
     val staticLyrics: Flow<Boolean> = ds.data.map { it[STATIC_LYRICS] ?: false }
     /** 音频优先硬解（设置页开关，默认开；开则硬解优先、失败自动回落软解） */
-    val audioHwDecode: Flow<Boolean> = ds.data.map { it[AUDIO_HW_DECODE] ?: true }
+    val audioHwDecode: Flow<Boolean> = ds.data.map { it[AUDIO_HW_DECODE] ?: true }.distinctUntilChanged()
     /** DSP 音频卸载（设置页开关，默认开；开后条件满足时整条管线交 DSP，AP 休眠） */
-    val audioOffload: Flow<Boolean> = ds.data.map { it[AUDIO_OFFLOAD] ?: true }
+    val audioOffload: Flow<Boolean> = ds.data.map { it[AUDIO_OFFLOAD] ?: true }.distinctUntilChanged()
     /** 音质偏好（playurl qn/audio id：30216/30232/30280/30250/30251，默认 132K；未知值回落默认） */
     val audioQuality: Flow<Int> = ds.data.map { p ->
         val raw = p[AUDIO_QUALITY] ?: DEFAULT_AUDIO_QUALITY
