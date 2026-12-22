@@ -47,19 +47,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/**
- * 类型 tag：收藏夹 / BV。统一列表里用颜色区分两类条目。
- * 在当前播放卡（primaryContainer 实色底）上改用 surface/onSurface 中性配对，
- * 否则 tag 底色与卡面同色、边界消失。
- */
+/** 类型 tag：收藏夹 / BV。统一列表里用颜色区分两类条目。 */
 @Composable
-private fun FavoriteTypeTag(text: String, isBv: Boolean, onCurrentCard: Boolean = false) {
+private fun FavoriteTypeTag(text: String, isBv: Boolean) {
     val container: Color
     val content: Color
-    if (onCurrentCard) {
-        container = MaterialTheme.colorScheme.surface
-        content = MaterialTheme.colorScheme.onSurface
-    } else if (isBv) {
+    if (isBv) {
         container = MaterialTheme.colorScheme.tertiaryContainer
         content = MaterialTheme.colorScheme.onTertiaryContainer
     } else {
@@ -101,14 +94,10 @@ fun FavoriteFolderCard(
 ) {
     val imageFormat = LocalImageFormat.current
     val folder = summary.folder
-    // 扁平列表行（无卡片）：当前项整行 primaryContainer 底色带，用成对角色保证明暗对比
+    // 扁平列表行（无卡片）：当前项不再整行铺底色，仅封面上的播放状态标区分
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
-                else Modifier
-            )
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -134,13 +123,13 @@ fun FavoriteFolderCard(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tag?.let {
-                        FavoriteTypeTag(text = it, isBv = false, onCurrentCard = isCurrent)
+                        FavoriteTypeTag(text = it, isBv = false)
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
@@ -160,9 +149,7 @@ fun FavoriteFolderCard(
                             lastPosition,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        // primary 作小字在浅色下不达对比度：当前卡用 onPrimaryContainer，其余用次级文字色
-                        color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -203,14 +190,10 @@ fun BvFavoriteCard(
     isPlaying: Boolean = false,
 ) {
     val imageFormat = LocalImageFormat.current
-    // 同 FavoriteFolderCard：扁平列表行，当前项整行 primaryContainer 底色带（成对角色）
+    // 同 FavoriteFolderCard：扁平列表行，当前项仅封面播放状态标区分
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
-                else Modifier
-            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClickLabel = "取消收藏",
@@ -264,13 +247,13 @@ fun BvFavoriteCard(
                     text = favorite.title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tag?.let {
-                        FavoriteTypeTag(text = it, isBv = true, onCurrentCard = isCurrent)
+                        FavoriteTypeTag(text = it, isBv = true)
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
