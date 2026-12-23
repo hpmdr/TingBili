@@ -49,3 +49,9 @@ Tab（`MainTabsRoute`：首页/听单/历史/设置，带底栏）与全屏页�
 - 流程：`./gradlew :app:assembleDebug` 打 fresh 包 → `adb install -r`（多设备必须加 `-s` 指定）→ `am start` 进应用 → `uiautomator dump` + `pull` 到本地逐屏核对文本与结构 → 过程文件（`ui_*.xml`）验完即删，保持 `git status` 干净。
 - 弹窗/确认框点到出现即可；破坏性操作（清空缓存、退出登录、删歌单）点取消收场，不真执行。
 - 难触发态（如播放器无在播空态）：先走正常路径验主分支；分支态以构建 + 逐行复核为准，并如实告知用户哪块没覆盖到，不报喜不报忧。
+
+## 8. 签名与覆盖安装（2026-12-23 起）
+
+- **本机 debug/perfDebug 用官方签名、无密钥回退 debug 签名**：`app/build.gradle.kts` 的 `hasReleaseKeystore`（`keystore.properties` 指向的 `app/release.keystore` 存在）为真时两者都用 release 签名，与 GitHub 发布包同一证书（SHA-256 `8540b272…d2584`，指纹可用 `apksigner verify --print-certs` 在已发布 APK 上核对），覆盖安装保留数据；CI 与无密钥电脑自动回退入库的 `debug.keystore`，行为不变。release 密钥仍只存本地 `keystore.properties` + GitHub Secrets，严禁入库或外发；本地 `app/release.keystore` 是唯一副本，须另行备份到密码管理器（GitHub Secrets 里的明文不可取回、无法迁移私钥，只能在 CI 里用它出包）。
+- **覆盖官方包须带足 versionCode**：同签名也拒绝降级。本地默认 `versionCode=1`，官方包为 CI `run_number` 单调递增（v0.6.4 = 36），盖装前构建须传 `APP_VERSION_CODE >= 已装版本`（相等即可覆盖）。实测 Android 16 平板上 `adb install -d` / `android run --install-options=-d` 对官方非 debuggable 包的降级**不放行**，别绕这个弯；装回官方包同理（官方 vc < 本地测试包 vc 时只能卸载重装，或本地出同签名高 vc 包）。
+- **本地 debug 包 = 官方签名 + debuggable，不得外发**：自动检查更新跳过、Room 删库 fallback 放行等都按 `FLAG_DEBUGGABLE` 分流（见根 `AGENTS.md` 规则节），误发等于官方签名带开发行为。正式发布仍只走 `release.yml` 的 tag 流程，包名与文件名不变。

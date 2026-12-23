@@ -20,6 +20,13 @@ val keystoreProps = Properties().apply {
 fun signingProp(name: String, envName: String): String? =
     keystoreProps.getProperty(name) ?: System.getenv(envName)
 
+// 本机有 release 密钥时 debug/perfDebug 也用官方签名（与 GitHub 发布包同证书，
+// 覆盖安装保留数据；本地默认 versionCode=1 < 官方包会被拒降级——实测 Android 16
+// 平板上 -d 也不放行对官方非 debuggable 包的降级，盖装须 APP_VERSION_CODE >= 已装版本）。
+// 无密钥（CI 日常构建、他人电脑）回退入库的 debug 签名，行为不变。
+val hasReleaseKeystore = signingProp("storeFile", "RELEASE_STORE_FILE")
+    ?.let { file(it).exists() } ?: false
+
 android {
     namespace = "cn.debubu.tingbili"
     compileSdk {
@@ -48,10 +55,16 @@ android {
     }
 
     buildTypes {
+        if (hasReleaseKeystore) {
+            getByName("debug") {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+
         /**
-         * 真机自测包：debug 签名 + 关闭 debuggable + R8 瘦身。
+         * 真机自测包：本机 release 签名（无密钥回退 debug 签名）+ 关闭 debuggable + R8 瘦身。
          * debug 包卡顿的根因是 debuggable=true 让 ART 不做 AOT 优化（大量代码解释执行），
-         * 关掉后运行表现接近 release；签名仍是 debug，覆盖安装不丢数据。
+         * 关掉后运行表现接近 release；与官方版本同签名，覆盖安装不丢数据。
          * 体积与 release 同策略（R8 全量混淆 + 资源收缩），规则共用 proguard-rules.pro。
          * 用法：./gradlew :app:assemblePerfDebug
          */
@@ -64,7 +77,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKeystore) "release" else "debug")
             matchingFallbacks += listOf("debug")
         }
 

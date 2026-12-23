@@ -28,10 +28,10 @@ MiMo Desktop 被 OOM 杀死。无 daemon 每次构建后 JVM 立即退出、内�
 | 变体 | 混淆 | 用途 | 增量耗时 |
 |---|---|---|---|
 | `assembleDebug` / `installDebug` | 否 | **真机功能验证、日常调试默认用它** | ~20s |
-| `assemblePerfDebug` | 是（R8 + 资源收缩，debug 签名） | 只在改了 `proguard-rules.pro` / 依赖 / 序列化与反射点，或要验「压缩后能否正常跑」时用 | ~1~2min |
+| `assemblePerfDebug` | 是（R8 + 资源收缩，本机 release 签名） | 只在改了 `proguard-rules.pro` / 依赖 / 序列化与反射点，或要验「压缩后能否正常跑」时用 | ~1~2min |
 | `assembleRelease` | 是 | 发版；需签名配置与 Secrets | — |
 
-`perfDebug` 存在的意义是「不碰发版签名也能测 R8 路径」，CI 只跑冒烟（`lintDebug` 之外的一步）。
+`perfDebug` 存在的意义是「以接近 release 的形态测 R8 路径」；本机与官方版本同签名、可互相覆盖保留数据，无密钥环境回退 debug 签名（详见 `docs/CONVENTIONS.md` §8），CI 只跑冒烟（`lintDebug` 之外的一步）。
 **唯一例外**：验「启动自动检查更新」必须用它（debug 包会被跳过，见文末规则）。
 
 **本机可能在忙别的（游戏 / 会议 / 渲染），构建要限流**：
@@ -116,6 +116,7 @@ nice -n 19 ./gradlew assembleDebug --console=plain
   `MainViewModel.autoCheckUpdate()` 直接 return，永远验不到。且 debug 包 versionName 是占位符
   `1.0`，tag 判定凑不出来——需配合 `BUILD_TIME_OVERRIDE`（见 `core/data/build.gradle.kts`）
   把打包时间压到目标 release 之前。
-- **覆盖安装注意 versionCode 单调**：用 `APP_VERSION_CODE=100xxx` 装过测试包后，直接装回默认
-  debug 包（versionCode=1）会 `INSTALL_FAILED_VERSION_DOWNGRADE`。要么用更高的
-  `APP_VERSION_CODE` 重建 debug 包装回去，要么卸载（会丢本地数据）。
+- **覆盖安装与签名**（细则见 `docs/CONVENTIONS.md` §8）：本机 debug/perfDebug 与官方包同
+  签名，覆盖保留数据；但同签名也拒绝降级、本机默认 versionCode=1，盖官方包（或用高位
+  `APP_VERSION_CODE=100xxx` 装过测试包后装回）须让构建的 `APP_VERSION_CODE >= 已装版本`
+  （相等即可）。Android 16 上 `-d` 对官方非 debuggable 包降级不放行，别指望绕。
