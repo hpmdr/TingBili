@@ -309,6 +309,203 @@ fun PlayerScreen(
         val paneMaxHeight = maxHeight
         // 矮窗横屏（如手机横屏高 ~407dp）：主窗格须紧凑（压封面/顶栏/间距），否则辅助栏出屏
         val compactTwoPane = twoPane && paneMaxHeight < 480.dp
+    if (compactTwoPane) {
+        // 矮窗横屏三栏（用户实测选型 D）：封面 | 字幕 | 操作（按钮靠底，上方先留空）
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            PlayerTopBar(
+                title = headerTitle,
+                onMoreClick = { showMoreSheet = true },
+                onBack = onBack,
+                titleMaxLines = 1,
+            )
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // 左栏：正方形封面（高度锁定、中心裁切）+ 章节行
+                Column(
+                    modifier = Modifier.fillMaxHeight().fillMaxWidth(0.30f).padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    AsyncImage(
+                        placeholder = rememberCoverPlaceholderPainter(),
+                        model = coverModel,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = paneMaxHeight * 0.55f)
+                            .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                            .shadow(18.dp, RoundedCornerShape(16.dp), clip = false)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                RoundedCornerShape(16.dp),
+                            ),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PlayerChapterHeader(
+                        chapterLabel = playerChapterLabel(
+                            trackUi.track,
+                            trackUi.currentIndex,
+                            LocalShowQueueNumber.current,
+                        ),
+                        author = trackUi.track?.author,
+                        favoriteAvailable = trackUi.track != null,
+                        isFavorite = isDefaultFavorite,
+                        onChapterClick = { showChapterSheet = true },
+                        onAuthorClick = { vm.openUpSpace(onUpClick) },
+                        onFavoriteClick = { vm.toggleDefaultFavorite() },
+                        onFavoriteLongClick = { showFavoriteSheet = true },
+                    )
+                }
+                Box(
+                    Modifier.fillMaxHeight().width(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                )
+                // 中栏：字幕（全屏歌词同款；无字幕退迷你卡状态面）
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    if (lyrUi.subtitleLoadState == SubtitleLoadState.Ready) {
+                        FullscreenLyricsList(
+                            state = lyrUi,
+                            title = playerChapterLabel(
+                                trackUi.track,
+                                trackUi.currentIndex,
+                                LocalShowQueueNumber.current,
+                            ),
+                            onSeekLyric = onSeekLyricLine,
+                            onExit = {},
+                            isLoading = trackUi.isLoading,
+                            positionFlow = progressFlow,
+                            isPlaying = trackUi.isPlaying,
+                            speed = trackUi.speed,
+                        )
+                        undoJump?.let { undo ->
+                            UndoJumpHint(
+                                label = undo.toLabel,
+                                onUndo = {
+                                    vm.seekTo(undo.fromMs)
+                                    undoJump = null
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 12.dp),
+                            )
+                        }
+                    } else {
+                        MiniLyricCard(
+                            lyrics = lyrUi.lyrics,
+                            currentIndex = lyrUi.currentLyricIndex,
+                            status = lyrUi.subtitleLoadState,
+                            label = lyrUi.subtitleLabel,
+                            trackCount = lyrUi.subtitleTracks.size,
+                            onSwitchTrack = { showSubtitleSheet = true },
+                            fontScale = lyrUi.subtitleScale,
+                            navigationGeneration = lyrUi.navigationGeneration,
+                            lineSpacingDp = lyrUi.lineSpacingDp,
+                            sweepOffsetMs = lyrUi.sweepOffsetMs.toLong(),
+                            config = SubtitleFocusConfig(
+                                variant = SubtitleVariant.MINI,
+                                radiusPercent = lyrUi.focusRadius,
+                                edgeFade = lyrUi.edgeFade,
+                                sweep = lyrUi.karaokeSweep,
+                                sweepStyle = lyrUi.sweepStyle,
+                                miniGradient = lyrUi.miniGradient,
+                                staticMode = lyrUi.staticLyrics,
+                            ),
+                            positionFlow = progressFlow,
+                            isPlaying = trackUi.isPlaying,
+                            speed = trackUi.speed,
+                            modifier = Modifier.fillMaxSize(),
+                            onCardClick = {
+                                when (lyrUi.subtitleLoadState) {
+                                    SubtitleLoadState.Ready -> Unit
+                                    SubtitleLoadState.Empty -> TingBiliMessageBus.show("暂无字幕")
+                                    SubtitleLoadState.NoAuth -> onLoginClick()
+                                    SubtitleLoadState.Error -> vm.retrySubtitles()
+                                    SubtitleLoadState.Loading -> Unit
+                                }
+                            },
+                        )
+                    }
+                }
+                Box(
+                    Modifier.fillMaxHeight().width(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                )
+                // 右栏：上方先留空（后续放什么待定），进度+控制+辅助靠底
+                Column(
+                    modifier = Modifier.fillMaxHeight().fillMaxWidth(0.30f).padding(horizontal = 12.dp),
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    ProgressBarSection(vm = vm, enabled = !trackUi.isLoading)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val sideIconColor = LocalContentColor.current
+                        IconButton(onClick = { vm.previous() }, enabled = !trackUi.isLoading) {
+                            Icon(
+                                imageVector = Icons.Default.SkipPrevious,
+                                contentDescription = "上一首",
+                                tint = sideIconColor,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                        IconButton(onClick = { vm.skipBackward() }, enabled = !trackUi.isLoading) {
+                            SkipIcon(
+                                seconds = trackUi.stepSec,
+                                forward = false,
+                                contentDescription = "后退${trackUi.stepSec}秒",
+                                color = sideIconColor,
+                            )
+                        }
+                        PlayPauseButton(
+                            isPlaying = trackUi.isPlaying,
+                            isLoading = trackUi.isLoading,
+                            onClick = vm::toggle,
+                        )
+                        IconButton(onClick = { vm.skipForward() }, enabled = !trackUi.isLoading) {
+                            SkipIcon(
+                                seconds = trackUi.stepSec,
+                                forward = true,
+                                contentDescription = "前进${trackUi.stepSec}秒",
+                                color = sideIconColor,
+                            )
+                        }
+                        IconButton(onClick = { vm.next() }, enabled = !trackUi.isLoading) {
+                            Icon(
+                                imageVector = Icons.Default.SkipNext,
+                                contentDescription = "下一首",
+                                tint = sideIconColor,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    PlayerAuxBarSection(
+                        vm = vm,
+                        playbackMode = trackUi.playbackMode,
+                        speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
+                        qualityLabel = qualityLabel,
+                        onTimerClick = { showTimerSheet = true },
+                        onChapterClick = { showChapterSheet = true },
+                        onQualityClick = { vm.loadAudioOptions(); showQualitySheet = true },
+                        onSpeedClick = { showSpeedSheet = true },
+                        onInfoClick = { showInfoSheet = true },
+                        compact = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    } else {
     Column(
         modifier = Modifier
             .then(
@@ -339,9 +536,10 @@ fun PlayerScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 双窗格时封面高度封顶为窗高 38%：横屏矮窗下 16:9 全宽封面会把歌词/控件挤出屏幕
+                    // 双窗格时封面高度封顶：平板(高≥480)放行到 48% 窗高让封面响应式占高、把章节/进度自然下推（再高辅助栏出屏，实测调）
+                    // 矮窗已走下方三栏分支，此处 0.20 仅作兜底
                     .then(
-                        if (twoPane) Modifier.heightIn(max = paneMaxHeight * if (compactTwoPane) 0.20f else 0.38f)
+                        if (twoPane) Modifier.heightIn(max = paneMaxHeight * if (compactTwoPane) 0.20f else 0.48f)
                         else Modifier
                     )
                     .aspectRatio(16f / 9f, matchHeightConstraintsFirst = twoPane)
@@ -625,6 +823,7 @@ fun PlayerScreen(
                 }
             }
         }
+    }
     }
     }
 
@@ -1535,6 +1734,8 @@ private fun PlayerAuxBarSection(
     onQualityClick: () -> Unit,
     onSpeedClick: () -> Unit,
     onInfoClick: () -> Unit,
+    // 窄栏（如矮窗三栏右栏）紧凑模式：缩小项内边距/图标，否则 5 项溢出
+    compact: Boolean = false,
 ) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     PlayerAuxBar(
@@ -1548,6 +1749,7 @@ private fun PlayerAuxBarSection(
         onQualityClick = onQualityClick,
         onSpeedClick = onSpeedClick,
         onInfoClick = onInfoClick,
+        compact = compact,
     )
 }
 
@@ -1726,6 +1928,7 @@ private fun PlayerAuxBar(
     onQualityClick: () -> Unit,
     onSpeedClick: () -> Unit,
     onInfoClick: () -> Unit,
+    compact: Boolean = false,
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1745,6 +1948,7 @@ private fun PlayerAuxBar(
                 tint = if (sleepActive) activeColor else idleColor,
                 contentDescription = "睡眠定时",
                 onClick = onTimerClick,
+                compact = compact,
             )
             AuxItem(
                 icon = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) {
@@ -1756,6 +1960,7 @@ private fun PlayerAuxBar(
                 tint = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) idleColor else activeColor,
                 contentDescription = "章节目录",
                 onClick = onChapterClick,
+                compact = compact,
             )
             AuxItem(
                 icon = Icons.Filled.Speed,
@@ -1763,6 +1968,7 @@ private fun PlayerAuxBar(
                 tint = if (speedLabel != "倍速") activeColor else idleColor,
                 contentDescription = "倍速",
                 onClick = onSpeedClick,
+                compact = compact,
             )
             AuxItem(
                 icon = Icons.Filled.HighQuality,
@@ -1770,6 +1976,7 @@ private fun PlayerAuxBar(
                 tint = idleColor,
                 contentDescription = "音质",
                 onClick = onQualityClick,
+                compact = compact,
             )
             AuxItem(
                 icon = Icons.Filled.Info,
@@ -1777,6 +1984,7 @@ private fun PlayerAuxBar(
                 tint = idleColor,
                 contentDescription = "播放信息",
                 onClick = onInfoClick,
+                compact = compact,
             )
         }
     }
@@ -1789,15 +1997,16 @@ private fun AuxItem(
     tint: androidx.compose.ui.graphics.Color,
     contentDescription: String,
     onClick: () -> Unit,
+    compact: Boolean = false,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 6.dp),
     ) {
-        Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(if (compact) 18.dp else 22.dp))
         Spacer(Modifier.height(2.dp))
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
     }
