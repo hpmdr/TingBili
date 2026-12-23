@@ -21,6 +21,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -310,6 +314,19 @@ fun PlayerScreen(
         // 矮窗横屏（如手机横屏高 ~407dp）：主窗格须紧凑（压封面/顶栏/间距），否则辅助栏出屏
         val compactTwoPane = twoPane && paneMaxHeight < 480.dp
     if (compactTwoPane) {
+        // 矮窗横屏沉浸：隐藏状态栏（退出/缩窗自动恢复，上滑临时呼出）
+        val activityWindow = remember {
+            (context as? android.app.Activity)?.window
+        }
+        DisposableEffect(Unit) {
+            val controller = activityWindow?.let {
+                WindowCompat.getInsetsController(it, it.decorView)
+            }
+            controller?.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.statusBars())
+            onDispose { controller?.show(WindowInsetsCompat.Type.statusBars()) }
+        }
         // 矮窗横屏·方案二沉浸歌词（Gemini 设计稿经用户选定）：全宽顶栏 + 左封面信息/右大字幕 + 底部通栏播控台
         Column(
             modifier = Modifier
@@ -365,7 +382,7 @@ fun PlayerScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = paneMaxHeight * 0.27f)
+                                .heightIn(max = paneMaxHeight * 0.40f)
                                 .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                                 .shadow(18.dp, RoundedCornerShape(16.dp), clip = false)
                                 .clip(RoundedCornerShape(16.dp))
@@ -506,9 +523,9 @@ fun PlayerScreen(
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         RoundedCornerShape(20.dp),
                     )
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                ProgressBarSection(vm = vm, enabled = !trackUi.isLoading)
+                ProgressBarSection(vm = vm, enabled = !trackUi.isLoading, compact = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val sideIconColor = LocalContentColor.current
@@ -532,6 +549,7 @@ fun PlayerScreen(
                             isPlaying = trackUi.isPlaying,
                             isLoading = trackUi.isLoading,
                             onClick = vm::toggle,
+                            compact = true,
                         )
                         IconButton(onClick = { vm.skipForward() }, enabled = !trackUi.isLoading) {
                             SkipIcon(
@@ -1449,6 +1467,8 @@ private fun PlayPauseButton(
     isPlaying: Boolean,
     isLoading: Boolean,
     onClick: () -> Unit,
+    // 矮窗横屏播控台紧凑钮：48dp（常态 68dp 在矮窗下把底栏顶高近一倍）
+    compact: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1486,7 +1506,7 @@ private fun PlayPauseButton(
 
     Box(
         modifier = Modifier
-            .size(68.dp)
+            .size(if (compact) 48.dp else 68.dp)
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .shadow(12.dp, CircleShape)
             .clip(CircleShape)
@@ -1536,7 +1556,7 @@ private fun PlayPauseButton(
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(if (compact) 26.dp else 36.dp),
                     strokeWidth = 3.dp,
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -1781,7 +1801,7 @@ private fun FavoriteHeartButton(
  * 进度条的真实订阅点：1Hz 进度只让这一块重组，播放页 body 不再每秒重跑（REVIEW_REPORT B-03）。
  */
 @Composable
-private fun ProgressBarSection(vm: PlayerViewModel, enabled: Boolean) {
+private fun ProgressBarSection(vm: PlayerViewModel, enabled: Boolean, compact: Boolean = false) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     PlaybackProgressBar(
         positionMs = progUi.positionMs,
@@ -1789,6 +1809,7 @@ private fun ProgressBarSection(vm: PlayerViewModel, enabled: Boolean) {
         durationMs = progUi.durationMs,
         enabled = enabled,
         onSeek = vm::seekTo,
+        compact = compact,
     )
 }
 
@@ -1851,6 +1872,8 @@ private fun PlaybackProgressBar(
     durationMs: Long,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
+    // 矮窗横屏紧凑：触摸盒 32->24dp、时间行小字（总高约 50->38dp）
+    compact: Boolean = false,
 ) {
     var dragRatio by remember { mutableStateOf<Float?>(null) }
     val safeDuration = durationMs.coerceAtLeast(0L)
@@ -1873,7 +1896,7 @@ private fun PlaybackProgressBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp)
+                .height(if (compact) 24.dp else 32.dp)
                 .semantics {
                     if (canSeek) {
                         progressBarRangeInfo = ProgressBarRangeInfo(shownRatio, 0f..1f)
@@ -1949,13 +1972,13 @@ private fun PlaybackProgressBar(
         ) {
             Text(
                 text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
-                style = MaterialTheme.typography.labelMedium,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = "-${formatMs(remainingMs)}",
-                style = MaterialTheme.typography.labelMedium,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
