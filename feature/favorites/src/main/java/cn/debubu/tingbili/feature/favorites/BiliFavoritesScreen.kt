@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -49,6 +49,7 @@ import cn.debubu.tingbili.core.biliui.BiliErrorBox
 import cn.debubu.tingbili.core.biliui.BiliNoAuthGate
 import cn.debubu.tingbili.core.data.Result
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -146,7 +147,7 @@ fun BiliFavoritesScreen(
                 )
 
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxHeight().centeredContentWidth(),
                     contentPadding = PaddingValues(
                         top = 4.dp,
                         bottom = 12.dp + MiniPlayerClearance,

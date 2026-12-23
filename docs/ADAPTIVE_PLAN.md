@@ -22,7 +22,9 @@
 - 首页网格本就是 `GridCells.Adaptive(156dp)`，横屏自动多列，未改。
 - 双机实测通过：手机（duchamp，1220×2712，横屏约 904dp：窄轨+4 列）与平板（TB335FC，1600×2560，竖 800dp 窄轨+4 列 / 横 1280dp 窄轨+6 列、840dp 居中）。验收清单见 ACCEPTANCE_ADAPTIVE_PHASE1.md。
 
-## 二期 A：二级页限宽（下一步，低风险）
+## 二期 A：二级页限宽（已完成，2026-12-23）
+
+落地记录：21 文件。mine 各页 Column（fillMaxSize+innerPadding+verticalScroll 模式）在 padding(innerPadding) 后插 centeredContentWidth；MeScreen 为 fillMaxSize 后插入；LazyColumn 类（BiliFavorites/FavoriteFolder/Detail/Comment/CommentReplies/BiliVideoList/Space）改 fillMaxHeight+centeredContentWidth。BiliHistory/BiliToview/BiliFavDetail 共用 core:bili-ui 的 BiliVideoList，一处覆盖三页。平板横屏实测：外观页、我的页、B站收藏页列宽精确 840dp 居中；我的页头部渐变随列居中成一条带，观感可接受。
 
 横屏拉伸的页面统一套 `centeredContentWidth()`（或同等限宽），不动布局结构：
 
@@ -68,3 +70,4 @@
 
 - 2026-12-23：一期完成并提交（afabf42）；二期 A 为下一步。每个分期均已注明验收口径，验收以对应设备实测为准（控件树+截图），未过不进下一期。
 - 2026-12-23：确立活文档规则（见总原则）——用户打算以 goal 模式一口气完成二三期；执行中须逐项回写：完成项勾选、实测问题、被推翻的方案及理由、新建议，不得只改代码不改记录。
+- 2026-12-23：二期 A 完成（21 文件，lint+受影响模块单测绿）。平板横屏抽验外观/我的/B站收藏三页均 840dp 居中。问题记录：无。

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -416,7 +418,7 @@ private fun DetailContent(
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxHeight().centeredContentWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         // 底部留出悬浮 mini 的高度，最后一项不会被盖住
         contentPadding = androidx.compose.foundation.layout.PaddingValues(

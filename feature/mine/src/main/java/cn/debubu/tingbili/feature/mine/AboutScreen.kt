@@ -39,6 +39,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.update.UpdateChecker
 import cn.debubu.tingbili.core.ui.component.SettingAccent
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
@@ -104,6 +105,7 @@ fun AboutScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .centeredContentWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance)
                 .padding(16.dp),

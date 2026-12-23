@@ -27,6 +27,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.CoverDisplayMode
 import cn.debubu.tingbili.core.ui.component.SettingAccent
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
@@ -66,6 +67,7 @@ fun CoverSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .centeredContentWidth()
                 .verticalScroll(rememberScrollState())
                 // 底部留出悬浮 mini 的高度
                 .padding(bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance)

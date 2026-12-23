@@ -71,6 +71,7 @@ import cn.debubu.tingbili.core.data.model.DarkMode
 import cn.debubu.tingbili.core.data.model.DarkThemeStyle
 import cn.debubu.tingbili.core.data.model.ThemeMode
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.TingBiliBottomSheet
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
@@ -108,6 +109,7 @@ fun AppearanceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .centeredContentWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance)
                 .padding(16.dp),

@@ -40,6 +40,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.ImageFormat
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 
 /** 三级页：B 站图片格式（其他设置 → 图片格式进入，唯一入口）。点选即生效。 */
@@ -66,6 +67,7 @@ fun ImageFormatScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .centeredContentWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance)
                 .padding(16.dp),
