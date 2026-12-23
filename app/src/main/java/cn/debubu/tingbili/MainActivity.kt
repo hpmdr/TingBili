@@ -40,9 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import cn.debubu.tingbili.navigation.rememberMainNavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -261,14 +261,9 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val adaptiveInfo = currentWindowAdaptiveInfoV2()
-    // 宽 >= 600dp 一律 Rail：实测本机横屏（约 904dp）官方默认映射仍返回
-    // NavigationBar，且 Expanded 会走向抽屉——手机横屏要的是左侧 Rail。
-    val layoutType = if (!adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(600)) {
-        NavigationSuiteType.NavigationBar
-    } else {
-        NavigationSuiteType.NavigationRail
-    }
+    // 尺寸类单点决策（WindowLayout.kt）：Compact→底栏，Medium+→收起导航轨。
+    // 不用官方默认映射：实测本机横屏（约 904dp）默认仍返回 NavigationBar——横屏要的是左侧轨。
+    val layoutType = rememberMainNavigationSuiteType()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val destination = navBackStackEntry?.destination
     // hierarchy 遍历 + hasRoute 每次重组都要分配；只在导航目标变化时重算（REVIEW_REPORT C-04）
@@ -343,6 +338,7 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         cn.debubu.tingbili.navigation.MainTabsScaffold(
             navController = navController,
             pagerState = pagerState,
+            layoutType = layoutType,
         )
     }
         // 悬浮离线横幅：微信式顶部常驻提示，盖在内容上不占布局；statusBarsPadding 避开状态栏图标

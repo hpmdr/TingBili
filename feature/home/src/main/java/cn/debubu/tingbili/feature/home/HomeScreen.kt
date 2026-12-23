@@ -87,6 +87,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
@@ -196,7 +197,8 @@ fun HomeScreen(
             },
             focusRequester = searchFocus,
             onTitleDoubleClick = { scope.launch { scrollTop() } },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            // 大屏限宽居中：搜索框不随平板横屏拉满（网格本身 Adaptive 自适应列数，无需限宽）
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).centeredContentWidth()
         )
         if (showSuggestions) {
             SearchSuggestions(
@@ -500,7 +502,8 @@ private fun SearchSuggestions(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .centeredContentWidth(),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         if (history.isNotEmpty()) {

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -51,16 +50,10 @@ import cn.debubu.tingbili.core.ui.util.openUrlInBrowser
 fun MainTabsScaffold(
     navController: NavHostController,
     pagerState: PagerState,
+    // 尺寸类决策单点在壳根部（rememberMainNavigationSuiteType），这里只接收结果不重算
+    layoutType: NavigationSuiteType,
     viewModel: MainViewModel = hiltViewModel(),
 ) {
-    val adaptiveInfo = currentWindowAdaptiveInfoV2()
-    // 宽 >= 600dp 一律 Rail：实测本机横屏（约 904dp）官方默认映射仍返回
-    // NavigationBar，且 Expanded 会走向抽屉——手机横屏要的是左侧 Rail。
-    val layoutType = if (!adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(600)) {
-        NavigationSuiteType.NavigationBar
-    } else {
-        NavigationSuiteType.NavigationRail
-    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val destination = navBackStackEntry?.destination
     val scope = rememberCoroutineScope()

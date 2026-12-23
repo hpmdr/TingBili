@@ -54,6 +54,7 @@ import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.formatDurationMs
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
@@ -107,7 +108,8 @@ fun HistoryScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                // 大屏居中限宽 840dp：横屏下行文本不拉满整屏（双窗格二期再考虑）
+                modifier = Modifier.fillMaxSize().padding(innerPadding).centeredContentWidth(),
                 contentPadding = PaddingValues(
                     top = 4.dp,
                     bottom = 12.dp + MiniPlayerClearance,

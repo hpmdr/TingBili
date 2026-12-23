@@ -22,7 +22,7 @@
 ## 4. 导航（B 方案）
 
 Tab（`MainTabsRoute`：首页/听单/历史/设置，带底栏）与全屏页（搜索/播放/详情，无底栏）分离。
-路由唯一在 `Routes.kt`（全 `@Serializable`）；宿主唯一 `AppRootNavHost`；`isMainTabDestination()` 控制底栏（`isMainTabRoute`/`mainTabRouteOf` 已废弃）；手机 `BottomNavWithCenterPlayer`、平板 `MainTabsScaffold`（NavigationSuite）。旧 `AppNavHost(innerPadding)` 已废弃。
+路由唯一在 `Routes.kt`（全 `@Serializable`）；宿主唯一 `AppRootNavHost`；`isMainTabDestination()` 控制底栏（`isMainTabRoute`/`mainTabRouteOf` 已废弃）；手机 `BottomNavWithCenterPlayer`、平板 `MainTabsScaffold`（NavigationSuite）。旧 `AppNavHost(innerPadding)` 已废弃。导航形态按窗口尺寸类单点决策（`navigation/WindowLayout.kt` 的 `rememberMainNavigationSuiteType()`：Compact→底栏、Medium+→收起导航轨 80dp；只有 4 个一级目的地，不用 220dp 展开宽轨），不要在页面里再读尺寸类。Manifest 不锁方向（API 36+ 在 sw≥600dp 本就会忽略方向锁），横竖屏都走同一套自适应。
 
 ## 5. 播放 / 数据
 
@@ -33,7 +33,7 @@ Tab（`MainTabsRoute`：首页/听单/历史/设置，带底栏）与全屏页�
 
 ## 6. 界面 / 测试 / Git
 
-- 主题只用 `TingBiliTheme(dynamicColor)`；自适应走 `NavigationSuiteScaffold`；`enableEdgeToEdge() + innerPadding` 必处理。分页抄 `HomeViewModel` 模板（pageSize 20、`cachedIn` + `WhileSubscribed(5000)`）。
+- 主题只用 `TingBiliTheme(dynamicColor)`；自适应走 `NavigationSuiteScaffold` + 窗口尺寸类；`enableEdgeToEdge() + innerPadding` 必处理。列表行类页面大屏用 `core.ui.component.centeredContentWidth()` 居中限宽 840dp（收藏/历史/首页搜索区已用），卡片 Feed 用 `GridCells.Adaptive`（首页）；双窗格（播放页 SupportingPane 等）二期再做，别提前铺。分页抄 `HomeViewModel` 模板（pageSize 20、`cachedIn` + `WhileSubscribed(5000)`）。
 - 测试在各模块 `src/test`（`*Test`）；时间逻辑用虚拟时间。跑受影响的层，不必每次全量。
 - 提交前门禁三件套：`./gradlew assembleDebug lintDebug testDebugUnitTest --continue`；**lint 必须 0 条**（已从 105 条清零，新增告警就是回归）。Robolectric 模块统一 `src/test/resources/robolectric.properties` 钉 `sdk=36`。
 
