@@ -310,64 +310,124 @@ fun PlayerScreen(
         // 矮窗横屏（如手机横屏高 ~407dp）：主窗格须紧凑（压封面/顶栏/间距），否则辅助栏出屏
         val compactTwoPane = twoPane && paneMaxHeight < 480.dp
     if (compactTwoPane) {
-        // 矮窗横屏三栏（用户实测选型 D）：封面 | 字幕 | 操作（按钮靠底，上方先留空）
+        // 矮窗横屏·方案二沉浸歌词（Gemini 设计稿经用户选定）：全宽顶栏 + 左封面信息/右大字幕 + 底部通栏播控台
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp),
         ) {
-            PlayerTopBar(
-                title = headerTitle,
-                onMoreClick = { showMoreSheet = true },
-                onBack = onBack,
-                titleMaxLines = 1,
-            )
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // 左栏：正方形封面（高度锁定、中心裁切）+ 章节行
-                Column(
-                    modifier = Modifier.fillMaxHeight().fillMaxWidth(0.30f).padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    AsyncImage(
-                        placeholder = rememberCoverPlaceholderPainter(),
-                        model = coverModel,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = paneMaxHeight * 0.55f)
-                            .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                            .shadow(18.dp, RoundedCornerShape(16.dp), clip = false)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                RoundedCornerShape(16.dp),
-                            ),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PlayerChapterHeader(
-                        chapterLabel = playerChapterLabel(
-                            trackUi.track,
-                            trackUi.currentIndex,
-                            LocalShowQueueNumber.current,
-                        ),
-                        author = trackUi.track?.author,
-                        favoriteAvailable = trackUi.track != null,
-                        isFavorite = isDefaultFavorite,
-                        onChapterClick = { showChapterSheet = true },
-                        onAuthorClick = { vm.openUpSpace(onUpClick) },
-                        onFavoriteClick = { vm.toggleDefaultFavorite() },
-                        onFavoriteLongClick = { showFavoriteSheet = true },
+            // 顶栏：返回 + 标题/UP + 全屏字幕 + 更多
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
                     )
                 }
-                Box(
-                    Modifier.fillMaxHeight().width(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                )
-                // 中栏：字幕（全屏歌词同款；无字幕退迷你卡状态面）
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    trackUi.track?.author?.takeIf { it.isNotBlank() }?.let { author ->
+                        Text(
+                            text = "UP主 · $author",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                TextButton(onClick = { lyricFullscreen = true }) { Text("全屏字幕") }
+                IconButton(onClick = { showMoreSheet = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = "播放设置",
+                    )
+                }
+            }
+            // 中区：左封面+章节信息 / 右大面积字幕
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxHeight().fillMaxWidth(0.34f)) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        AsyncImage(
+                            placeholder = rememberCoverPlaceholderPainter(),
+                            model = coverModel,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = paneMaxHeight * 0.27f)
+                                .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+                                .shadow(18.dp, RoundedCornerShape(16.dp), clip = false)
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                    RoundedCornerShape(16.dp),
+                                ),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = playerChapterLabel(
+                                    trackUi.track,
+                                    trackUi.currentIndex,
+                                    LocalShowQueueNumber.current,
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { showChapterSheet = true },
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clickable { showSubtitleSheet = true }
+                                    .padding(top = 4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                ) {
+                                    Text(
+                                        text = "CC",
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = lyrUi.subtitleLabel ?: "字幕",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        FavoriteHeartButton(
+                            isFavorite = isDefaultFavorite,
+                            onClick = { vm.toggleDefaultFavorite() },
+                            onLongClick = { showFavoriteSheet = true },
+                        )
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (lyrUi.subtitleLoadState == SubtitleLoadState.Ready) {
                         FullscreenLyricsList(
@@ -433,22 +493,24 @@ fun PlayerScreen(
                         )
                     }
                 }
-                Box(
-                    Modifier.fillMaxHeight().width(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                )
-                // 右栏：上方先留空（后续放什么待定），进度+控制+辅助靠底
-                Column(
-                    modifier = Modifier.fillMaxHeight().fillMaxWidth(0.30f).padding(horizontal = 12.dp),
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    ProgressBarSection(vm = vm, enabled = !trackUi.isLoading)
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+            }
+            Spacer(Modifier.height(8.dp))
+            // 底部通栏播控台：进度 + 核心播控 | 工具栏
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        RoundedCornerShape(20.dp),
+                    )
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                ProgressBarSection(vm = vm, enabled = !trackUi.isLoading)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         val sideIconColor = LocalContentColor.current
                         IconButton(onClick = { vm.previous() }, enabled = !trackUi.isLoading) {
                             Icon(
@@ -488,22 +550,30 @@ fun PlayerScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    PlayerAuxBarSection(
-                        vm = vm,
-                        playbackMode = trackUi.playbackMode,
-                        speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
-                        qualityLabel = qualityLabel,
-                        onTimerClick = { showTimerSheet = true },
-                        onChapterClick = { showChapterSheet = true },
-                        onQualityClick = { vm.loadAudioOptions(); showQualitySheet = true },
-                        onSpeedClick = { showSpeedSheet = true },
-                        onInfoClick = { showInfoSheet = true },
-                        compact = true,
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        Modifier.width(1.dp).height(32.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        PlayerAuxBarSection(
+                            vm = vm,
+                            playbackMode = trackUi.playbackMode,
+                            speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
+                            qualityLabel = qualityLabel,
+                            onTimerClick = { showTimerSheet = true },
+                            onChapterClick = { showChapterSheet = true },
+                            onQualityClick = { vm.loadAudioOptions(); showQualitySheet = true },
+                            onSpeedClick = { showSpeedSheet = true },
+                            onInfoClick = { showInfoSheet = true },
+                            compact = true,
+                            showDivider = false,
+                        )
+                    }
                 }
             }
+            Spacer(Modifier.height(8.dp))
         }
     } else {
     Column(
@@ -1736,6 +1806,7 @@ private fun PlayerAuxBarSection(
     onInfoClick: () -> Unit,
     // 窄栏（如矮窗三栏右栏）紧凑模式：缩小项内边距/图标，否则 5 项溢出
     compact: Boolean = false,
+    showDivider: Boolean = true,
 ) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     PlayerAuxBar(
@@ -1750,6 +1821,7 @@ private fun PlayerAuxBarSection(
         onSpeedClick = onSpeedClick,
         onInfoClick = onInfoClick,
         compact = compact,
+        showDivider = showDivider,
     )
 }
 
@@ -1929,14 +2001,17 @@ private fun PlayerAuxBar(
     onSpeedClick: () -> Unit,
     onInfoClick: () -> Unit,
     compact: Boolean = false,
+    showDivider: Boolean = true,
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
+        if (showDivider) {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
