@@ -175,10 +175,30 @@
   恢复自动旋转与竖屏方向、暂停播放、返回桌面。
 
 ### Phase 4：无障碍与大字体
-- [ ] 进度条可点击区域提升到至少 48dp（可用透明命中区，不改变视觉线高度）。
-- [ ] 紧凑辅助栏/CC 芯片触摸目标补足 48dp（`minimumInteractiveComponentSize` 或等效方案）。
-- [ ] 用系统字体 1.3x / 2.0x 检查矮窗布局，修正 `128.dp` 固定预算导致的挤压/裁切。
+- [x] 进度条可点击区域提升到至少 48dp（可用透明命中区，不改变视觉线高度）。
+  实际：`PlaybackProgressBar` 触摸/手势/语义盒由 32dp（紧凑 24dp）统一改为 48dp，
+  Canvas 视觉线仍为 3dp 细线（常态贴底 5dp、紧凑居中）；紧凑时间行左侧文字 `weight(1f)` 单行省略、
+  右侧剩余时间不收缩，避免大字体/窄栏下文字重叠。真机控件树验证 `android.widget.SeekBar`
+  bounds 高度 144px（480dpi = 48dp），横屏紧凑、窄矮窗与竖屏一致。
+- [x] 紧凑辅助栏/CC 芯片触摸目标补足 48dp（`minimumInteractiveComponentSize` 或等效方案）。
+  实际：`AuxItem` 增加 `heightIn(min=48.dp).widthIn(min=48.dp)` + 垂直居中，5 个辅助项（含紧凑横屏/窄窗）
+  可点 bounds 在 1.0x 为 144×144px（48×48dp），2.0x 随文字增长到 ≥48dp；`CompactTopBar` 可点多轨 CC 芯片
+  同样加 `heightIn/widthIn(min=48.dp)`（当前测试曲目仅单轨字幕，可点多轨分支未在真机出现）。
+- [x] 用系统字体 1.3x / 2.0x 检查矮窗布局，修正 `128.dp` 固定预算导致的挤压/裁切。
+  实际：紧凑横屏取消写死 `128.dp` 预算：底部控件包一层 `onSizeChanged` 回填实测高度（首帧用线性字号
+  估算兜底，兼容系统非线性字体缩放），封面高度按剩余高度计算；播控行 5 个 48dp 按钮最小需 240dp，
+  左栏宽度至少 240dp、封面居中按 16:9 不拉伸；紧凑窄窗歌词卡最小高度随系统 fontScale 放大
+  （`72dp*fontScale` 起），外层可滚动不挤掉控件。真机 duchamp 验证：
+  - 1.3x + 真实横屏 904×407：底部控件起点实测后 SeekBar 932..1076、播控行 1076..1220 无重叠；
+  - 2.0x + 真实横屏 904×407：SeekBar 932..1076、播控 1076..1220 无重叠，左栏约 314dp 容纳 5 个 48dp 按钮；
+  - 2.0x + `wm size 1080x1920` 模拟 640×360dp：左栏强制 240dp，播控行 5 项恰好 720px 连续不溢出，
+    封面 693px 宽居中 16:9，进度时间左右相邻不重叠；
+  - 2.0x + `wm size 960x1704` 模拟 568×320dp 紧凑窄窗：歌词卡 432px（144dp）不裁切，可滚到辅助栏并点开
+    「播放信息」浮层，辅助项 bounds ≥48dp；
+  - 2.0x + 真实竖屏 407×904：辅助栏 y2484..2688 未裁切，进度/播控触摸高度均为 48dp。
 - 验收：控件树/交互验证触摸仍准确，大字体下无控件不可达或重叠。
+  实际：控件树 bounds / `android input tap` 验证通过（窄窗 2.0x 点开播放信息浮层）；上述 1.3x/2.0x 场景
+  无重叠或控件不可达；测试结束已恢复 `font_scale=1.0`、`wm size/density reset`、自动旋转、竖屏、暂停播放并返回桌面。
 
 ### Phase 5：回归验证与收尾
 - [ ] `./gradlew assembleDebug --no-daemon --stacktrace`
@@ -208,3 +228,4 @@
 | 2026-12-25 | Phase 1 | 完成 | 按 7 文件方案纯重构：新建 `PlayerLayoutCompactLandscape.kt`、`PlayerLayoutSinglePane.kt`（含共享 `PlayerMainPane`）、`PlayerLayoutSupportingPane.kt`、`PlayerComponents.kt`、`PlayerLyricsPanes.kt`、`PlayerSheets.kt`；`PlayerScreen.kt` 3183→434 行，只留入口/状态/弹层宿主/布局分发；新增内部 `PlayerLayoutActions` 聚合回调；跨文件共享声明改 `internal`；保留原阈值与布局结构（未改行为），从 `PlayerScreen.kt` 顶部移除已迁走代码对应的 `mainScrollState`；因布局需要补传 `qualityLabel`；`sleepLabel` 改 `internal`（Sheets 定时文案共用）；清理 3 处仅注释/全限定引用导致的未使用 import | `:feature:player:compileDebugKotlin` 通过；`assembleDebug :feature:player:testDebugUnitTest` 通过；`:feature:player:lintDebug` 通过；真机 duchamp 无线验证：全新安装（旧包签名不一致已卸载）→ 竖屏播放/布局正常 → 横屏进入沉浸双栏、状态栏隐藏、打开「播放设置」浮层正常/返回不漏退 → 旋回竖屏恢复；测试后已暂停播放、恢复自动旋转/方向、返回首页 | e847430f |
 | 2026-12-25 | Phase 2 | 完成 | 新增 `PlayerLayoutMode` 纯函数判定（官方 WindowSizeClass 断点常量，`feature:player` 显式加 `window-core:1.5.0`）替换页面内 840/480 散落判断；新增 `PlayerCompactNarrowLayout`（窄矮窗单列+滚动，详见 Phase 2 节）并抽出紧凑顶栏/章节行/播控行共用 helper；清理 `PlayerMainPane` 的 compactTwoPane 死代码与 `mainScrollState`/`titleMaxLines`；新增 `PlayerLayoutPolicyTest` 5 组策略用例；修复真机发现的壳层 nestedScroll 在播放页吃掉滚动事件问题（MainActivity 播放目的地不挂 topbar scroll behavior） | `:feature:player:compileDebugKotlin`、`assembleDebug`、`:feature:player:testDebugUnitTest`（新增 5 用例全绿）、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：真实竖屏/横屏回归通过；`wm size 1080x1920` 旋转模拟 640×360 走 COMPACT_LANDSCAPE 完整；`wm size 1704x960` 模拟 568×320 走 COMPACT_NARROW 可滚动到辅助栏并打开播放信息浮层；修壳层滚动后复验正常；已恢复原显示尺寸/自动旋转/暂停播放/返回首页 | 本次提交 |
 | 2026-12-25 | Phase 3 | 完成 | 播放页统一安全区 `playerSafeInsetsPadding()`（systemBars ∪ displayCutout，不含 IME）应用到四套布局；`SheetOverlayHost` 面板容器补 navigationBars ∪ displayCutout 避让；`findActivity()` 公开复用，紧凑横屏进入时保存并在退出时恢复原 `systemBarsBehavior`；状态栏隐藏策略维持仅紧凑横屏（评估无需改产品行为）；弹层/全屏歌词状态由 `rememberSaveable` 改为挂到 backstack entry 作用域的 `PlayerViewModel`（真机发现壳层跨 600dp 切换 NavHost 分支会丢 rememberSaveable，VM 可规避；壳层双 NavHost 记录为后续独立项） | `assembleDebug`、`:feature:player:testDebugUnitTest`、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：横屏 rot1/rot3 左右挖孔 120px 安全区实测顶栏 bounds 正确；瞬态状态栏呼出顶栏 y 不变无跳动；`dumpsys` 验证 `mLastBehavior` 进入为 SHOW_TRANSIENT_BARS_BY_SWIPE、退出恢复 DEFAULT，statusBars 隐藏/显示正确；竖屏更多弹层旋横屏/旋回仍在且返回只关弹层；全屏字幕跨旋转保持；568×320 窄窗弹层避让挖孔；`wm density 320` 宽屏双窗格回归正常；已恢复 wm size/density、自动旋转、竖屏、暂停播放、返回桌面 | 本次提交 |
+| 2026-12-25 | Phase 4 | 完成 | 进度条触摸/语义盒统一 48dp（视觉线仍 3dp，紧凑时间行左侧省略防重叠）；`AuxItem` 与可点多轨 CC 芯片补 `min 48dp` 触摸目标；紧凑横屏移除 128dp 固定预算，改 `onSizeChanged` 实测底部控件高度 + 线性字号首帧兜底，左栏至少 240dp 并让封面居中保 16:9；紧凑窄窗歌词卡最小高度随系统 fontScale 放大 | `assembleDebug`、`:feature:player:testDebugUnitTest`、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：SeekBar/辅助项 bounds 验证 48dp 触摸目标；1.3x 横屏 904×407、2.0x 横屏 904×407/640×360dp 均无重叠或溢出；2.0x 窄窗 568×320dp 卡片不裁切且滚到底可点开播放信息；2.0x 竖屏 407×904 辅助栏未裁切；已恢复字体 1.0、wm size/density、自动旋转/竖屏、暂停播放、返回桌面 | 本次提交 |

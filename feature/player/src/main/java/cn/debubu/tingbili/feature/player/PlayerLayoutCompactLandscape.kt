@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -39,12 +40,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -102,20 +108,36 @@ internal fun PlayerCompactLandscapeLayout(
         BoxWithConstraints(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            // 左栏高度预算：章节行48（收藏钮高）+间隔8+紧凑进度24+播放按钮48 = 128dp，其余全给封面高
-            val coverHeight = (maxHeight - 128.dp).coerceAtLeast(0.dp)
+            // 左栏底部控件高度不再写死 128dp：随字体缩放动态计算，避免大字体挤压封面与按钮。
+            // 首帧按线性字号预算兜底，实际布局后用 onSizeChanged 回填准确高度（兼容系统非线性字体缩放）。
+            var measuredBottomHeightPx by remember { mutableIntStateOf(0) }
+            val density = LocalDensity.current
+            val estimatedChapterTextHeight = with(density) {
+                (MaterialTheme.typography.titleMedium.lineHeight.value * density.fontScale +
+                    MaterialTheme.typography.bodySmall.lineHeight.value * density.fontScale).dp + 4.dp
+            }
+            val estimatedBottomControlsHeight =
+                maxOf(48.dp, estimatedChapterTextHeight) + 8.dp + 48.dp + 48.dp
+            val bottomControlsHeight = if (measuredBottomHeightPx > 0) {
+                (measuredBottomHeightPx / density.density).dp
+            } else {
+                estimatedBottomControlsHeight
+            }
+            val coverHeight = (maxHeight - bottomControlsHeight).coerceAtLeast(0.dp)
             val coverByHeight = coverHeight * (16f / 9f)
             // 右栏字幕至少留160dp宽；封面超宽时以宽封顶，高度按比例回缩（下方weight间隔吸收差额）
-            val leftWidth = minOf(
-                coverByHeight,
-                (maxWidth - 16.dp - 160.dp).coerceAtLeast(0.dp),
-            )
+            val maxLeftWidth = (maxWidth - 16.dp - 160.dp).coerceAtLeast(0.dp)
+            val coverWidth = minOf(coverByHeight, maxLeftWidth)
+            // 播控行 4×IconButton + 紧凑播放钮 = 5×48dp，左栏至少留出其最小宽度防止窄栏重叠
+            val leftWidth = maxOf(coverWidth, 240.dp).coerceAtMost(maxLeftWidth)
             Row(modifier = Modifier.fillMaxSize()) {
-                // 左栏：封面 / P名+UP主 / 进度 / 播放按钮，列宽 = 封面宽
+                // 左栏：封面 / P名+UP主 / 进度 / 播放按钮，常态列宽 = 封面宽；
+                // 矮窗大字体下为容纳 240dp 播控行会略宽于封面，封面居中保持 16:9 不拉伸。
                 Column(modifier = Modifier.fillMaxHeight().width(leftWidth)) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
+                            .width(coverWidth)
                             .aspectRatio(16f / 9f)
                             .clip(RoundedCornerShape(16.dp))
                             .border(
@@ -134,14 +156,20 @@ internal fun PlayerCompactLandscapeLayout(
                     }
                     // 封面被宽度封顶时高度按比例缩小，差额由这段弹性间隔吸收，章节行起始终贴底
                     Spacer(Modifier.weight(1f))
-                    Spacer(Modifier.height(8.dp))
-                    CompactChapterRow(trackUi = trackUi, isFavorite = isFavorite, actions = actions)
-                    ProgressBarSection(
-                        vm = vm,
-                        enabled = !trackUi.isLoading,
-                        compact = true,
-                    )
-                    CompactTransportRow(vm = vm, trackUi = trackUi, modifier = Modifier.fillMaxWidth())
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { measuredBottomHeightPx = it.height },
+                    ) {
+                        Spacer(Modifier.height(8.dp))
+                        CompactChapterRow(trackUi = trackUi, isFavorite = isFavorite, actions = actions)
+                        ProgressBarSection(
+                            vm = vm,
+                            enabled = !trackUi.isLoading,
+                            compact = true,
+                        )
+                        CompactTransportRow(vm = vm, trackUi = trackUi, modifier = Modifier.fillMaxWidth())
+                    }
                 }
                 Spacer(Modifier.width(16.dp))
                 // 右栏：字幕吃剩余横向空间，其他5个按钮齐平右栏宽，无边框
@@ -257,6 +285,8 @@ private fun CompactTopBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = if (canSwitchSubtitle) {
                 Modifier
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .clickable { actions.onSwitchSubtitle() }
                     .semantics { contentDescription = "切换字幕" }
@@ -411,6 +441,7 @@ internal fun PlayerCompactNarrowLayout(
     actions: PlayerLayoutActions,
 ) {
     val scrollState = rememberScrollState()
+    val fontScale = LocalDensity.current.fontScale
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -450,7 +481,8 @@ internal fun PlayerCompactNarrowLayout(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((paneMaxHeight * 0.30f).coerceIn(72.dp, 140.dp)),
+                // 卡片最小高度随系统字体缩放，2.0x 时多给歌词区高度（外层可滚动，不会挤掉控件）
+                .height((paneMaxHeight * 0.30f).coerceIn(72.dp * fontScale, 140.dp * fontScale)),
         ) {
             MiniLyricCard(
                 lyrics = lyrUi.lyrics,

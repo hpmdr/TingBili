@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Speed
@@ -546,7 +547,7 @@ private fun PlaybackProgressBar(
     durationMs: Long,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
-    // 矮窗横屏紧凑：触摸盒 32->24dp、时间行小字（总高约 50->38dp）
+    // 矮窗横屏紧凑：时间与进度线同行、不另占时间行
     compact: Boolean = false,
 ) {
     var dragRatio by remember { mutableStateOf<Float?>(null) }
@@ -562,15 +563,13 @@ private fun PlaybackProgressBar(
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 自绘进度线：线画在底部 5dp（时间数字紧贴进度线，时间在下，整体为一个模块），
-        // 可点/可拖区域取 32dp：细长条进度线 48dp 留白过多、视觉头重脚轻，
-        // 故相对 REVIEW_REPORT H-02 的 48dp 下限做例外（语义与手势范围不变，仅压缩透明区）。
-        // 省出的高度由上方歌词区的 weight 吸收，多显示约半行歌词。
+        // 自绘进度线：视觉线仍为 3dp 细线（常态贴底 5dp、紧凑居中），
+        // 但可点/可拖区域统一为 48dp 无障碍最小触摸目标（透明区不改视觉线高度）。
         val canSeek = enabled && safeDuration > 0L
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (compact) 24.dp else 32.dp)
+                .height(48.dp)
                 .semantics {
                     if (canSeek) {
                         progressBarRangeInfo = ProgressBarRangeInfo(shownRatio, 0f..1f)
@@ -645,18 +644,25 @@ private fun PlaybackProgressBar(
                         .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 每端文字自带surface底盖住身后线段，中段线条照常可见
+                    // 每端文字自带surface底盖住身后线段，中段线条照常可见；
+                    // 左侧吃剩余宽度并单行省略，避免大字体/窄栏下与右侧剩余时间重叠。
                     Text(
                         text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(MaterialTheme.colorScheme.surface),
                     )
-                    Spacer(Modifier.weight(1f))
                     Text(
                         text = "-${formatMs(remainingMs)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.background(MaterialTheme.colorScheme.surface),
                     )
                 }
@@ -797,7 +803,10 @@ private fun AuxItem(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 6.dp),
