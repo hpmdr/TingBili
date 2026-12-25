@@ -147,6 +147,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -335,7 +336,7 @@ fun PlayerScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp),
         ) {
-            // 顶栏：返回 + 标题/UP + 全屏字幕 + 更多
+            // 顶栏：返回 + 标题 + CC字幕切换 + 更多（横屏不放全屏字幕入口；UP主挪到左栏P名下）
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -343,25 +344,34 @@ fun PlayerScreen(
                         contentDescription = "返回",
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable { showSubtitleSheet = true }
+                        .semantics {
+                            contentDescription =
+                                "字幕切换：${lyrUi.subtitleLabel ?: "字幕"}"
+                        }
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                ) {
                     Text(
-                        text = headerTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "CC",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
-                    trackUi.track?.author?.takeIf { it.isNotBlank() }?.let { author ->
-                        Text(
-                            text = "UP主 · $author",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
-                TextButton(onClick = { lyricFullscreen = true }) { Text("全屏字幕") }
+                Spacer(Modifier.width(4.dp))
                 IconButton(onClick = { showMoreSheet = true }) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
@@ -408,32 +418,15 @@ fun PlayerScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { showChapterSheet = true },
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clickable { showSubtitleSheet = true }
-                                    .padding(top = 4.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(MaterialTheme.colorScheme.primary)
-                                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                                ) {
-                                    Text(
-                                        text = "CC",
-                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                }
-                                Spacer(Modifier.width(6.dp))
+                            // UP主放P名（章节名）下；字幕切换走顶栏CC芯片
+                            trackUi.track?.author?.takeIf { it.isNotBlank() }?.let { author ->
                                 Text(
-                                    text = lyrUi.subtitleLabel ?: "字幕",
+                                    text = "UP主 · $author",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
                         }
@@ -511,19 +504,19 @@ fun PlayerScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            // 底部通栏播控台：进度 + 核心播控 | 工具栏
+            Spacer(Modifier.height(4.dp))
+            // 底部通栏播控台：进度 + 核心播控 | 工具栏（矮窗紧凑：进度时间合一行、内边距收紧）
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surface)
                     .border(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        RoundedCornerShape(20.dp),
+                        RoundedCornerShape(16.dp),
                     )
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 ProgressBarSection(vm = vm, enabled = !trackUi.isLoading, compact = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -591,7 +584,6 @@ fun PlayerScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     } else {
     Column(
@@ -1931,8 +1923,8 @@ private fun PlaybackProgressBar(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 // 细线风：与 mini 播放器顶部的 2.dp 进度线统一，无常驻圆点
-                // 时间在下方，线取底部 5dp 以保持紧贴（与原来顶部 5dp 镜像）
-                val centerY = size.height - 5.dp.toPx()
+                // 常态时间在下方，线取底部 5dp；紧凑时时间与线同行，线居中
+                val centerY = if (compact) size.height / 2f else size.height - 5.dp.toPx()
                 val baseHeight = 3.dp.toPx()
                 val buffered = bufferedRatio.coerceAtLeast(shownRatio).coerceIn(0f, 1f)
 
@@ -1963,10 +1955,34 @@ private fun PlaybackProgressBar(
                     )
                 }
             }
+            if (compact) {
+                // 紧凑：时间与进度线同行两端（衬底色盖住线段），整模块只占触摸盒一个高度
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 每端文字自带surface底盖住身后线段，中段线条照常可见
+                    Text(
+                        text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "-${formatMs(remainingMs)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                    )
+                }
+            }
         }
 
-        // 时间行在进度线下方：与进度线为同一模块，紧贴（0dp），不另加间距。
-        Row(
+        // 时间行在进度线下方：与进度线为同一模块，紧贴（0dp），不另加间距。紧凑模式已同行，不另占行。
+        if (!compact) Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
