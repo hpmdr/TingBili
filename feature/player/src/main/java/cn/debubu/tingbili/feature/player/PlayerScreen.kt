@@ -328,7 +328,7 @@ fun PlayerScreen(
             controller?.hide(WindowInsetsCompat.Type.statusBars())
             onDispose { controller?.show(WindowInsetsCompat.Type.statusBars()) }
         }
-        // 矮窗横屏·方案二沉浸歌词（Gemini 设计稿经用户选定）：全宽顶栏 + 左封面信息/右大字幕 + 底部通栏播控台
+        // 矮窗横屏两分栏（用户2026-12-25定）：顶栏 + 左[响应式封面/P名/播放按钮] / 右[字幕/其他5按钮]，底部按钮行与上下两栏同宽对齐，无卡片边框
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -404,26 +404,27 @@ fun PlayerScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp),
             ) {
                 Column(modifier = Modifier.fillMaxHeight().fillMaxWidth(0.34f)) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    // 封面响应式：吃满左栏除P名行外的全部剩余高度（窗高变化自动伸缩，不写死比例），Crop填满裁切
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                RoundedCornerShape(16.dp),
+                            ),
+                    ) {
                         AsyncImage(
                             placeholder = rememberCoverPlaceholderPainter(),
                             model = coverModel,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = paneMaxHeight * 0.40f)
-                                .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
-                                .shadow(18.dp, RoundedCornerShape(16.dp), clip = false)
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                    RoundedCornerShape(16.dp),
-                                ),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -525,68 +526,60 @@ fun PlayerScreen(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            // 底部通栏播控台：进度 + 核心播控 | 工具栏（矮窗紧凑：进度时间合一行、内边距收紧）
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        RoundedCornerShape(16.dp),
-                    )
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            // 底部无边框：全宽进度行 + 与上部两栏同宽对齐的按钮行（左播放按钮齐平左栏、右其他5按钮齐平右栏），不再套卡片边框浪费高度
+            ProgressBarSection(vm = vm, enabled = !trackUi.isLoading, compact = true)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProgressBarSection(vm = vm, enabled = !trackUi.isLoading, compact = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val sideIconColor = LocalContentColor.current
-                        IconButton(onClick = { vm.previous() }, enabled = !trackUi.isLoading) {
-                            Icon(
-                                imageVector = Icons.Default.SkipPrevious,
-                                contentDescription = "上一首",
-                                tint = sideIconColor,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                        IconButton(onClick = { vm.skipBackward() }, enabled = !trackUi.isLoading) {
-                            SkipIcon(
-                                seconds = trackUi.stepSec,
-                                forward = false,
-                                contentDescription = "后退${trackUi.stepSec}秒",
-                                color = sideIconColor,
-                            )
-                        }
-                        PlayPauseButton(
-                            isPlaying = trackUi.isPlaying,
-                            isLoading = trackUi.isLoading,
-                            onClick = vm::toggle,
-                            compact = true,
+                // 播放操作按钮：宽度与左栏封面列一致（同0.34比例、同16dp中间隔），SpaceBetween两端齐平
+                Row(
+                    modifier = Modifier.fillMaxWidth(0.34f),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val sideIconColor = LocalContentColor.current
+                    IconButton(onClick = { vm.previous() }, enabled = !trackUi.isLoading) {
+                        Icon(
+                            imageVector = Icons.Default.SkipPrevious,
+                            contentDescription = "上一首",
+                            tint = sideIconColor,
+                            modifier = Modifier.size(26.dp),
                         )
-                        IconButton(onClick = { vm.skipForward() }, enabled = !trackUi.isLoading) {
-                            SkipIcon(
-                                seconds = trackUi.stepSec,
-                                forward = true,
-                                contentDescription = "前进${trackUi.stepSec}秒",
-                                color = sideIconColor,
-                            )
-                        }
-                        IconButton(onClick = { vm.next() }, enabled = !trackUi.isLoading) {
-                            Icon(
-                                imageVector = Icons.Default.SkipNext,
-                                contentDescription = "下一首",
-                                tint = sideIconColor,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Box(
-                        Modifier.width(1.dp).height(32.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    IconButton(onClick = { vm.skipBackward() }, enabled = !trackUi.isLoading) {
+                        SkipIcon(
+                            seconds = trackUi.stepSec,
+                            forward = false,
+                            contentDescription = "后退${trackUi.stepSec}秒",
+                            color = sideIconColor,
+                        )
+                    }
+                    PlayPauseButton(
+                        isPlaying = trackUi.isPlaying,
+                        isLoading = trackUi.isLoading,
+                        onClick = vm::toggle,
+                        compact = true,
                     )
-                    Spacer(Modifier.width(12.dp))
+                    IconButton(onClick = { vm.skipForward() }, enabled = !trackUi.isLoading) {
+                        SkipIcon(
+                            seconds = trackUi.stepSec,
+                            forward = true,
+                            contentDescription = "前进${trackUi.stepSec}秒",
+                            color = sideIconColor,
+                        )
+                    }
+                    IconButton(onClick = { vm.next() }, enabled = !trackUi.isLoading) {
+                        Icon(
+                            imageVector = Icons.Default.SkipNext,
+                            contentDescription = "下一首",
+                            tint = sideIconColor,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+                    // 与上部两栏之间同16dp间隔；aux区占右栏全部宽度（5按钮SpaceEvenly齐平右栏）
+                    Spacer(Modifier.width(16.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         PlayerAuxBarSection(
                             vm = vm,
@@ -602,7 +595,6 @@ fun PlayerScreen(
                             showDivider = false,
                         )
                     }
-                }
             }
         }
     } else {
