@@ -13,7 +13,7 @@
 - 导航：Compact 底部栏；≥600dp 收起轨 80dp。**不用 220dp 展开宽轨**（仅 4 个一级目的地，手机横屏 904dp 窗宽下展开轨占 1/4，2026-12-23 实测决定）。
 - 不锁方向（Manifest 已删 `screenOrientation`；API 36+ 在 sw≥600dp 本就忽略方向锁）。
 - 列表行类大屏限宽：`centeredContentWidth()` 居中封顶 840dp（core/ui，已有）。
-- 尺寸类单点决策：`rememberMainNavigationSuiteType()`（WindowLayout.kt），页面禁再自行读尺寸类；叶子组件用自身约束（BoxWithConstraints）。
+- 尺寸类单点决策：`rememberMainNavigationSuiteType()` / `rememberIsCompactHeight()`（WindowLayout.kt）负责壳层导航/顶栏；播放页由 `resolvePlayerLayoutMode()`（`PlayerScreen.kt`，官方 WindowSizeClass 断点 480/600/840dp 的纯函数，有 `PlayerLayoutPolicyTest`）做唯一布局判定；页面禁再自行读尺寸类或按方向判断；叶子组件用自身约束（BoxWithConstraints）。
 - 状态连续性：旋转/折叠/改窗时 Tab、滚动、播放不丢（现有 pagerState/Lazy 状态为 saveable，已实测）。
 
 ## 一期（已完成，2026-12-23，提交见 git log）
@@ -39,23 +39,22 @@
 - 平板竖屏、手机横竖屏：与改动前一致（限宽只在窗口 >840dp 时生效，窄窗无变化）。
 - 每页抽一处交互冒烟（点击行、开关、返回），确认限宽未挡点击。
 
-## 二期 B：播放页双窗格（已完成，2026-12-23）
+## 二期 B：播放页自适应（已完成；2026-12-23 初版，2026-12-25 按 PLAYER_ADAPTIVE_REFACTOR_PLAN 收口）
 
-最终划分（用户拍板，中途由「队列窗格」改「字幕窗格」）：
+> 当前实现的唯一口径见 `docs/PLAYER_ADAPTIVE_REFACTOR_PLAN.md`（Phase 1-4 已完成）。早期三栏/`compactTwoPane` 等历史过程见文末状态记录，本节已更新为收口后的现状。
 
-- 主窗格（62%）：顶栏 + 封面 + 章节行 + 进度/控件/辅助栏；章节/队列仍走原底部弹层。
-- 支撑窗格（38%）：字幕——复用 `FullscreenLyricsList`（点行跳转+撤销同款逻辑，空白点击在窗格内无动作）；无字幕时退 `MiniLyricCard` 状态面。
-- 触发：窗口宽 ≥840dp 且非全屏歌词；竖屏/窄窗退单窗格原样。
-- 实现：手搓（BoxWithConstraints 判实际宽高），不引 adaptive-layout。章节弹层内容顺带抽为 `ChapterQueueContent` 与弹层共用一份逻辑（备用）。
-- 矮窗问题（手机横屏高 407dp）：主窗格固定内容溢出、辅助栏出屏。初版解法 compactTwoPane 紧凑+滚动兜底（已被下方 D 三栏取代，代码保留为兜底路径）。
-- **再版（用户实测选型 D，2026-12-23 已落 App）**：矮窗改三栏——左封面（正方形高度锁定）+章节、中栏字幕、右栏操作（进度+控制+辅助靠底，上方留空待定）；辅助栏窄栏紧凑模式（AuxItem 内边距 4dp/图标 18dp）解决 5 项溢出。
-- 平板双窗格封面响应式：高度上限由 38% 窗高改 48%（实测 55% 时辅助栏被挤出半截，48% 时封面近全宽、章节/进度下推、辅助栏完整可见）。
-
-验收：
-- 平板横屏（Expanded+）：主窗格与支撑窗格同屏可见，比例约 2:1，内容不被铰链/边缘遮挡。
-- 缩窗/竖屏：自动退回单窗格现状，封面、歌词、控件齐全，章节从原入口（章节按钮）到达。手机横屏（904dp）走紧凑双窗格，辅助栏可滚达。
-- 旋转与折叠切换：播放不中断、队列与选中项不丢、返回行为正确（单窗格返回回列表、双窗格不误退）。
-- 拖拽分隔条（如实现）：两窗格最小宽度有下限，不会出现 0 宽窗格。
+- 文件结构：`PlayerScreen.kt`（入口/状态/弹层宿主/布局分发）+ `PlayerLayoutSinglePane.kt` + `PlayerLayoutSupportingPane.kt` + `PlayerLayoutCompactLandscape.kt`（含 `COMPACT_NARROW`）+ `PlayerComponents.kt` + `PlayerLyricsPanes.kt` + `PlayerSheets.kt`；布局回调聚合为 `PlayerLayoutActions`。
+- 判定单点：`resolvePlayerLayoutMode(widthDp, heightDp, lyricFullscreen)`（`PlayerScreen.kt`，纯函数 + `PlayerLayoutPolicyTest`），使用官方 WindowSizeClass 断点 480/600/840dp，不按方向/设备判断：
+  - `lyricFullscreen=true` → `SINGLE_PANE`（单列全屏歌词）
+  - 高 <480dp 且宽 ≥600dp → `COMPACT_LANDSCAPE`（手机/老手机横屏沉浸两分栏：左封面/章节/进度/播控，右字幕/5 辅助；隐藏状态栏，退出恢复原 `systemBarsBehavior`）
+  - 高 <480dp 且宽 <600dp → `COMPACT_NARROW`（窄矮窗紧凑单列 + 垂直滚动兜底；保留状态栏）
+  - 宽 ≥840dp 且高 ≥480dp → `SUPPORTING_PANE`（主窗格 62% + 右侧字幕窗格 38%；主窗格封面高度上限 48% 窗高）
+  - 其他 → `SINGLE_PANE`（竖屏/平板竖屏/窄窗单列）
+- 覆盖：手机竖屏 407×904、21:9 横屏 904×407、老 16:9 横屏 640×360（`COMPACT_LANDSCAPE`）、小屏/窄分屏 568×320（`COMPACT_NARROW`）、平板 1280×800（`SUPPORTING_PANE`）；不再有旧阈值下老手机横屏/窄矮窗落入普通单列溢出的覆盖缺口。
+- 安全区与沉浸：四套布局统一 `playerSafeInsetsPadding()`（`systemBars ∪ displayCutout`，不含 IME）；`SheetOverlayHost` 面板容器补 `navigationBars ∪ displayCutout`；仅 `COMPACT_LANDSCAPE` 隐藏状态栏（上滑临时呼出不改变 insets、无整体跳动；退出/旋回恢复原 `systemBarsBehavior`），其他模式保留状态栏。
+- 无障碍/大字体：进度条 48dp 触摸盒（视觉线仍 3dp，紧凑时间行只文字铺底防遮挡进度线）；辅助项与可点多轨 CC 芯片 min 48dp；紧凑横屏底部预算按 `onSizeChanged` 实测高度动态计算（左栏 ≥240dp 保 5×48dp 播控行），紧凑窄窗歌词卡最小高度随 `fontScale` 放大。
+- 状态保存：全屏歌词与 8 个弹层开关放 `PlayerViewModel`（backstack entry 作用域）；壳层跨 600dp 双 NavHost 调用点会丢 `rememberSaveable` 的问题已记录为后续独立项（本次未改壳层结构）。
+- 折叠屏仍按三期搁置（无设备验证）。
 
 ## 二期 C：高度档自适应 chrome —— 矮窗口顶栏滚动收起（已实施，2026-12-25）
 
@@ -155,3 +154,4 @@ chrome nominal = 状态栏 inset（各 OEM 不同，实测测试手机横屏 40d
 - 2026-12-25：横屏浏览页顶栏占比问题调研+高度档适配计划（用户提出：手机横屏状态栏+顶栏占近 1/3，平板横屏无此感；本轮只定计划，未改代码）。调研结论：①官方 Window Size Classes 高度档 Compact <480dp 覆盖 99.78% 手机横屏，官方示例即以高度分界决定是否显示 TopAppBar；M3 规范要求顶栏用默认高 64dp、不得自制矮顶栏，滚动收起（enterAlways）是官方认可的省空间路径；沉浸模式官方明确「省空间」不构成隐藏系统栏理由，浏览页应保留状态栏（播放页已隐藏属媒体消费场景，不受此限）。②知名 App 公开证据多只覆盖播放/全屏页（YouTube、网易云横屏播放页等），浏览页 chrome 无可核实的市场统计，不引用未核实细节下结论。③实测本机：手机横屏窗 904×407dp，状态栏 40dp（HyperOS）+顶栏 64dp=104dp≈26%；平板 TB335FC 横屏窗 1280×800dp，占比≈13%，与用户体感一致。④关键量化：16:9～21:9 所有手机横屏高 320–430dp 均 Compact，常见平板横屏高 600–840dp 均 Medium，高度档 480dp 分界天然分离两类形态，屏幕比例不改变分界。计划落入「二期 C」：高度 Compact 时顶栏滚动收起+subtitle 迁列表头（状态栏浏览页保留），≥480dp 行为与现状一致；含盘点→单点决策→core/ui API→页面接线→验收矩阵六步与四项待拍板问题（阈值/设置页范围/subtitle 统一与否/状态栏去留），用户确认后再实施。
 - 2026-12-25：二期 C 实施完成（用户授权代选：阈值官方 480dp、设置短页也接、subtitle Compact 单行+计数迁列表头、浏览页状态栏保留；含交互网页预览 landscape-chrome-preview.html 供用户确认手感）。实现：WindowLayout 新增 rememberIsCompactHeight() 单点高度决策；core/ui 新增 LocalCompactHeight/LocalTopBarScrollBehavior，TingBiliTopAppBar 在 Compact 时传 enterAlwaysScrollBehavior 并抑制 subtitle 第二行；MainActivity 壳根创建行为实例（rememberTopAppBarState）经 CompositionLocalProvider 下发、根 Box 挂 nestedScroll 连接（与 mini 收起共链、互不消费），目的地变化（OnDestinationChangedListener）与翻 Tab（snapshotFlow）时重置 heightOffset/contentOffset；历史/收藏计数迁列表头部行（收藏用 ReorderableItem(enabled=false) 进列表并同步定位下标 headerOffset），评论类视频标题 subtitle 在 Compact 直接省略。双机实测：手机横屏收藏/历史/设置页下滚顶栏收起、上滚恢复，计数行随列表滚走，状态栏浏览页全程可见；竖屏 subtitle 回顶栏且无重复计数行；平板横屏（1280x800）subtitle 仍在顶栏、无头部行，行为无变化；播放页未受影响。已知取舍：回退到「已滚动」列表时顶栏最终仍为收起态（展开压缩可视区与恢复滚动的嵌套滚动互相推回，延迟重置实测无效），与滚动位置一致、上滚即恢复，接受。lint + player/core:ui 单测绿。截图 /tmp/opencode/c6..c24。
 - 2026-12-25：搜索页头部补修 + 顶栏全隐藏评估确认（用户问：顶栏现在全部隐藏吗、别人好像是缩小高度、搜索页没有变化）。核实：TingBiliTopAppBar 走框架 enterAlways，滚动时整条滑出（64dp 全隐藏）；「缩小」类 App 多为大顶栏→小顶栏（152/112→64dp），我们 Compact 已单行 64dp，再缩 48dp 仅省 16dp（约 4% 窗高）且违 M3 默认高、需自研部分收起行为，收益不成立——用户拍板保持全隐藏。真漏项是搜索页：自绘头部约 120dp（29%）且无任何收起。本轮补修：HomeScreen 新增 searchCollapse 比例（48dp 滚动行程）由根 Column 的 NestedScrollConnection 驱动，HomeTopHeader 叶子据此收缩（标题淡出收窄、留白 10→2dp、计数行 24dp→0），搜索框保留；inputFocused/showSuggestions 时禁用并复位，回顶路径（提交/双击回顶/下拉刷新）强制展开；非 Compact 比例恒 0。实测：手机横屏搜索页下滚标题与计数消失仅剩瘦搜索行、上滚恢复，聚焦编辑与键盘/快捷搜索正常；竖屏与平板横屏（vc36 包）滚动前后与改前一致。lint + home/player/core:ui 单测绿。截图 /tmp/opencode/e1..e8。
+- 2026-12-25：播放页自适应改造 Phase 1-4 完成、Phase 5 收尾（独立活文档 `docs/PLAYER_ADAPTIVE_REFACTOR_PLAN.md`；提交 e847430f、e3157241、b2a2f9d7、ba9a65e1、a98a223e 及本次收尾 commit）。要点：拆 7 文件；判定单点收口到官方 480/600/840dp 断点；补 `COMPACT_NARROW` 窄矮窗滚动兜底覆盖老 16:9 手机横屏/小屏/窄分屏；补横屏左右挖孔安全区（systemBars ∪ displayCutout）、状态栏隐藏恢复原 `systemBarsBehavior`、弹层/全屏歌词状态迁移 `PlayerViewModel`（真机发现壳层双 NavHost 跨 600dp 丢 rememberSaveable，已记为后续独立项）；进度条与辅助项 48dp 触摸目标；紧凑横屏移除 128dp 固定预算改实测高度、大字体 1.3x/2.0x 复验；修正紧凑时间行左侧底色盖住进度线的问题。Phase 5 门禁：`assembleDebug`、`core:data/core:media/feature:player` 单测、`:app:lintDebug` 通过；真机 duchamp：竖屏/紧凑横屏 904×407/窄矮窗 568×320/模拟宽屏双窗格 1356×610dp 均正常，横竖屏 6 类弹层（更多/定时/章节/倍速/音质/信息）可开可关、播放/暂停/进度拖动/收藏切换通过、2.0x 横屏无重叠；当前曲目仅单条字幕轨，字幕切换入口按设计不显示（多轨 CC 未真机触发）；无平板在线，平板宽屏以 `wm density 320` 模拟；测试结束已恢复 `wm size/density`、`font_scale=1.0`、自动旋转/竖屏、暂停播放并返回桌面。

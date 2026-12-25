@@ -204,12 +204,30 @@
   无重叠或控件不可达；测试结束已恢复 `font_scale=1.0`、`wm size/density reset`、自动旋转、竖屏、暂停播放并返回桌面。
 
 ### Phase 5：回归验证与收尾
-- [ ] `./gradlew assembleDebug --no-daemon --stacktrace`
-- [ ] 相关单测（含新增 `PlayerLayoutPolicyTest`）
-- [ ] 真机安装验证：手机竖屏、手机横屏沉浸布局、弹层（更多/定时/章节/字幕/音质/信息）、
+- [x] `./gradlew assembleDebug --no-daemon --stacktrace`
+  实际：通过（含 `:core:data:testDebugUnitTest`、`:core:media:testDebugUnitTest`、
+  `:feature:player:testDebugUnitTest`、`:app:lintDebug` 同轮执行，BUILD SUCCESSFUL）。
+- [x] 相关单测（含新增 `PlayerLayoutPolicyTest`）
+  实际：`PlayerLayoutPolicyTest` 5 组用例包含在 `:feature:player:testDebugUnitTest` 中全绿；`core:data/core:media` 单测通过。
+- [x] 真机安装验证：手机竖屏、手机横屏沉浸布局、弹层（更多/定时/章节/字幕/音质/信息）、
   播放/暂停/进度拖动/收藏；平板若连接则补宽屏双窗格回归。
-- [ ] 回写本文件进度与最终验收记录；更新 `docs/ADAPTIVE_PLAN.md` 相关过时描述（如阈值/覆盖表）。
-- [ ] 按仓库规则提交（每个阶段一个提交，提交信息 `refactor/fix(feature-player): ...`）。
+  实际：真机 duchamp（无平板在线，平板宽窗用 `wm density 320` 模拟）：
+  - 竖屏 407×904 单列：6 类弹层（更多/定时/章节/倍速/音质/信息）逐个打开/返回关闭正常；
+  - 真实横屏 904×407 紧凑横屏：状态栏隐藏、挖孔安全区正确，6 类弹层全部可开可关，返回只关弹层；
+  - 窄矮窗 `wm size 960x1704`（568×320dp）`COMPACT_NARROW`：可滚动到辅助栏并打开「播放信息」浮层；
+  - 宽屏双窗格 `wm density 320`（横屏 1356×610dp）`SUPPORTING_PANE`：左右窗格与字幕完整，
+    状态栏可见，「更多操作」浮层正常；
+  - 播放/暂停切换正常（时间推进后暂停）、进度条拖动定位正常（从 40:15 拖到 44:49 再拖回 40:19）、
+    收藏爱心双击切换并恢复；
+  - 2.0x 字体横屏 904×407 复验：SeekBar 932..1076、播控 1076..1220 无重叠，进度时间文本不溢出；
+  - **未覆盖说明**：当前测试视频仅单条 AI 字幕轨，「字幕切换」入口按设计不显示，多轨 CC 芯片分支
+    仍无真机触发；收藏夹长按选择浮层因 CLI 无长按命令未实测，仅验证收藏点击切换；
+  - 测试结束已恢复 `wm size/density`、`font_scale=1.0`、自动旋转/竖屏、暂停播放并返回桌面。
+- [x] 回写本文件进度与最终验收记录；更新 `docs/ADAPTIVE_PLAN.md` 相关过时描述（如阈值/覆盖表）。
+  实际：已重写 `docs/ADAPTIVE_PLAN.md`「二期 B」为当前四模式/断点/覆盖/安全区/大字体/状态保存口径，
+  更新「总原则」尺寸决策单点说明，并在文末状态记录追加本次收尾记录（历史流水不删改）。
+- [x] 按仓库规则提交（每个阶段一个提交，提交信息 `refactor/fix(feature-player): ...`）。
+  实际：本阶段收尾提交见下方进度记录「本次提交」。
 
 ## 待用户拍板（2026-12-25 用户已让按我推荐逻辑执行；以下记录原确认点）
 
@@ -232,3 +250,4 @@
 | 2026-12-25 | Phase 2 | 完成 | 新增 `PlayerLayoutMode` 纯函数判定（官方 WindowSizeClass 断点常量，`feature:player` 显式加 `window-core:1.5.0`）替换页面内 840/480 散落判断；新增 `PlayerCompactNarrowLayout`（窄矮窗单列+滚动，详见 Phase 2 节）并抽出紧凑顶栏/章节行/播控行共用 helper；清理 `PlayerMainPane` 的 compactTwoPane 死代码与 `mainScrollState`/`titleMaxLines`；新增 `PlayerLayoutPolicyTest` 5 组策略用例；修复真机发现的壳层 nestedScroll 在播放页吃掉滚动事件问题（MainActivity 播放目的地不挂 topbar scroll behavior） | `:feature:player:compileDebugKotlin`、`assembleDebug`、`:feature:player:testDebugUnitTest`（新增 5 用例全绿）、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：真实竖屏/横屏回归通过；`wm size 1080x1920` 旋转模拟 640×360 走 COMPACT_LANDSCAPE 完整；`wm size 1704x960` 模拟 568×320 走 COMPACT_NARROW 可滚动到辅助栏并打开播放信息浮层；修壳层滚动后复验正常；已恢复原显示尺寸/自动旋转/暂停播放/返回首页 | 本次提交 |
 | 2026-12-25 | Phase 3 | 完成 | 播放页统一安全区 `playerSafeInsetsPadding()`（systemBars ∪ displayCutout，不含 IME）应用到四套布局；`SheetOverlayHost` 面板容器补 navigationBars ∪ displayCutout 避让；`findActivity()` 公开复用，紧凑横屏进入时保存并在退出时恢复原 `systemBarsBehavior`；状态栏隐藏策略维持仅紧凑横屏（评估无需改产品行为）；弹层/全屏歌词状态由 `rememberSaveable` 改为挂到 backstack entry 作用域的 `PlayerViewModel`（真机发现壳层跨 600dp 切换 NavHost 分支会丢 rememberSaveable，VM 可规避；壳层双 NavHost 记录为后续独立项） | `assembleDebug`、`:feature:player:testDebugUnitTest`、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：横屏 rot1/rot3 左右挖孔 120px 安全区实测顶栏 bounds 正确；瞬态状态栏呼出顶栏 y 不变无跳动；`dumpsys` 验证 `mLastBehavior` 进入为 SHOW_TRANSIENT_BARS_BY_SWIPE、退出恢复 DEFAULT，statusBars 隐藏/显示正确；竖屏更多弹层旋横屏/旋回仍在且返回只关弹层；全屏字幕跨旋转保持；568×320 窄窗弹层避让挖孔；`wm density 320` 宽屏双窗格回归正常；已恢复 wm size/density、自动旋转、竖屏、暂停播放、返回桌面 | 本次提交 |
 | 2026-12-25 | Phase 4 | 完成 | 进度条触摸/语义盒统一 48dp（视觉线仍 3dp，紧凑时间行左侧省略防重叠）；`AuxItem` 与可点多轨 CC 芯片补 `min 48dp` 触摸目标；紧凑横屏移除 128dp 固定预算，改 `onSizeChanged` 实测底部控件高度 + 线性字号首帧兜底，左栏至少 240dp 并让封面居中保 16:9；紧凑窄窗歌词卡最小高度随系统 fontScale 放大；修正紧凑进度时间行左侧底色铺满导致进度线被盖住的问题（Box 透明 + 文字自身铺底） | `assembleDebug`、`:feature:player:testDebugUnitTest`、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：SeekBar/辅助项 bounds 验证 48dp 触摸目标；1.3x 横屏 904×407、2.0x 横屏 904×407/640×360dp 均无重叠或溢出；2.0x 窄窗 568×320dp 卡片不裁切且滚到底可点开播放信息；2.0x 竖屏 407×904 辅助栏未裁切；已恢复字体 1.0、wm size/density、自动旋转/竖屏、暂停播放、返回桌面 | 本次提交 |
+| 2026-12-25 | Phase 5 | 完成 | 最终门禁与真机综合回归收尾；重写 `docs/ADAPTIVE_PLAN.md` 二期 B 当前口径（四模式/官方断点/覆盖/安全区/大字体/状态保存）、更新总原则单点决策说明并追加状态记录 | `assembleDebug`、`core:data/core:media/feature:player` 单测、`:app:lintDebug` 全绿；duchamp 竖屏 6 类弹层、横屏紧凑 6 类弹层、窄矮窗滚动+信息浮层、density 320 宽屏双窗格、播放/暂停/进度拖动/收藏切换、2.0x 横屏无重叠全部通过；已恢复 `wm size/density`、字体 1.0、自动旋转/竖屏、暂停播放并返回桌面；无平板在线（宽屏以 density 模拟），单轨字幕入口不可点多轨 CC 未真机触发 | 本次提交 |
