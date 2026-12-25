@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>播放页横屏响应式原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#141414;color:#eee}
+header{padding:18px 24px 6px}h1{font-size:20px;margin:0 0 6px}.sub{color:#9aa0a6;font-size:13px;line-height:1.6}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 24px}
+button{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:999px;padding:7px 14px;cursor:pointer;font-size:13px}
+button.on{background:#fb7299;border-color:#fb7299;color:#fff;font-weight:600}
+.lbl{color:#9aa0a6;font-size:12px;margin-left:10px}
+#stageWrap{margin:8px 24px 18px;background:#1e1e1e;border:1px solid #333;border-radius:12px;padding:18px;display:flex;justify-content:center;min-height:340px}
+#frame{position:relative;transform-origin:top left}
+#screen{position:absolute;top:0;left:0;overflow:hidden;border-radius:10px;background:#000;color:#fff}
+.note{margin:0 24px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.card{background:#1e1e1e;border:1px solid #333;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.7;color:#c9ced6}
+.card b{color:#fff}.card .bad{color:#ff9db4}.card .good{color:#7ee2a8}
+.p{position:absolute;display:flex;flex-direction:column}
+.row{display:flex;align-items:center}.grow{flex:1}
+.topbar{height:44px;padding:0 16px;gap:10px;font-size:14px;font-weight:600}
+.ic{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#1c1c22;font-size:15px;flex:none}
+.title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cover{border-radius:14px;background:linear-gradient(135deg,#3a2b4f,#fb7299 55%,#ffb03a);display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.5);flex:none;overflow:hidden;line-height:1.25}
+.chap{padding:0 4px}.chap .t1{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chap .t2{font-size:12px;color:#9aa0a6;margin-top:3px}
+.lyr{padding:10px 14px;font-size:15px;line-height:1.75;color:#8b8f98;overflow:hidden}
+.lyr .cur{color:#fb7299;font-weight:600}.lyr .dim{color:#565b63}
+.prog{padding:0 20px}.track{height:3px;background:#333;border-radius:2px;position:relative}
+.fill{position:absolute;left:0;top:0;bottom:0;width:38%;background:#fb7299;border-radius:2px}
+.times{display:flex;justify-content:space-between;font-size:11px;color:#9aa0a6;margin-top:5px}
+.controls{display:flex;justify-content:space-around;align-items:center;padding:4px 14px}
+.cbtn{width:44px;height:44px;border-radius:50%;background:#1c1c22;display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+.play{width:60px;height:60px;background:#fb7299;font-size:22px;color:#fff}
+.aux{display:flex;justify-content:space-around;padding:6px 10px 2px;font-size:11px;color:#9aa0a6}
+.aux span{text-align:center}
+.divider{width:1px;background:#2c2c33;flex:none}
+.badge{display:inline-block;background:#fb7299;color:#fff;font-size:11px;border-radius:999px;padding:2px 9px;margin:0 0 6px 18px}
+.spacer{flex:1}
+</style></head><body>
+<header><h1>播放页横屏响应式原型</h1>
+<div class="sub">拖动下方尺寸或点预设：布局按 <b>窗口宽 dp / 高 dp</b> 切换（不是按设备名）。竖屏=现状单列；宽≥840 且高≥480=现行字幕双窗格；宽≥840 且高&lt;480（手机横屏矮窗）三方案可切换对比。</div></header>
+<div class="bar" id="presets"></div>
+<div class="bar" id="variants" style="padding-top:0"></div>
+<div id="stageWrap"><div id="frame"><div id="screen"></div></div></div>
+<div class="note" id="notes"></div>
+<script>
+const D={w:904,h:407,variant:'D'};
+const PRESETS=[["手机横屏 904×407",904,407],["全面屏横屏 915×412",915,412],["平板横屏 1280×800",1280,800],["平板竖屏 800×1280",800,1280],["手机竖屏 412×915",412,915],["短屏横屏 800×360",800,360]];
+const VARIANTS=[["现行紧凑版","cur"],["方案 B 三栏(中栏字幕)","B"],["方案 C 左封面+右字幕控件","C"],["方案 C改 单行控件","C2"],["方案 B改 中栏队列","B2"],["方案 D 三栏(封面/字幕/操作)","D"]];
+const LY=[["他伸出手抓向了颜红",0],["只见明显枯瘦僵硬",0],["并且能够看清上面沾满了泥土",0],["一个颜红显得恐惧生动",1],["另一个则显得阴旧冰冷",2],["整体上看给人一种莫名僵硬的感觉",0],["然而最让人感到奇怪的是",0],["那白色的孝衣上写着一个扭曲的黑褐色字体",0],["他伸出手抓向了颜红",0],["只见明显枯瘦僵硬",0]];
+function lyricsHTML(){return '<div class="lyr" style="flex:1">'+LY.map(l=>'<div class="'+(l[1]==2?'cur':l[1]==1?'':'dim')+'">'+l[0]+'</div>').join('')+'</div>'}
+function topbar(oneLine){return '<div class="row topbar"><div class="ic">‹</div><div class="title grow"'+(oneLine?' style="white-space:nowrap"':'')+'>有声小说《我在神秘复苏里签到》完整版全集，恐怖惊悚，多人小说剧</div><div class="ic">⋮</div></div>'}
+function chapHTML(){return '<div class="chap"><div class="t1">dg2ys_42-421-440</div><div class="t2">UP主 · 道哥有声书</div></div>'}
+function progHTML(){return '<div class="prog"><div class="track"><div class="fill"></div></div><div class="times"><span>2:56 / 2:07:19</span><span>-2:04:22</span></div></div>'}
+function controlsHTML(){return '<div class="controls"><div class="cbtn">⏮</div><div class="cbtn">↺</div><div class="cbtn play">❚❚</div><div class="cbtn">↻</div><div class="cbtn">⏭</div></div>'}
+function auxHTML(){return '<div class="aux"><span>◷<br>定时</span><span>☰<br>章节</span><span>◔<br>倍速</span><span>HD<br>192K</span><span>ⓘ<br>信息</span></div>'}
+function cover(w,h,text){return '<div class="cover" style="width:'+w+'px;height:'+h+'px;font-size:'+Math.max(9,Math.min(w/13,h/4.2))+'px">'+text+'</div>'}
+function single(w,h){ // 竖屏/窄窗：现状单列
+  const cw=w-40, ch=Math.min(cw*9/16,(h-320)>0?h-320:cw*9/16);
+  return '<div class="p" style="inset:0;padding:0 20px">'+topbar(false)
+    +'<div style="height:12px"></div><div style="display:flex;justify-content:center">'+cover(cw,ch,'神秘复苏<br>签到')+'</div>'
+    +'<div style="height:12px"></div>'+chapHTML()+'<div style="height:12px"></div>'
+    +'<div style="flex:1;border:1px solid #2c2c33;border-radius:14px;margin:0 2px;padding:12px 14px;color:#8b8f98;font-size:14px">字幕 <span style="color:#fb7299">当前行字幕显示在这里…</span></div>'
+    +'<div style="height:10px"></div>'+progHTML()+controlsHTML()+auxHTML()+'<div style="height:8px"></div></div>';
+}
+function tabletTwo(w,h){ // 高>=480 的宽屏：现行双窗格（字幕右）
+  const mw=Math.round(w*0.62), ch=Math.min((mw-40)*9/16,h*0.38);
+  return '<div class="p" style="left:0;top:0;width:'+mw+'px;height:'+h+'px;padding:0 20px">'+topbar(false)
+    +'<div style="height:12px"></div><div style="display:flex;justify-content:center">'+cover(Math.min(mw-40,ch*16/9),ch,'神秘复苏<br>签到')+'</div>'
+    +'<div style="height:12px"></div>'+chapHTML()+'<div class="spacer"></div>'+progHTML()+controlsHTML()+auxHTML()+'<div style="height:8px"></div></div>'
+    +'<div class="p divider" style="left:'+mw+'px;top:0;height:'+h+'px"></div>'
+    +'<div class="p" style="right:0;top:0;width:'+(w-mw)+'px;height:'+h+'px;padding-top:8px">'+lyricsHTML()+'</div>';
+}
+function curCompact(w,h){ // 现行紧凑：主62%竖排+字幕右，辅助栏出屏
+  const mw=Math.round(w*0.62), ch=h*0.20;
+  return '<div class="p" style="left:0;top:0;width:'+mw+'px;height:'+h+'px;padding:0 20px;background:#000">'+topbar(true)
+    +'<div style="height:6px"></div><div style="display:flex;justify-content:center">'+cover(ch*16/9,ch,'神秘复苏')+'</div>'
+    +'<div style="height:6px"></div>'+chapHTML()+'<div style="height:6px"></div>'+progHTML()+controlsHTML()
+    +'<div style="color:#ff9db4;font-size:11px;text-align:center;padding:4px">辅助栏被挤出屏外 ↓ 需滚动</div></div>'
+    +'<div class="p divider" style="left:'+mw+'px;top:0;height:'+h+'px"></div>'
+    +'<div class="p" style="right:0;top:0;width:'+(w-mw)+'px;height:'+h+'px;padding-top:8px">'+lyricsHTML()+'</div>';
+}
+function varB(w,h){ // 三栏：封面 | 标题控件 | 字幕
+  const c1=Math.round(w*0.34), c2=Math.round(w*0.33), c3=w-c1-c2;
+  const cs=Math.min(c1-32,h-150);
+  return '<div class="p" style="left:0;top:0;width:'+c1+'px;height:'+h+'px;padding:14px 16px;align-items:center">'
+    +cover(cs,cs,'神秘复苏<br>签到')+'<div style="height:10px"></div>'+chapHTML()+'</div>'
+    +'<div class="p divider" style="left:'+c1+'px;top:0;height:'+h+'px"></div>'
+    +'<div class="p" style="left:'+c1+'px;top:0;width:'+c2+'px;height:'+h+'px;padding:0 14px">'+topbar(true)
+    +'<div class="lyr" style="flex:none;font-size:14px"><div class="dim">他伸出手抓向了颜红</div><div class="cur">另一个则显得阴旧冰冷</div><div class="dim">整体上看给人一种莫名僵硬的感觉</div></div>'
+    +'<div class="spacer"></div>'+progHTML()+controlsHTML()+auxHTML()+'<div style="height:8px"></div></div>'
+    +'<div class="p divider" style="left:'+(c1+c2)+'px;top:0;height:'+h+'px"></div>'
+    +'<div class="p" style="right:0;top:0;width:'+c3+'px;height:'+h+'px;padding-top:8px">'+lyricsHTML()+'</div>';
+}
+function varC(w,h){ // 左封面+标题 | 右字幕(上)+进度控件(下)
+  const lw=Math.round(w*0.36), rw=w-lw;
+  const cs=Math.min(lw-36,h-118);
+  return '<div class="p" style="left:0;top:0;width:'+lw+'px;height:'+h+'px;padding:16px 18px;align-items:center">'
+    +'<div class="row topbar" style="padding:0;align-self:stretch"><div class="ic">‹</div><div class="title grow">神秘复苏签到</div><div class="ic">⋮</div></div>'
+    +'<div style="height:8px"></div>'+cover(cs,cs,'神秘复苏<br>签到')+'<div style="height:10px"></div>'+chapHTML()+'</div>'
+    +'<div class="p divider" style="left:'+lw+'px;top:0;height:'+h+'px"></div>'
+    +'<div class="p" style="right:0;top:0;width:'+rw+'px;height:'+h+'px">'+lyricsHTML()+progHTML()+controlsHTML()+auxHTML()+'<div style="height:8px"></div></div>';
+}
+function progThin(){return '<div class="row" style="padding:2px 20px;gap:10px;font-size:11px;color:#9aa0a6"><span>2:56</span><div class="track grow"><div class="fill"></div></div><span>-2:04:22</span></div>'}
+function controlsOneRow(){return '<div class="controls" style="padding:2px 12px"><div class="cbtn" style="width:38px;height:38px;font-size:11px">◷<br></div><div class="cbtn" style="width:38px;height:38px;font-size:15px">☰</div><div class="cbtn" style="width:40px;height:40px">⏮</div><div class="cbtn play" style="width:56px;height:56px">❚❚</div><div class="cbtn" style="width:40px;height:40px">⏭</div><div class="cbtn" style="width:38px;height:38px;font-size:11px">◔</div><div class="cbtn" style="width:38px;height:38px;font-size:10px">HD</div></div>'}
+function varC2(w,h){ // C改良：全宽顶栏 + 左封面标题 / 右字幕 + 单行控件底栏
+  const lw=Math.round(w*0.36), avail=h-44-26-62-6; // 减顶栏44+进度行26+控件行62+边距
+  const cs=Math.min(lw-36,avail-66);
+  return topbar(false)
+    +'<div class="row" style="height:'+avail+'px;align-items:stretch">'
+    +'<div class="p" style="position:relative;width:'+lw+'px;padding:6px 18px;align-items:center">'+cover(cs,cs,'神秘复苏<br>签到')+'<div style="height:8px"></div>'+chapHTML()+'</div>'
+    +'<div class="divider"></div>'
+    +'<div class="p" style="position:relative;flex:1">'+lyricsHTML()+'</div></div>'
+    +progThin()+controlsOneRow();
+}
+function varB2(w,h){ // B改：三栏 封面 | 队列 | 字幕，底栏单行控件
+  const c1=Math.round(w*0.30), c2=Math.round(w*0.34), c3=w-c1-c2, avail=h-52-92;
+  const cs=Math.min(c1-32,avail-64);
+  const qrows=['当年网吧通宵神曲《126首》','华语神仙打架《973首》','台湾偶像剧TOP10首','温柔声合集《100首》','情歌对唱《102首》','1980-2000神仙打架《18首》'];
+  const q=qrows.map((t,i)=>'<div class="row" style="gap:8px;padding:7px 10px;border-radius:8px;'+(i==0?'background:#17351f;color:#7ee2a8':'')+'"><span style="color:#9aa0a6;font-size:12px">'+(i+1)+'</span><div class="title grow" style="font-size:13px">'+t+'</div><span style="font-size:11px;color:#9aa0a6">8:54:01</span></div>').join('');
+  return topbar(false)
+    +'<div class="row" style="height:'+(h-52-92)+'px;align-items:stretch">'
+    +'<div class="p" style="position:relative;width:'+c1+'px;padding:6px 16px;align-items:center">'+cover(cs,cs,'神秘复苏<br>签到')+'<div style="height:8px"></div>'+chapHTML()+'</div>'
+    +'<div class="divider"></div>'
+    +'<div class="p" style="position:relative;width:'+c2+'px;padding:8px 10px"><div style="font-size:14px;font-weight:600;padding:0 6px 6px">播放列表 <span style="background:#2c2c33;border-radius:999px;padding:1px 8px;font-size:11px">100</span></div><div style="overflow:hidden">'+q+'</div></div>'
+    +'<div class="divider"></div>'
+    +'<div class="p" style="position:relative;flex:1">'+lyricsHTML()+'</div></div>'
+    +progThin()+controlsOneRow();
+}
+function varD(w,h){ // D：三栏 封面 | 字幕 | 操作（按钮靠底，上方留空）
+  const c1=Math.round(w*0.30), c2=Math.round(w*0.40), c3=w-c1-c2, avail=h-44;
+  const cs=Math.min(c1-32,avail-70);
+  const cluster=26+56+40; // 进度行+控制行+辅助行
+  const empty=Math.max(0,avail-cluster-20);
+  return topbar(false)
+    +'<div class="row" style="height:'+avail+'px;align-items:stretch">'
+    +'<div class="p" style="position:relative;width:'+c1+'px;padding:10px 16px;align-items:center">'+cover(cs,cs,'神秘复苏<br>签到')+'<div style="height:8px"></div>'+chapHTML()+'</div>'
+    +'<div class="divider"></div>'
+    +'<div class="p" style="position:relative;width:'+c2+'px">'+lyricsHTML()+'</div>'
+    +'<div class="divider"></div>'
+    +'<div class="p" style="position:relative;flex:1;padding:10px 12px">'
+    +'<div style="flex:1;border:1px dashed #4a4f5a;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#9aa0a6;font-size:12px;text-align:center">操作区上方先留空<br>剩余约 '+empty+'dp 高 × '+c3+'dp 宽</div>'
+    +'<div style="height:26px;display:flex;align-items:center;gap:8px;font-size:11px;color:#9aa0a6"><span>2:56</span><div class="track grow"><div class="fill"></div></div><span>-2:04</span></div>'
+    +'<div class="controls" style="padding:2px 4px;height:56px"><div class="cbtn" style="width:40px;height:40px">⏮</div><div class="cbtn play" style="width:52px;height:52px">❚❚</div><div class="cbtn" style="width:40px;height:40px">⏭</div></div>'
+    +auxHTML()+'</div></div>';
+}
+function render(){
+  const {w,h,variant}=D, scr=document.getElementById('screen'), frame=document.getElementById('frame');
+  let html, mode='';
+  if(w<840){html=single(w,h);mode='单列（现状）';}
+  else if(h>=480){html=tabletTwo(w,h);mode='双窗格 · 字幕右（现行，高度充足）';}
+  else if(variant==='cur'){html=curCompact(w,h);mode='矮窗方案：现行紧凑版';}
+  else if(variant==='B'){html=varB(w,h);mode='矮窗方案 B：三栏（封面/控件/字幕）';}
+  else if(variant==='C2'){html=varC2(w,h);mode='矮窗方案 C改：单行控件底栏（进度压薄+辅助并行）';}
+  else if(variant==='B2'){html=varB2(w,h);mode='矮窗方案 B改：三栏（封面/队列/字幕）+单行控件';}
+  else if(variant==='D'){html=varD(w,h);mode='矮窗方案 D：三栏（封面/字幕/操作，操作区上方先留空）';}
+  else {html=varC(w,h);mode='矮窗方案 C：左封面标题 + 右字幕与控件';}
+  scr.style.width=w+'px'; scr.style.height=h+'px'; scr.innerHTML=html;
+  const maxW=Math.min(1120,document.getElementById('stageWrap').clientWidth-40);
+  const s=Math.min(maxW/w,1.05);
+  frame.style.width=w+'px'; frame.style.height=h+'px'; frame.style.transform='scale('+s+')';
+  document.getElementById('stageWrap').style.minHeight=(h*s+40)+'px';
+  document.getElementById('notes').innerHTML =
+    '<div class="card"><b>当前模式：'+mode+'</b><br>窗口 '+w+'×'+h+' dp'+(w>=840&&h<480?'<br>矮窗三方案用上方按钮切换对比':'')+'</div>'
+    +'<div class="card"><span class="bad">现行紧凑版问题：</span>封面被压成小条、辅助栏出屏要滚、字幕在右下角与控件视线分离。</div>'
+    +'<div class="card"><b>方案 B：</b>封面恢复大图；中栏控件完整不滚；字幕独立右栏。<span class="good">均衡</span>，但三栏各 ~300dp，歌词行偏短、控件行偏挤。</div>'
+    +'<div class="card"><b>方案 C：</b>左栏封面+标题（高度锁定正方裁切），右栏字幕在上、进度+控件+辅助栏在下（三行叠加仍偏高，真实 App 约占一半高）。</div>'
+    +'<div class="card"><b>方案 C改（推荐）：</b>进度条压薄（时间同行）、控制行与辅助行<b>合并为单行</b>（两端小图标为定时/章节/倍速/音质，中为上/播/下），底栏从三行变两行，封面恢复大图。</div>'
+    +'<div class="card"><b>方案 B改：</b>三栏中栏放<b>播放队列</b>（不再重复字幕）+单行控件底栏；适合常看队列的人，但队列/字幕各被压到约 300dp 宽、队列只露数行。</div>'
+    +'<div class="card"><b>方案 D（按反馈新调）：</b>封面 | 字幕 | 操作三栏，操作按钮靠右栏底部、上方<b>先留空</b>（虚线区标注剩余尺寸），网页仅示比例；留空处放什么（队列/信息/简介）等看清剩余空间再定。</div>';
+  document.querySelectorAll('#presets button').forEach((b,i)=>b.classList.toggle('on',PRESETS[i][1]==w&&PRESETS[i][2]==h));
+  document.querySelectorAll('#variants button').forEach((b,i)=>b.classList.toggle('on',VARIANTS[i][1]===variant));
+}
+const pb=document.getElementById('presets');
+PRESETS.forEach(p=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>{D.w=p[1];D.h=p[2];render()};pb.appendChild(b)});
+const vb=document.getElementById('variants');
+vb.innerHTML='<span class="lbl" style="margin:0">矮窗方案：</span>';
+VARIANTS.forEach(v=>{const b=document.createElement('button');b.textContent=v[0];b.onclick=()=>{D.variant=v[1];if(D.h>=480||D.w<840){D.w=904;D.h=407}render()};vb.appendChild(b)});
+window.addEventListener('resize',render); render();
+</script></body></html>

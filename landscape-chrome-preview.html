@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TingBili 横屏顶栏适配预览（响应式演示）</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#1a1d24; --panel2:#22262f; --line:#333948;
+    --text:#e8eaf0; --muted:#9aa3b2; --accent:#fb7299; --accent2:#00a1d6;
+    --ok:#3fb97a; --warn:#e0a53a; --danger:#e5534b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:20px 24px 4px}
+  header h1{font-size:20px;margin:0 0 6px}
+  header p{margin:0;color:var(--muted);font-size:13px;line-height:1.7;max-width:900px}
+  header code{background:var(--panel2);padding:1px 6px;border-radius:4px;color:#ffd7e2}
+  .layout{display:flex;gap:20px;padding:16px 24px 28px;align-items:flex-start;flex-wrap:wrap}
+  .stage{flex:1 1 560px;min-width:320px}
+  .controls{width:330px;flex:0 0 330px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .controls h2{font-size:14px;margin:2px 0 10px;color:#ffd7e2}
+  .controls h3{font-size:12px;margin:18px 0 8px;color:var(--muted);text-transform:none}
+  .controls h3:first-of-type{margin-top:4px}
+  .hint{font-size:12px;color:var(--muted);line-height:1.65;margin:6px 0 0}
+  .seg{display:flex;flex-wrap:wrap;gap:6px}
+  .seg button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:999px;
+    padding:6px 12px;font-size:12.5px;cursor:pointer}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .seg button.on.blue{background:var(--accent2);border-color:var(--accent2)}
+  input[type=range]{width:100%;accent-color:var(--accent);margin:8px 0 2px}
+  .switchrow{display:flex;justify-content:space-between;align-items:center;background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+  .switchrow .t{font-size:13px}
+  .switchrow .d{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.5}
+  .sw{width:46px;height:26px;border-radius:999px;background:#3a4152;border:none;position:relative;cursor:pointer;flex:none;margin-left:10px}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.18s}
+  .sw.on{background:var(--accent)}
+  .sw.on::after{left:23px}
+  .metrics{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.9;margin-top:14px}
+  .metrics b{color:#ffd7e2}
+  .bar{height:8px;border-radius:99px;background:#333948;overflow:hidden;margin:4px 0 8px}
+  .bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+  .bar i.blue{background:var(--accent2)}
+  .verdict{border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7;margin-top:10px;border:1px solid var(--line);background:#151a22}
+  .verdict .ok{color:var(--ok);font-weight:700}
+  .verdict .warn{color:var(--warn);font-weight:700}
+
+  /* 设备框 */
+  .deviceWrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .deviceLabel{font-size:12.5px;color:var(--muted)}
+  .deviceLabel b{color:var(--text)}
+  .device{position:relative;background:#000;border:10px solid #2b2f38;border-radius:26px;overflow:hidden;
+    box-shadow:0 18px 50px rgba(0,0,0,.5);width:min(100%,860px)}
+  .device.portrait{border-radius:30px}
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;background:#f6f7f9;color:#1c1e24}
+  .statusbar{background:#fff;display:flex;align-items:center;justify-content:space-between;flex:none;
+    padding:0 14px;font-size:11px;color:#333;overflow:hidden;transition:height .25s}
+  .statusbar .icons{letter-spacing:2px}
+  .topbar{background:#fff;flex:none;overflow:hidden;transition:height .3s ease,opacity .25s;border-bottom:1px solid #e6e8ee}
+  .topbarInner{display:flex;align-items:center;gap:10px;padding:0 14px}
+  .topbarInner .back{font-size:19px;line-height:1}
+  .topbarInner .titles{min-width:0}
+  .topbarInner .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbarInner .subtitle{font-size:11px;color:#8a90a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbarInner .spacer{flex:1}
+  .iconbtn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#444;font-size:15px;flex:none}
+  .list{flex:1;overflow-y:auto;overscroll-behavior:contain}
+  .listHeader{padding:10px 16px 4px;font-size:12px;color:#8a90a0}
+  .row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid #eceef3;background:#fff}
+  .row .thumb{width:64px;height:36px;border-radius:6px;flex:none;background:linear-gradient(135deg,var(--accent2),var(--accent));display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
+  .row .meta{min-width:0;flex:1}
+  .row .t1{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .t2{font-size:11.5px;color:#8a90a0;margin-top:3px}
+  .row .dur{font-size:11.5px;color:#8a90a0}
+  .srow{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid #eceef3;background:#fff;font-size:13.5px}
+  .srow .sub{font-size:11.5px;color:#8a90a0;margin-top:2px}
+  .tag{display:inline-block;font-size:11px;border-radius:999px;padding:2px 9px;background:#ffeef3;color:#c21847;font-weight:700}
+  .mini{position:absolute;left:10px;right:10px;bottom:10px;background:#24272f;color:#fff;border-radius:12px;
+    display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:12px;box-shadow:0 8px 22px rgba(0,0,0,.3)}
+  .mini .play{width:30px;height:30px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;flex:none;font-size:12px}
+  .mini .mt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .scrollHint{font-size:12.5px;color:var(--muted);text-align:center}
+  .scrollHint b{color:#ffd7e2}
+  @media (max-width:900px){ .controls{width:100%;flex-basis:100%} }
+</style>
+</head>
+<body>
+<header>
+  <h1>TingBili 横屏顶栏适配 · 交互预览</h1>
+  <p>对应 <code>docs/ADAPTIVE_PLAN.md</code>「二期 C」的四个待定点。右侧逐个开关，中间设备框按真实 dp 高宽的比例缩放，<b style="color:#ffd7e2">框内列表可以真的滚动</b>——滚下去看顶栏是否收起、能多看到几行。竖屏时顶栏应保持常驻（≥480dp 高），这也是二期 C 的约束。</p>
+</header>
+
+<div class="layout">
+  <div class="stage">
+    <div class="deviceWrap">
+      <div class="deviceLabel" id="deviceLabel"></div>
+      <div class="device" id="device">
+        <div class="screen">
+          <div class="statusbar" id="statusbar"><span id="clock">21:47</span><span class="icons">5G ▰▰▰▱ 🔋</span></div>
+          <div class="topbar" id="topbar">
+            <div class="topbarInner" id="topbarInner">
+              <span class="back">←</span>
+              <div class="titles">
+                <div class="title" id="barTitle">播放历史</div>
+                <div class="subtitle" id="barSubtitle">共 128 条播放记录</div>
+              </div>
+              <span class="spacer"></span>
+              <span class="iconbtn">⌕</span><span class="iconbtn">⋮</span>
+            </div>
+          </div>
+          <div class="list" id="list"></div>
+          <div class="mini"><span class="play">▶</span><span class="mt">正在播放：某视频 · 第 462P</span><span style="color:#9aa3b2">进度 12:30 / 45:00</span></div>
+        </div>
+      </div>
+      <div class="scrollHint" id="scrollHint">在设备框内<b>向下滚动列表</b>试试（滚轮 / 触控板 / 拖动滚动条）</div>
+    </div>
+  </div>
+
+  <aside class="controls">
+    <h2>待定点控制面板</h2>
+
+    <h3>① 设备 / 窗口（决定高度档）</h3>
+    <div class="seg" id="deviceSeg"></div>
+    <input type="range" id="heightRange" min="320" max="900" step="1" value="407">
+    <div class="hint" id="heightHint"></div>
+
+    <h3>② 页面类型</h3>
+    <div class="seg" id="pageSeg">
+      <button data-page="list" class="on">长列表（历史/收藏/评论）</button>
+      <button data-page="settings">设置短页</button>
+    </div>
+    <div class="hint" id="pageHint"></div>
+
+    <h3>③ 顶栏切换阈值（待拍板 A）</h3>
+    <div class="seg" id="thresholdSeg">
+      <button data-th="480" class="on blue">官方高度档 480dp</button>
+      <button data-th="520" class="blue">占比 20% 约 520dp</button>
+    </div>
+    <div class="hint">仅当窗口高 &lt; 阈值时，下面的「滚动收起」才生效。把高度拖到 480–520dp 之间，两个选项的差别肉眼可见。</div>
+
+    <h3>④ 顶栏行为（待拍板 B：设置短页要不要收）</h3>
+    <div class="switchrow">
+      <div><div class="t">滚动收起（enterAlways）</div><div class="d" id="collapseDesc">下滚收起、反滚恢复。设置短页几乎无滚动，收起基本不触发；长列表才明显。</div></div>
+      <button class="sw on" id="collapseSw" aria-label="滚动收起开关"></button>
+    </div>
+
+    <h3>⑤ subtitle（计数文案，待拍板 C）</h3>
+    <div class="seg" id="subtitleSeg">
+      <button data-sub="bar" class="on">保留在顶栏第二行</button>
+      <button data-sub="list">迁到列表头部行</button>
+    </div>
+    <div class="hint">保留时顶栏两行变高，迁移后顶栏只剩单行 64dp，计数变成列表第一行的小字。</div>
+
+    <h3>⑥ 状态栏（浏览页，待拍板 D）</h3>
+    <div class="seg" id="statusSeg">
+      <button data-st="show" class="on blue">保留显示（推荐）</button>
+      <button data-st="hide" class="blue">横屏矮窗隐藏</button>
+    </div>
+    <div class="hint">隐藏状态栏只是把 40dp 还给内容；播放页现在的隐藏行为不在此开关范围内，始终不变。</div>
+
+    <div class="metrics" id="metrics"></div>
+    <div class="verdict" id="verdict"></div>
+  </aside>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+// 设备预设：dp 宽×高（按常见出厂密度换算的代表值；实测机型已标注）
+const DEVICES = [
+  {name:"手机横屏 21:9", w:904, h:407, kind:"phone", note:"你的 duchamp 实测：904×407dp"},
+  {name:"手机竖屏",       w:407, h:904, kind:"phone", note:"同机竖屏：407×904dp"},
+  {name:"平板横屏 16:10", w:1280,h:800, kind:"tablet",note:"你的 TB335FC 实测：1280×800dp"},
+  {name:"平板竖屏",       w:800, h:1280,kind:"tablet",note:"TB335FC 竖屏：800×1280dp"},
+  {name:"平板 4:3 横屏",  w:800, h:600, kind:"tablet",note:"4:3 平板横屏：800×600dp（高度 Medium）"},
+];
+const state = { dev:DEVICES[0], h:407, page:"list", threshold:480, collapse:true, subtitle:"bar", status:"show", topCollapsed:false };
+
+const deviceEl = $("#device"), listEl = $("#list"), topbarEl = $("#topbar"), statusEl = $("#statusbar");
+
+// 设备按钮
+const seg = $("#deviceSeg");
+DEVICES.forEach((d,i)=>{
+  const b=document.createElement("button"); b.textContent=d.name; if(i===0)b.classList.add("on","blue");
+  b.onclick=()=>{ [...seg.children].forEach(x=>x.classList.remove("on")); b.classList.add("on");
+    state.dev=d; state.h=d.h; $("#heightRange").value=d.h; layout(); };
+  seg.appendChild(b);
+});
+
+// 通用分段开关
+function segBind(id, attr, fn){
+  const el=$(id);
+  el.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    el.querySelectorAll("button").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+    fn(b.dataset[attr]); layout();
+  });
+}
+segBind("#pageSeg","page",v=>{state.page=v; state.topCollapsed=false;});
+segBind("#thresholdSeg","th",v=>{state.threshold=+v; state.topCollapsed=false;});
+segBind("#subtitleSeg","sub",v=>{state.subtitle=v;});
+segBind("#statusSeg","st",v=>{state.status=v;});
+$("#collapseSw").onclick=e=>{ state.collapse=!state.collapse; e.currentTarget.classList.toggle("on",state.collapse); state.topCollapsed=false; layout(); };
+$("#heightRange").oninput=e=>{ state.h=+e.target.value; layout(); };
+
+function statusDp(){ return state.dev.kind==="phone" ? 40 : 24; } // 手机实测 40dp；平板按常见 24dp 示意
+function subtitleInBar(){ return state.subtitle==="bar"; }
+function topbarDp(){
+  // 64dp 顶栏 + subtitle 两行示意增高 18dp（非精确 token，仅示意量级）
+  return 64 + (subtitleInBar() ? 18 : 0);
+}
+function collapseActive(){ return state.collapse && state.h < state.threshold; }
+
+function renderList(){
+  listEl.innerHTML = "";
+  if(state.subtitle==="list"){
+    const hd=document.createElement("div"); hd.className="listHeader";
+    hd.textContent = state.page==="list" ? "\u5171 128 \u6761\u64ad\u653e\u8bb0\u5f55" : "\u5171 6 \u9879\u8bbe\u7f6e";
+    listEl.appendChild(hd);
+  }
+  if(state.page==="list"){
+    for(let i=1;i<=30;i++){
+      const r=document.createElement("div"); r.className="row";
+      r.innerHTML = `<div class="thumb">UP${i}</div><div class="meta"><div class="t1">视频标题示例 ${i}：一个比较长的标题会被省略号截断</div><div class="t2">UP主${i} · 2026-12-2${i%10} · 播放量 ${i*37}万</div></div><div class="dur">12:${String(i).padStart(2,"0")}</div>`;
+      listEl.appendChild(r);
+    }
+  } else {
+    const items=[["外观","深色模式 / 主题色…"],["播放与字幕","音质、字幕轨、倍速记忆…"],["存储与缓存","离线缓存占用 1.2 GB"],["备份与恢复","导出 / 导入播放数据"],["关于","版本 0.6.4 · 开源许可…"],["高级设置","解码器、图片格式等…"]];
+    items.forEach(([t,sub])=>{
+      const r=document.createElement("div"); r.className="srow";
+      r.innerHTML=`<div><div>${t}</div><div class="sub">${sub}</div></div><span style="color:#b7bcc9">›</span>`;
+      listEl.appendChild(r);
+    });
+  }
+  listEl.scrollTop = 0;
+}
+
+function layout(){
+  const d = state.dev;
+  // 设备框尺寸：宽度按容器，高度按 dp 宽高比
+  const maxW = Math.min($(".stage").clientWidth||860, 860);
+  const W = Math.min(maxW, d.kind==="portrait"? 460 : 860);
+  const ratio = state.h / d.w; // 当前窗口高（滑杆只改高度档演示，宽按设备保持）
+  const H = Math.max(210, Math.min(760, W*ratio));
+  deviceEl.style.width = W+"px"; deviceEl.style.height = H+"px";
+  deviceEl.classList.toggle("portrait", d.h>d.w);
+
+  const sDp = state.status==="hide" ? 0 : statusDp();
+  const tDp = state.topCollapsed ? 0 : topbarDp();
+  const scale = H / state.h; // px per dp
+  statusEl.style.height = (sDp*scale)+"px";
+  statusEl.style.fontSize = Math.max(9, 11*scale)+"px";
+  topbarEl.style.height = (tDp*scale)+"px";
+  topbarEl.style.opacity = state.topCollapsed ? 0 : 1;
+  $("#topbarInner").style.height = (topbarDp()*scale)+"px";
+  $("#barSubtitle").style.display = subtitleInBar() ? "block" : "none";
+  $("#barTitle").textContent = state.page==="list" ? "播放历史" : "设置";
+
+  renderList();
+  updateMeta();
+}
+
+function updateMeta(){
+  const sDp = state.status==="hide" ? 0 : statusDp();
+  const tDp = topbarDp();
+  const chrome = sDp + tDp;
+  const pct = (chrome/state.h*100).toFixed(1);
+  const chromeNow = sDp + (state.topCollapsed?0:tDp);
+  const pctNow = (chromeNow/state.h*100).toFixed(1);
+  const hClass = state.h<480 ? "Compact（<480）" : state.h<900 ? "Medium（480–899）" : "Expanded（≥900）";
+  const activeTxt = collapseActive()
+    ? (state.topCollapsed ? '<span style="color:#fb7299;font-weight:700">已触发收起：顶栏已让出（列表滚走状态）</span>'
+                          : '<span style="color:#3fb97a;font-weight:700">条件满足：下滑列表即可收起顶栏</span>')
+    : '<span style="color:#9aa3b2">收起未生效（高度未低于阈值或开关关闭）：顶栏常驻</span>';
+
+  $("#deviceLabel").innerHTML =
+    `<b>${state.dev.name}</b> · 窗口 ${state.dev.w}×${state.h}dp · ${state.dev.note} · 高度档 ${hClass}`;
+  $("#heightHint").innerHTML =
+    `当前窗口高 <b style="color:#ffd7e2">${state.h}dp</b>（阈值 ${state.threshold}dp）：${state.h<state.threshold ? "处于收起区间" : "处于常驻区间"}。分界线画在 480 / 520 处对比即可。`;
+  $("#pageHint").textContent = state.page==="list"
+    ? "长列表：内容远超一屏，滚动收起是主要收益场景。"
+    : "设置短页：内容约一屏，几乎滚不动——开不开收起基本不影响，关掉也无妨（这就是待拍板 B 的实际差别）。";
+  $("#collapseDesc").innerHTML = state.page==="settings"
+    ? "设置短页：此开关几乎不起作用（无滚动量），可开可关。"
+    : "长列表：下滑收起顶栏、反滚恢复，是主要收益场景。";
+  $("#scrollHint").innerHTML = state.topCollapsed
+    ? "<b>顶栏已收起</b>：注意内容区多出的高度。向上滚回顶部顶栏会恢复。"
+    : "在设备框内<b>向下滚动列表</b>试试（滚轮 / 触控板 / 拖动滚动条）";
+
+  $("#metrics").innerHTML =
+    `状态栏 inset：<b>${sDp}dp</b>（${state.status==="hide"?"已隐藏（矮窗）":"显示"}）<br>`+
+    `顶栏：<b>${tDp}dp</b>${subtitleInBar()?"（含 subtitle 第二行示意 +18dp）":"（单行 64dp）"}<br>`+
+    `收起条件：<b>${collapseActive()?"满足":"不满足"}</b>（高 ${state.h}dp ${state.h<state.threshold?"<":"≥"} 阈值 ${state.threshold}dp）<br>`+
+    `当前 chrome 占用：<b>${chromeNow}dp / ${pctNow}%</b>（顶栏展开时为 ${chrome}dp / ${pct}%）<div class="bar"><i class="${state.topCollapsed?"blue":""}" style="width:${pctNow}%"></i></div>`+
+    activeTxt;
+
+  const gain = Math.round(tDp/state.h*1000)/10;
+  $("#verdict").innerHTML = state.h>=state.threshold
+    ? `<span class="ok">常驻区</span>：此高度（≥${state.threshold}dp）顶栏占比不大，按二期 C 保持常驻最稳妥；阈值选 480 还是 520 只影响 480–520dp 这一段，拖滑杆到这段对比上面数字。`
+    : state.topCollapsed
+      ? `<span class="ok">已收起</span>：内容区多出 <b>${tDp}dp（约 ${gain}% 窗高）</b>，相当于多看约 ${Math.max(1,Math.round(tDp/58))} 行列表——这就是收起模式的全部收益。`
+      : `<span class="warn">矮窗未收起</span>：下滑列表试试；若无滚动量（如设置短页），收起不触发，属预期。`;
+}
+
+// 滚动：下滑收起 / 上滑恢复（enterAlways 示意）
+let lastY = 0;
+listEl.addEventListener("scroll", ()=>{
+  const y = listEl.scrollTop;
+  if(!collapseActive()){ if(state.topCollapsed){state.topCollapsed=false; layout();} lastY=y; return; }
+  if(y > lastY + 24 && y > 60 && !state.topCollapsed){ state.topCollapsed=true; layout(); return; }
+  if((y < lastY - 10 || y < 8) && state.topCollapsed){ state.topCollapsed=false; layout(); return; }
+  lastY = y;
+}, {passive:true});
+
+window.addEventListener("resize", ()=>layout());
+layout();
+</script>
+</body>
+</html>
