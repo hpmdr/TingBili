@@ -18,6 +18,7 @@ fun CreateFolderDialog(
     title: String = "新建收藏夹",
     initialName: String = "",
     confirmLabel: String = "创建",
+    hideStatusBars: Boolean = false,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     val trimmed = name.trim()
@@ -29,6 +30,7 @@ fun CreateFolderDialog(
         },
         title = { Text(title) },
         text = {
+            HideStatusBarsForDialogWindow(enabled = hideStatusBars)
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },

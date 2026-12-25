@@ -205,36 +205,26 @@ fun FavoriteFolderMultiPickerSheet(
 }
 
 /**
- * 单选收藏夹弹层：点一行切换该 P 的归属并关闭；包含「我的最爱」。
+ * 单选收藏夹弹层正文：ModalBottomSheet 版与页内浮层版共用同一份正文，只换外壳。
  */
 @Composable
-fun FavoriteFolderSinglePickerSheet(
-    title: String,
-    subtitle: String?,
+private fun FavoriteFolderSinglePickerBody(
     folders: List<FavoriteFolderOption>,
-    onDismiss: () -> Unit,
-    onToggle: (folderId: Long) -> Unit,
-    onCreateFolder: (name: String) -> Unit,
+    onToggle: (Long) -> Unit,
+    onCreateClick: () -> Unit,
 ) {
-    var showCreate by remember { mutableStateOf(false) }
-
-    TingBiliBottomSheet(
-        title = title,
-        subtitle = subtitle,
-        onDismissRequest = onDismiss,
-        actions = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    ) {
-        if (folders.isEmpty()) {
-            Text(
-                text = "暂无收藏夹，先新建一个",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+    if (folders.isEmpty()) {
+        Text(
+            text = "暂无收藏夹，先新建一个",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+    } else {
+        // 列表高上限由外层内容区剩余高决定（预留下方「新建收藏夹」行约48dp），竖屏仍封顶300dp不变
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val listMaxHeight = (maxHeight - 48.dp).coerceIn(96.dp, 300.dp)
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight)) {
                 items(folders, key = { it.id }) { folder ->
                     Row(
                         modifier = Modifier
@@ -264,14 +254,87 @@ fun FavoriteFolderSinglePickerSheet(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = { showCreate = true }) { Text("+ 新建收藏夹") }
-        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        TextButton(onClick = onCreateClick) { Text("+ 新建收藏夹") }
+    }
+}
+
+/**
+ * 单选收藏夹弹层（ModalBottomSheet 版）：普通页面用此版；播放页横屏沉浸用页内版 [FavoriteFolderSinglePickerContent]。
+ */
+@Composable
+fun FavoriteFolderSinglePickerSheet(
+    title: String,
+    subtitle: String?,
+    folders: List<FavoriteFolderOption>,
+    onDismiss: () -> Unit,
+    onToggle: (folderId: Long) -> Unit,
+    onCreateFolder: (name: String) -> Unit,
+    hideStatusBars: Boolean = false,
+) {
+    var showCreate by remember { mutableStateOf(false) }
+
+    TingBiliBottomSheet(
+        title = title,
+        subtitle = subtitle,
+        onDismissRequest = onDismiss,
+        hideStatusBars = hideStatusBars,
+        // 列表自带 LazyColumn 滚动，外层不再包 verticalScroll，只由外层封顶
+        contentScrollable = false,
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    ) {
+        FavoriteFolderSinglePickerBody(
+            folders = folders,
+            onToggle = onToggle,
+            onCreateClick = { showCreate = true },
+        )
     }
 
+    if (showCreate) {
+        CreateFolderDialog(
+            onConfirm = {
+                showCreate = false
+                onCreateFolder(it)
+            },
+            onDismiss = { showCreate = false },
+            hideStatusBars = hideStatusBars,
+        )
+    }
+}
+
+/**
+ * 单选收藏夹页内浮层正文：与 ModalBottomSheet 版同一份正文，供 [SheetOverlayHost] 托管。
+ */
+@Composable
+fun FavoriteFolderSinglePickerContent(
+    title: String,
+    subtitle: String?,
+    folders: List<FavoriteFolderOption>,
+    onDismiss: () -> Unit,
+    onToggle: (folderId: Long) -> Unit,
+    onCreateFolder: (name: String) -> Unit,
+) {
+    var showCreate by remember { mutableStateOf(false) }
+    TingBiliSheetContent(
+        title = title,
+        subtitle = subtitle,
+        contentScrollable = false,
+        actions = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    ) {
+        FavoriteFolderSinglePickerBody(
+            folders = folders,
+            onToggle = onToggle,
+            onCreateClick = { showCreate = true },
+        )
+    }
     if (showCreate) {
         CreateFolderDialog(
             onConfirm = {

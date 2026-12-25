@@ -65,9 +65,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,7 +95,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -167,7 +163,7 @@ import cn.debubu.tingbili.core.ui.rememberPinnedImageFormat
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderOption
-import cn.debubu.tingbili.core.ui.component.FavoriteFolderSinglePickerSheet
+import cn.debubu.tingbili.core.ui.component.FavoriteFolderSinglePickerContent
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleStage
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
@@ -177,7 +173,8 @@ import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliTrackRow
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
-import cn.debubu.tingbili.core.ui.component.TingBiliBottomSheet
+import cn.debubu.tingbili.core.ui.component.SheetOverlayHost
+import cn.debubu.tingbili.core.ui.component.TingBiliSheetContent
 import cn.debubu.tingbili.core.ui.formatDurationMs
 import cn.debubu.tingbili.core.ui.trackMetaLabel
 import cn.debubu.tingbili.core.ui.util.BiliOpenResult
@@ -928,75 +925,89 @@ fun PlayerScreen(
     }
     }
 
+    // 播放页弹窗统一走页内浮层外壳（横竖共用同一容器、同一份内容，与页面同窗口）：
+    // 横屏沉浸隐藏状态栏不会被独立弹窗窗口打断，竖屏外观与原底部弹窗一致
     if (showFavoriteSheet && trackUi.track != null) {
-        FavoriteFolderSinglePickerSheet(
-            title = "收藏到收藏夹",
-            subtitle = trackUi.track?.title,
-            folders = favoriteFolders.map {
-                FavoriteFolderOption(it.id, it.name, it.isDefault, it.checked)
-            },
-            onDismiss = { showFavoriteSheet = false },
-            onToggle = { folderId ->
-                vm.toggleFavoriteFolder(folderId)
-                showFavoriteSheet = false
-            },
-            onCreateFolder = { name ->
-                vm.createFavoriteFolderAndAdd(name)
-                showFavoriteSheet = false
-            },
-        )
+        SheetOverlayHost(onDismiss = { showFavoriteSheet = false }) {
+            FavoriteFolderSinglePickerContent(
+                title = "收藏到收藏夹",
+                subtitle = trackUi.track?.title,
+                folders = favoriteFolders.map {
+                    FavoriteFolderOption(it.id, it.name, it.isDefault, it.checked)
+                },
+                onDismiss = { showFavoriteSheet = false },
+                onToggle = { folderId ->
+                    vm.toggleFavoriteFolder(folderId)
+                    showFavoriteSheet = false
+                },
+                onCreateFolder = { name ->
+                    vm.createFavoriteFolderAndAdd(name)
+                    showFavoriteSheet = false
+                },
+            )
+        }
     }
 
     if (showTimerSheet) {
-        SleepTimerSheetSection(vm = vm, onDismiss = { showTimerSheet = false })
+        SheetOverlayHost(onDismiss = { showTimerSheet = false }) {
+            SleepTimerSheetSection(vm = vm, onDismiss = { showTimerSheet = false })
+        }
     }
     if (showChapterSheet) {
-        ChapterSheet(
-            queue = trackUi.queue,
-            currentIndex = trackUi.currentIndex,
-            isPlaying = trackUi.isPlaying,
-            sourceTitle = trackUi.sourceTitle,
-            playOrder = trackUi.playOrder,
-            playbackMode = trackUi.playbackMode,
-            onPlayOrderChange = vm::setPlayOrder,
-            onPlaybackModeChange = vm::setPlaybackMode,
-            onSelect = {
-                vm.playAt(it)
-                showChapterSheet = false
-            },
-            onDismiss = { showChapterSheet = false },
-        )
+        SheetOverlayHost(onDismiss = { showChapterSheet = false }) {
+            ChapterSheetContent(
+                queue = trackUi.queue,
+                currentIndex = trackUi.currentIndex,
+                isPlaying = trackUi.isPlaying,
+                sourceTitle = trackUi.sourceTitle,
+                playOrder = trackUi.playOrder,
+                playbackMode = trackUi.playbackMode,
+                onPlayOrderChange = vm::setPlayOrder,
+                onPlaybackModeChange = vm::setPlaybackMode,
+                onSelect = {
+                    vm.playAt(it)
+                    showChapterSheet = false
+                },
+            )
+        }
     }
     if (showSubtitleSheet) {
-        SubtitleSheet(
-            tracks = lyrUi.subtitleTracks,
-            selectedIndex = lyrUi.subtitleIndex,
-            onSelect = {
-                vm.selectSubtitle(it)
-                showSubtitleSheet = false
-            },
-            onDismiss = { showSubtitleSheet = false },
-        )
+        SheetOverlayHost(onDismiss = { showSubtitleSheet = false }) {
+            SubtitleSheet(
+                tracks = lyrUi.subtitleTracks,
+                selectedIndex = lyrUi.subtitleIndex,
+                onSelect = {
+                    vm.selectSubtitle(it)
+                    showSubtitleSheet = false
+                },
+            )
+        }
     }
-    // 阻塞式播放失败弹窗：errorMessage 非空 + 非加载中 +（在线 || 自动重试已用完 || 断网类错误）。
+    // 阻塞式播放失败提示：errorMessage 非空 + 非加载中 +（在线 || 自动重试已用完 || 断网类错误）。
     // 断网类错误即使仍离线也要弹（顶部横幅只讲"网络断开"，不讲起播失败）；
-    // 返回键/点外部 = 知道了（只关框不清队列，同一错误不再自动重试打扰）。
+    // 返回键/点外部 = 知道了（只关框不清队列，同一错误不再自动重试打扰）。居中面板同容器。
     val playbackError = trackUi.errorMessage
     if (trackUi.showErrorDialog && playbackError != null) {
-        AlertDialog(
-            onDismissRequest = { vm.dismissPlaybackError() },
-            title = { Text(if (trackUi.isOfflineError) "网络已断开" else "播放失败") },
-            text = {
+        SheetOverlayHost(onDismiss = { vm.dismissPlaybackError() }, centered = true) {
+            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
                 Text(
-                    if (trackUi.isOfflineError) {
+                    text = if (trackUi.isOfflineError) "网络已断开" else "播放失败",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = if (trackUi.isOfflineError) {
                         "$playbackError\n\n网络恢复后会自动重试，也可以现在点「重试」。"
                     } else {
                         playbackError
                     },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 12.dp),
                 )
-            },
-            confirmButton = {
-                Row {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = { vm.dismissPlaybackError() }) { Text("知道了") }
                     TextButton(
                         onClick = {
                             vm.next()
@@ -1009,87 +1020,90 @@ fun PlayerScreen(
                         enabled = trackUi.queue.isNotEmpty() && !trackUi.isLoading,
                     ) { Text("重试") }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { vm.dismissPlaybackError() }) { Text("知道了") }
-            },
-        )
+            }
+        }
     }
     if (showMoreSheet) {
-        PlayerMoreSheet(
-            bv = trackUi.track?.bvid?.takeIf { it.isNotBlank() },
-            refreshing = isRefreshing,
-            onRefresh = { vm.refreshBv() },
-            onDetail = {
-                trackUi.track?.bvid?.takeIf { it.isNotBlank() }?.let(onDetailClick)
-                showMoreSheet = false
-            },
-            onCopyBv = {
-                onCopyBv()
-                showMoreSheet = false
-            },
-            onOpenInBili = {
-                onOpenInBili()
-                showMoreSheet = false
-            },
-            onSubtitleSettings = {
-                showMoreSheet = false
-                onSubtitleSettingsClick()
-            },
-            onCoverSettings = {
-                showMoreSheet = false
-                onCoverSettingsClick()
-            },
-            onShuffleRepeat = {
-                showMoreSheet = false
-                onShuffleRepeatSettingsClick()
-            },
-            onSettings = {
-                showMoreSheet = false
-                onSettingsClick()
-            },
-            onDismiss = { showMoreSheet = false },
-        )
+        SheetOverlayHost(onDismiss = { showMoreSheet = false }) {
+            PlayerMoreSheetContent(
+                bv = trackUi.track?.bvid?.takeIf { it.isNotBlank() },
+                refreshing = isRefreshing,
+                onRefresh = { vm.refreshBv() },
+                onDetail = {
+                    trackUi.track?.bvid?.takeIf { it.isNotBlank() }?.let(onDetailClick)
+                    showMoreSheet = false
+                },
+                onCopyBv = {
+                    onCopyBv()
+                    showMoreSheet = false
+                },
+                onOpenInBili = {
+                    onOpenInBili()
+                    showMoreSheet = false
+                },
+                onSubtitleSettings = {
+                    showMoreSheet = false
+                    onSubtitleSettingsClick()
+                },
+                onCoverSettings = {
+                    showMoreSheet = false
+                    onCoverSettingsClick()
+                },
+                onShuffleRepeat = {
+                    showMoreSheet = false
+                    onShuffleRepeatSettingsClick()
+                },
+                onSettings = {
+                    showMoreSheet = false
+                    onSettingsClick()
+                },
+            )
+        }
     }
     if (showInfoSheet) {
         val pipelineInfo by vm.pipelineInfo.collectAsStateWithLifecycle()
-        PlaybackInfoSheet(
-            info = pipelineInfo,
-            hasTrack = trackUi.track != null,
-            statusText = playbackInfoStatusText(
+        SheetOverlayHost(onDismiss = { showInfoSheet = false }) {
+            PlaybackInfoSheetContent(
+                info = pipelineInfo,
                 hasTrack = trackUi.track != null,
-                isLoading = trackUi.isLoading,
-                isPlaying = trackUi.isPlaying,
-            ),
-            onDismiss = { showInfoSheet = false },
-        )
+                statusText = playbackInfoStatusText(
+                    hasTrack = trackUi.track != null,
+                    isLoading = trackUi.isLoading,
+                    isPlaying = trackUi.isPlaying,
+                ),
+            )
+        }
     }
     if (showQualitySheet) {
-        AudioQualitySheet(
-            options = audioOptions,
-            onRetry = { vm.loadAudioOptions() },
-            onSelect = { code ->
-                showQualitySheet = false
-                if (!vm.selectAudioQuality(code)) onLoginClick()
-            },
-            onDismiss = { showQualitySheet = false },
-            showLoginHint = !loggedIn,
-            onLoginClick = { showQualitySheet = false; onLoginClick() },
-        )
+        SheetOverlayHost(onDismiss = { showQualitySheet = false }) {
+            AudioQualitySheet(
+                options = audioOptions,
+                onRetry = { vm.loadAudioOptions() },
+                onSelect = { code ->
+                    showQualitySheet = false
+                    if (!vm.selectAudioQuality(code)) onLoginClick()
+                },
+                showLoginHint = !loggedIn,
+                onLoginClick = { showQualitySheet = false; onLoginClick() },
+            )
+        }
     }
     if (showSpeedSheet) {
-        SpeedSheet(
-            currentSpeed = trackUi.speed,
-            onCommit = vm::setSpeed,
-            onDismiss = { showSpeedSheet = false },
-        )
+        SheetOverlayHost(onDismiss = { showSpeedSheet = false }) {
+            SpeedSheet(
+                currentSpeed = trackUi.speed,
+                onCommit = vm::setSpeed,
+                onDismiss = { showSpeedSheet = false },
+            )
+        }
     }
 }
 
-/** 右上 ⋮ 动作表（A4 极简）：无图标细分割线，内容 / 播放两组；与底部 AuxBar 零重复。 */
+/** 右上 ⋮ 动作表（A4 极简）：无图标细分割线，内容 / 播放两组；与底部 AuxBar 零重复。
+ *  窗宽足够时两组左右并排（同一批行组件按宽排布，横屏矮窗下不滚页全见）；窄窗单列。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerMoreSheet(
+private fun PlayerMoreSheetContent(
     bv: String?,
     refreshing: Boolean,
     onRefresh: () -> Unit,
@@ -1100,87 +1114,110 @@ private fun PlayerMoreSheet(
     onCoverSettings: () -> Unit,
     onShuffleRepeat: () -> Unit,
     onSettings: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    // 只开放 Hidden/Expanded：等价于旧 API 的 skipPartiallyExpanded=true。
-    // 若保留 PartiallyExpanded 锚点，show() 会停在半屏，且返回键先收半屏再关闭（要点两次）。
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-        ) {
-            Text(
-                text = "更多操作",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
+    // 页内浮层正文：外壳（遮罩/手柄/关闭）由 SheetOverlayHost 提供，本函数只负责内容排布
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // 宽窗（横屏矮窗弹窗宽 640dp）两组并排：内容组左、播放组右，用宽换高不滚页
+            val wide = maxWidth >= 560.dp
+            // 并排行距收紧一档：单列高度约 520dp，双列后播放组 4 行决定高度，8dp 时约 345dp
+            val rowPadding = if (wide) 5 else 12
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-            )
-            MoreGroupTitle("内容")
-            MoreBareRow(
-                title = if (refreshing) "正在刷新…" else "刷新当前内容",
-                subtitle = "重新拉取分P与播放地址",
-                busy = refreshing,
-                enabled = !refreshing,
-                onClick = onRefresh,
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
-            MoreBareRow(
-                title = "查看 BV 详情",
-                subtitle = "跳转视频详情页",
-                onClick = onDetail,
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
-            MoreBareRow(
-                title = "在 Bilibili 打开",
-                subtitle = if (bv != null) "长按可复制 BV" else "当前没有 BV",
-                onClick = onOpenInBili,
-                onLongClick = onCopyBv,
-                enabled = bv != null,
-            )
-            MoreGroupTitle("播放")
-            MoreBareRow(
-                title = "字幕设置",
-                subtitle = "播放模式 · 字号扫光 · 全屏效果",
-                onClick = onSubtitleSettings,
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
-            MoreBareRow(
-                title = "播放封面",
-                subtitle = "播放页、迷你播放器与系统媒体封面",
-                onClick = onCoverSettings,
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
-            MoreBareRow(
-                title = "随机循环方式",
-                subtitle = "随机决定下一首怎么挑，播完是否回头单独设置",
-                onClick = onShuffleRepeat,
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
-            MoreBareRow(
-                title = "全部播放设置",
-                subtitle = "可改：步进秒数 · 定时默认 · 睡眠偏好 · 默认音质",
-                onClick = onSettings,
-            )
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = if (wide) 8.dp else 32.dp),
+            ) {
+                Text(
+                    text = "更多操作",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = if (wide) 4.dp else 8.dp),
+                )
+                @Composable
+                fun contentGroup() {
+                    MoreGroupTitle("内容", topPadding = if (wide) 4 else 12)
+                    MoreBareRow(
+                        title = if (refreshing) "正在刷新…" else "刷新当前内容",
+                        subtitle = "重新拉取分P与播放地址",
+                        busy = refreshing,
+                        enabled = !refreshing,
+                        onClick = onRefresh,
+                        verticalPadding = rowPadding,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                    MoreBareRow(
+                        title = "查看 BV 详情",
+                        subtitle = "跳转视频详情页",
+                        onClick = onDetail,
+                        verticalPadding = rowPadding,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                    MoreBareRow(
+                        title = "在 Bilibili 打开",
+                        subtitle = if (bv != null) "长按可复制 BV" else "当前没有 BV",
+                        onClick = onOpenInBili,
+                        onLongClick = onCopyBv,
+                        enabled = bv != null,
+                        verticalPadding = rowPadding,
+                    )
+                }
+                @Composable
+                fun playGroup() {
+                    MoreGroupTitle("播放", topPadding = if (wide) 4 else 12)
+                    MoreBareRow(
+                        title = "字幕设置",
+                        subtitle = "播放模式 · 字号扫光 · 全屏效果",
+                        onClick = onSubtitleSettings,
+                        verticalPadding = rowPadding,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                    MoreBareRow(
+                        title = "播放封面",
+                        subtitle = "播放页、迷你播放器与系统媒体封面",
+                        onClick = onCoverSettings,
+                        verticalPadding = rowPadding,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                    MoreBareRow(
+                        title = "随机循环方式",
+                        subtitle = "随机决定下一首怎么挑，播完是否回头单独设置",
+                        onClick = onShuffleRepeat,
+                        verticalPadding = rowPadding,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                    MoreBareRow(
+                        title = "全部播放设置",
+                        subtitle = "可改：步进秒数 · 定时默认 · 睡眠偏好 · 默认音质",
+                        onClick = onSettings,
+                        verticalPadding = rowPadding,
+                    )
+                }
+                if (wide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) { contentGroup() }
+                        Column(modifier = Modifier.weight(1f)) { playGroup() }
+                    }
+                } else {
+                    contentGroup()
+                    playGroup()
+                }
+            }
         }
-    }
 }
 
 @Composable
-private fun MoreGroupTitle(text: String) {
+private fun MoreGroupTitle(text: String, topPadding: Int = 12) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 2.dp),
+        modifier = Modifier.padding(start = 8.dp, top = topPadding.dp, bottom = 2.dp),
     )
 }
 
@@ -1194,6 +1231,7 @@ private fun MoreBareRow(
     onLongClick: (() -> Unit)? = null,
     busy: Boolean = false,
     enabled: Boolean = true,
+    verticalPadding: Int = 12,
 ) {
     Row(
         modifier = Modifier
@@ -1204,7 +1242,7 @@ private fun MoreBareRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = verticalPadding.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -1239,27 +1277,19 @@ private fun MoreBareRow(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlaybackInfoSheet(
+private fun PlaybackInfoSheetContent(
     info: cn.debubu.tingbili.core.media.PipelineInfo,
     hasTrack: Boolean,
     statusText: String,
-    onDismiss: () -> Unit,
 ) {
     val stage = playbackInfoStage(hasTrack, info.hasParameters)
 
-    // 只开放 Hidden/Expanded：等价于旧 API 的 skipPartiallyExpanded=true。
-    // 若保留 PartiallyExpanded 锚点，show() 会停在半屏，且返回键先收半屏再关闭（要点两次）。
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 32.dp),
+    ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "播放信息",
@@ -1288,7 +1318,24 @@ private fun PlaybackInfoSheet(
                     PlaybackInfoPreferenceRows(info)
                 }
                 // 参数已就绪：暂停、播完都照常展示（值不会失效，只是不再变化）。
-                PlaybackInfoStage.Ready -> PlaybackInfoTechnicalRows(info)
+                // 宽窗（横屏矮窗弹窗内宽约600dp）音频/播放两组并排，用宽换高不滚页；同行组件仅收紧标签宽
+                PlaybackInfoStage.Ready -> BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 540.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                PlaybackInfoAudioRows(info, labelWidth = 84.dp)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                PlaybackInfoPlayRows(info, labelWidth = 84.dp)
+                            }
+                        }
+                    } else {
+                        PlaybackInfoTechnicalRows(info)
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             // 固定科普：三级解码的功耗顺序 + SoC 侧实测通说，不随本机探测结果变化。
@@ -1300,15 +1347,17 @@ private fun PlaybackInfoSheet(
                 color = MaterialTheme.colorScheme.secondary,
             )
         }
-    }
 }
 
-/** 技术行（音频 / 播放两组）：只在管线参数已就绪时出现，暂停时同样有效。 */
+/** 音频组技术行：单列与双列共用同一批行，仅标签列宽按列宽收紧。 */
 @Composable
-private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.PipelineInfo) {
+private fun PlaybackInfoAudioRows(
+    info: cn.debubu.tingbili.core.media.PipelineInfo,
+    labelWidth: androidx.compose.ui.unit.Dp = 96.dp,
+) {
     MoreGroupTitle("音频")
-    PlaybackInfoRow("封装/编码", info.mimeType ?: "读取中…")
-    info.codecs?.let { PlaybackInfoRow("编码参数", it) }
+    PlaybackInfoRow("封装/编码", info.mimeType ?: "读取中…", labelWidth)
+    info.codecs?.let { PlaybackInfoRow("编码参数", it, labelWidth) }
     // 码率：容器写了就用真实值（AAC/E-AC-3）；没写（Hi-Res FLAC 是 VBR 且容器头
     // 不含码率）先用接口档位标称值兜底；整集命中本地缓存连解析都不发生时，
     // 给终态「无损 VBR」，不能永远停在「读取中…」误导成还在加载
@@ -1322,13 +1371,23 @@ private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.Pipeli
             info.mimeType?.startsWith("audio/flac") == true -> "无损 VBR（无固定码率）"
             else -> "读取中…"
         },
+        labelWidth,
     )
-    PlaybackInfoRow("采样率", if (info.sampleRateHz > 0) "${info.sampleRateHz} Hz" else "读取中…")
-    PlaybackInfoRow("声道", if (info.channelCount > 0) info.channelCount.toString() else "读取中…")
+    PlaybackInfoRow("采样率", if (info.sampleRateHz > 0) "${info.sampleRateHz} Hz" else "读取中…", labelWidth)
+    PlaybackInfoRow("声道", if (info.channelCount > 0) info.channelCount.toString() else "读取中…", labelWidth)
+}
+
+/** 播放组技术行：与音频组同理。 */
+@Composable
+private fun PlaybackInfoPlayRows(
+    info: cn.debubu.tingbili.core.media.PipelineInfo,
+    labelWidth: androidx.compose.ui.unit.Dp = 96.dp,
+) {
     MoreGroupTitle("播放")
     PlaybackInfoRow(
         "解码器",
         info.decoderName ?: if (info.offloadActive) "DSP 芯片直接解码（不经过 CPU）" else "读取中…",
+        labelWidth,
     )
     PlaybackInfoRow(
         "解码方式",
@@ -1338,6 +1397,7 @@ private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.Pipeli
             info.decoderName == null -> "读取中…"
             else -> info.decoderKind
         },
+        labelWidth,
     )
     PlaybackInfoRow(
         "DSP 卸载",
@@ -1347,8 +1407,16 @@ private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.Pipeli
             info.offloadActive -> "生效中：低功耗芯片解码，主芯片可休眠"
             else -> "已开启，当前音频不支持，已自动回落"
         },
+        labelWidth,
     )
-    PlaybackInfoRow("倍速", "${info.speed}x")
+    PlaybackInfoRow("倍速", "${info.speed}x", labelWidth)
+}
+
+/** 技术行（音频 / 播放两组）：只在管线参数已就绪时出现，暂停时同样有效。窄窗单列依次排。 */
+@Composable
+private fun PlaybackInfoTechnicalRows(info: cn.debubu.tingbili.core.media.PipelineInfo) {
+    PlaybackInfoAudioRows(info)
+    PlaybackInfoPlayRows(info)
 }
 
 /** 开关与偏好行：无在播曲目 / 参数未就绪时展示，参数就绪后由技术行接替。 */
@@ -1363,9 +1431,13 @@ private fun PlaybackInfoPreferenceRows(info: cn.debubu.tingbili.core.media.Pipel
 }
 
 @Composable
-private fun PlaybackInfoRow(label: String, value: String) {
+private fun PlaybackInfoRow(
+    label: String,
+    value: String,
+    labelWidth: androidx.compose.ui.unit.Dp = 96.dp,
+) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.width(96.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.width(labelWidth))
         Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -1375,14 +1447,12 @@ private fun AudioQualitySheet(
     options: PlayerViewModel.AudioOptionsUi,
     onRetry: () -> Unit,
     onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
     showLoginHint: Boolean,
     onLoginClick: () -> Unit,
 ) {
-    TingBiliBottomSheet(
+    TingBiliSheetContent(
         title = "切换音质",
         subtitle = "只列出本视频实际提供的档位（从高到低）；换档不断播。",
-        onDismissRequest = onDismiss,
     ) {
         when (options) {
             is PlayerViewModel.AudioOptionsUi.Hidden,
@@ -2536,48 +2606,12 @@ private fun SleepTimerSheet(
     }
     val customError = sleepCustomError(customText)
     val validMin = customText.toIntOrNull()?.takeIf { customError == null }
-    // 内容高于半屏（运行中多一行状态），直接全展开，免得确定按钮被半屏卡掉
-    // 只开放 Hidden/Expanded：等价于旧 API 的 skipPartiallyExpanded=true。
-    // 若保留 PartiallyExpanded 锚点，show() 会停在半屏，且返回键先收半屏再关闭（要点两次）。
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(text = "睡眠定时", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (running) {
-                // 运行中提示只用字体颜色强调，不铺底色：图标 + 主色正文 + 文本按钮
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Timer,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (endOfChapter) "播完本章后自动停止"
-                        else "将在 ${sleepLabel(remainSec, false)} 后自动停止",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { onCancel(); onDismiss() }) { Text("取消定时") }
-                }
-            }
-            if (!endOfChapter) {
-                // Hero：巨大分钟数 + 预计停止时刻（排版锚点，不再用 常用/自定义 小标题表单）
+    // 页内浮层正文：外壳由 SheetOverlayHost 提供
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // 宽窗分两栏（同一批组件按宽换高）：左=数字读数+预设，右=自定义+开关+确认；窄窗单列到底
+            val wide = maxWidth >= 560.dp
+            @Composable
+            fun heroBlock() {
                 val endClock = validMin?.let { sleepEndClockLabel(it) }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -2586,7 +2620,9 @@ private fun SleepTimerSheet(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = validMin?.toString() ?: "—",
-                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 76.sp),
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontSize = if (wide) 56.sp else 76.sp,
+                            ),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -2603,6 +2639,9 @@ private fun SleepTimerSheet(
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            @Composable
+            fun presetsBlock() {
                 // 预设 3x2：5 档 + 自定义（240 不再孤儿一行）
                 val customActive = validMin !in SLEEP_PRESETS
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2649,8 +2688,11 @@ private fun SleepTimerSheet(
                         }
                     }
                 }
-                // 自定义行：仅自定义模式展开；圆形图标步进替代原来的 -10/+10 文字按钮
+            }
+            @Composable
+            fun customBlock() {
                 if (customOpen) {
+                    // 自定义行：仅自定义模式展开；圆形图标步进替代原来的 -10/+10 文字按钮
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2686,6 +2728,9 @@ private fun SleepTimerSheet(
                         }) { Icon(Icons.Filled.Add, contentDescription = "加 10 分钟") }
                     }
                 }
+            }
+            @Composable
+            fun finishBlock() {
                 // 到点后播完本章再停：倒计时结束转入播完即停，不立即暂停
                 Row(
                     modifier = Modifier
@@ -2711,6 +2756,9 @@ private fun SleepTimerSheet(
                         if (remainSec != null) onToggleFinish(it)
                     })
                 }
+            }
+            @Composable
+            fun confirmBlock() {
                 Button(
                     onClick = { validMin?.let { onSelectMinutes(it, finish); onDismiss() } },
                     enabled = validMin != null,
@@ -2719,8 +2767,74 @@ private fun SleepTimerSheet(
                     Text(if (running) "更新定时（${validMin ?: "—"} 分钟）" else "开始定时（${validMin ?: "—"} 分钟）")
                 }
             }
+            // 高上限+滚动只是键盘弹起（面板可用高骤减）时的兜底：正常高度下内容装得下不触发滚动；
+            // 键盘 inset 由浮层根部统一消费，这里不再加 imePadding
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = if (wide) 24.dp else 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(text = "睡眠定时", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (running) {
+                    // 运行中提示只用字体颜色强调，不铺底色：图标 + 主色正文 + 文本按钮
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Timer,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (endOfChapter) "播完本章后自动停止"
+                            else "将在 ${sleepLabel(remainSec, false)} 后自动停止",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onCancel(); onDismiss() }) { Text("取消定时") }
+                    }
+                }
+                if (!endOfChapter) {
+                    if (wide) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                heroBlock()
+                                presetsBlock()
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                customBlock()
+                                finishBlock()
+                                confirmBlock()
+                            }
+                        }
+                    } else {
+                        heroBlock()
+                        presetsBlock()
+                        customBlock()
+                        finishBlock()
+                        confirmBlock()
+                    }
+                }
+            }
         }
-    }
 }
 
 /** 睡眠定时：30~600 分钟，预设 30/60/90/120/240 + 自定义任意整数 */
@@ -2765,7 +2879,7 @@ internal fun playbackModeIcon(mode: cn.debubu.tingbili.core.media.PlaybackMode):
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChapterSheet(
+private fun ChapterSheetContent(
     queue: List<cn.debubu.tingbili.core.data.model.Track>,
     currentIndex: Int,
     isPlaying: Boolean,
@@ -2775,17 +2889,11 @@ private fun ChapterSheet(
     onPlayOrderChange: (cn.debubu.tingbili.core.media.PlayOrder) -> Unit,
     onPlaybackModeChange: (cn.debubu.tingbili.core.media.PlaybackMode) -> Unit,
     onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
+    // 页内浮层正文：外壳由 SheetOverlayHost 提供
+    // 列表高上限 = 弹窗可用高减头部约110dp，再封顶420dp不变：竖屏与改前一致，横屏矮窗自动收矮不裁底
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val sheetListMaxHeight = (maxHeight - 110.dp).coerceIn(140.dp, 420.dp)
         ChapterQueueContent(
             queue = queue,
             currentIndex = currentIndex,
@@ -2797,6 +2905,7 @@ private fun ChapterSheet(
             onPlaybackModeChange = onPlaybackModeChange,
             onSelect = onSelect,
             fillHeight = false,
+            listMaxHeight = sheetListMaxHeight,
         )
     }
 }
@@ -2815,6 +2924,7 @@ private fun ChapterQueueContent(
     onSelect: (Int) -> Unit,
     fillHeight: Boolean,
     modifier: Modifier = Modifier,
+    listMaxHeight: androidx.compose.ui.unit.Dp = 420.dp,
 ) {
     val listState = rememberLazyListState()
     // 当前项完整可见时不显示「定位当前」；滚出可视区后才出现
@@ -2963,7 +3073,7 @@ private fun ChapterQueueContent(
             Spacer(Modifier.height(8.dp))
             androidx.compose.foundation.lazy.LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = 420.dp)),
+                modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = listMaxHeight)),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 64.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -3054,12 +3164,10 @@ private fun SubtitleSheet(
     tracks: List<cn.debubu.tingbili.data.bilibili.dto.SubtitleTrack>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    TingBiliBottomSheet(
+    TingBiliSheetContent(
         title = "切换字幕",
         subtitle = "点击字幕轨后立即切换。",
-        onDismissRequest = onDismiss,
     ) {
         Column(modifier = Modifier.selectableGroup()) {
             tracks.forEachIndexed { index, track ->

@@ -34,6 +34,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.material.icons.core)
     implementation(libs.androidx.lifecycle.runtimeCompose)
+    implementation(libs.androidx.activity.compose)
     testImplementation(libs.junit)
 }
 

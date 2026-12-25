@@ -26,12 +26,9 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -137,25 +134,25 @@ internal fun SpeedSheet(
         }
     }
 
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // 页内浮层正文：外壳（遮罩/手柄/关闭）由 SheetOverlayHost 提供，本函数只负责内容
+    // 矮窗（横屏）同组件收紧间距腾高：正常高度不变，矮窗下尽量免滚；滚动只作超限兜底
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val compact = maxHeight < 520.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(bottom = if (compact) 16.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
         ) {
-            SpeedSheetHeader(draft = draft, onReset = { commit(1.0f) })
-            SpeedPresetGrid(draft = draft, onSelect = { commit(it) })
+            SpeedSheetHeader(draft = draft, onReset = { commit(1.0f) }, compact = compact)
+            SpeedPresetGrid(draft = draft, onSelect = { commit(it) }, compact = compact)
             SpeedFineTuneCard(
                 draft = draft,
                 onDraftChange = { draft = it },
                 onCommit = { commit(it) },
+                compact = compact,
             )
             Surface(
                 onClick = onDismiss,
@@ -171,7 +168,7 @@ internal fun SpeedSheet(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 14.dp),
+                        .padding(vertical = if (compact) 11.dp else 14.dp),
                 )
             }
         }
@@ -180,7 +177,7 @@ internal fun SpeedSheet(
 
 /** 头部：标题 + 语速标签 + 右侧大号读数（非 1.0x 时给出恢复按钮）。 */
 @Composable
-private fun SpeedSheetHeader(draft: Float, onReset: () -> Unit) {
+private fun SpeedSheetHeader(draft: Float, onReset: () -> Unit, compact: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -206,12 +203,14 @@ private fun SpeedSheetHeader(draft: Float, onReset: () -> Unit) {
                     )
                 }
             }
-            Text(
-                text = "支持快捷点选或 0.05x 精细微调",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            if (!compact) {
+                Text(
+                    text = "支持快捷点选或 0.05x 精细微调",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
         Row(
             verticalAlignment = Alignment.Bottom,
@@ -241,7 +240,7 @@ private fun SpeedSheetHeader(draft: Float, onReset: () -> Unit) {
 
 /** 常用倍速四宫格；命中当前值的胶囊用主色描边高亮。 */
 @Composable
-private fun SpeedPresetGrid(draft: Float, onSelect: (Float) -> Unit) {
+private fun SpeedPresetGrid(draft: Float, onSelect: (Float) -> Unit, compact: Boolean = false) {
     Column {
         Text(
             text = "常用倍速",
@@ -279,7 +278,7 @@ private fun SpeedPresetGrid(draft: Float, onSelect: (Float) -> Unit) {
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = if (compact) 9.dp else 12.dp),
                     )
                 }
             }
@@ -293,6 +292,7 @@ private fun SpeedFineTuneCard(
     draft: Float,
     onDraftChange: (Float) -> Unit,
     onCommit: (Float) -> Unit,
+    compact: Boolean = false,
 ) {
     val canDecrease = draft > SPEED_MIN + 0.001f
     val canIncrease = draft < SPEED_MAX - 0.001f
@@ -302,7 +302,7 @@ private fun SpeedFineTuneCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(if (compact) 10.dp else 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
