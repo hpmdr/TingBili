@@ -50,6 +50,7 @@ import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -77,6 +78,8 @@ fun FavoritesScreen(
     val defaultFolder = folders.firstOrNull { it.folder.isDefault }
     val manualCount = folders.count { !it.folder.isDefault }
     val bvCount = entries.count { it.bv != null }
+    // 二期 C：矮窗顶栏单行化后，计数文案改走列表头部行（定位下标见 headerOffset）
+    val compactHeight = LocalCompactHeight.current
 
     var menuOpen by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
@@ -94,11 +97,12 @@ fun FavoritesScreen(
 
     val lazyListState = rememberLazyListState()
     val locateScope = rememberCoroutineScope()
-    // 来源卡在列表中的下标：顶部固定两项（我的最爱/B站收藏入口）之后才是混排条目
+    // 来源卡在列表中的下标：顶部固定项（矮窗计数行 + 我的最爱/B站收藏入口）之后才是混排条目
+    val headerOffset = if (compactHeight) 1 else 0
     val sourceTargetIndex = when {
-        sourceFolderId != null && defaultFolder != null && sourceFolderId == defaultFolder.folder.id -> 0
-        sourceFolderId != null -> entries.indexOfFirst { it.folder?.folder?.id == sourceFolderId }.let { if (it >= 0) it + 2 else -1 }
-        sourceBvid != null -> entries.indexOfFirst { it.bv?.bvid == sourceBvid }.let { if (it >= 0) it + 2 else -1 }
+        sourceFolderId != null && defaultFolder != null && sourceFolderId == defaultFolder.folder.id -> headerOffset
+        sourceFolderId != null -> entries.indexOfFirst { it.folder?.folder?.id == sourceFolderId }.let { if (it >= 0) it + 2 + headerOffset else -1 }
+        sourceBvid != null -> entries.indexOfFirst { it.bv?.bvid == sourceBvid }.let { if (it >= 0) it + 2 + headerOffset else -1 }
         else -> -1
     }
     val sourceCardVisible by remember(lazyListState, sourceTargetIndex) {
@@ -188,6 +192,19 @@ fun FavoritesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
+            // 二期 C：矮窗计数行（在列表内随滚动走；定位下标已按 headerOffset 补偿）
+            if (compactHeight) {
+                item(key = "count_header") {
+                    ReorderableItem(reorderableState, key = "count_header", enabled = false) {
+                        Text(
+                            text = "$manualCount 个收藏夹 · $bvCount 个 BV",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+                        )
+                    }
+                }
+            }
             // 顶部两项固定：enabled=false 表示不可重排、也不被拖过的项交换位置
             item(key = "my_favorite") {
                 ReorderableItem(reorderableState, key = "my_favorite", enabled = false) {

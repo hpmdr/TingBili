@@ -40,10 +40,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import cn.debubu.tingbili.navigation.rememberIsCompactHeight
 import cn.debubu.tingbili.navigation.rememberMainNavigationSuiteType
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
+import cn.debubu.tingbili.core.ui.component.LocalTopBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +75,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -264,6 +271,14 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
     // 尺寸类单点决策（WindowLayout.kt）：Compact→底栏，Medium+→收起导航轨。
     // 不用官方默认映射：实测本机横屏（约 904dp）默认仍返回 NavigationBar——横屏要的是左侧轨。
     val layoutType = rememberMainNavigationSuiteType()
+    // 二期 C 高度档单点决策：Compact 高（<480dp）时启用顶栏滚动收起；行为实例全壳共用，
+    // 切目的地/切 Tab 时重置偏移（新页顶栏从展开开始）。滚动连接挂根 Box（见下），
+    // 与手机壳既有的 mini 收起连接同链共存（两者 onPreScroll 都不消费事件）。
+    val isCompactHeight = rememberIsCompactHeight()
+    val topBarState = rememberTopAppBarState()
+    val topBarScrollBehavior = if (isCompactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
+    } else null
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val destination = navBackStackEntry?.destination
     // hierarchy 遍历 + hasRoute 每次重组都要分配；只在导航目标变化时重算（REVIEW_REPORT C-04）
@@ -280,9 +295,37 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         inTabs to showMini
     }
 
+    // 切页重置顶栏展开态：目的地变化（进/出子页，含回退到 Tab 页）或 pager 翻 Tab 时，
+    // 两个偏移一起归零。用导航官方回调而非快照流：栈条目实例/框架 StateFlow 都不走快照系统。
+    // 注：回退到「已滚动」的列表时，展开会压缩可视区、恢复滚动的嵌套滚动再把它推回收起，
+    // 最终态与滚动位置一致（上滚即恢复）——实测即此，已接受，不做延迟重置（无效）。
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, _, _ ->
+            topBarState.heightOffset = 0f
+            topBarState.contentOffset = 0f
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
+    LaunchedEffect(pagerState) {
+        androidx.compose.runtime.snapshotFlow { pagerState.currentPage }
+            .collect {
+                topBarState.heightOffset = 0f
+                topBarState.contentOffset = 0f
+            }
+    }
+
     // 离线横幅盖两分支（手机 Scaffold / 平板 MainTabsScaffold），悬浮在顶部、零占位，
     // 内容不被挤压下移；放 NavHost 之外：进出二级页不重建，转场动画不受影响。
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier.fillMaxSize().then(
+            topBarScrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
+        )
+    ) {
+    CompositionLocalProvider(
+        LocalCompactHeight provides isCompactHeight,
+        LocalTopBarScrollBehavior provides topBarScrollBehavior,
+    ) {
     if (layoutType == NavigationSuiteType.NavigationBar) {        // 手机：Scaffold 与 NavHost 常驻，底栏只在主页 Tab 显示。
         // 注意：NavHost 绝不能放在 inMainTabs 的 if/else 两分支里各调一次——
         // 那样每次进出二级页都会重建 NavHost，内部 AnimatedContent 丢掉旧状态，
@@ -364,6 +407,7 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         // 启动自动检查的「发现新版本」弹窗：与离线横幅同层，手机/平板两条壳共用。
         // 订阅下沉到独立 composable（pendingUpdate 平时为 null，不重组整壳）。
         cn.debubu.tingbili.navigation.UpdatePromptSlot(mainViewModel)
+    } // CompositionLocalProvider
     }
 }
 

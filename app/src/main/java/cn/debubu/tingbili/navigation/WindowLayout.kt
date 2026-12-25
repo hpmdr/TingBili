@@ -3,6 +3,7 @@ package cn.debubu.tingbili.navigation
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_MEDIUM_LOWER_BOUND
 
 /**
@@ -17,6 +18,18 @@ import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_MEDIUM_LOW
  * 只在壳根部调用一次，结果显式下发 MainActivity / MainTabsScaffold，
  * 禁止各页面再自行读尺寸类做布局决策（叶子组件用自身约束，见 core.ui.centeredContentWidth）。
  */
+/**
+ * 高度档单点决策（与宽度决策并列，见 ADAPTIVE_PLAN 二期 C）：
+ * Compact 高（<480dp）= 手机横屏（16:9~21:9 高均 320~430dp）与竖屏分屏矮窗；
+ * 平板横屏高 600~840dp 属 Medium，不触发。矮窗时顶栏滚动收起、subtitle 单行化；
+ * ≥480dp 行为与改前一致。官方示例即以此分界决定是否显示 TopAppBar。
+ */
+@Composable
+fun rememberIsCompactHeight(): Boolean {
+    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
+    return !windowSizeClass.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND)
+}
+
 @Composable
 fun rememberMainNavigationSuiteType(): NavigationSuiteType {
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
