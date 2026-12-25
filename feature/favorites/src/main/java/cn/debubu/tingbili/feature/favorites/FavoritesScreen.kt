@@ -134,6 +134,7 @@ fun FavoritesScreen(
         topBar = {
             TingBiliTopAppBar(
                 title = "收藏",
+                compactScrollAway = false,
                 subtitle = if (loaded) {
                     "$manualCount 个收藏夹 · $bvCount 个 BV"
                 } else null,

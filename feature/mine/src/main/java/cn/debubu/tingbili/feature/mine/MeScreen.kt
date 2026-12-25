@@ -67,7 +67,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
+import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
@@ -125,14 +127,31 @@ fun MeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val compactHeight = LocalCompactHeight.current
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .centeredContentWidth()
-                .verticalScroll(rememberScrollState())
-                .background(MaterialTheme.colorScheme.background)
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (compactHeight) {
+                // 矮窗统一为 48dp 紧凑常驻标题栏：标题 + 明暗切换常驻，渐变头部作为滚动内容。
+                TingBiliTopAppBar(
+                    title = "我的",
+                    compactScrollAway = false,
+                    actions = {
+                        HeaderIconButton(
+                            icon = if (darkTheme) Icons.Filled.WbSunny else Icons.Filled.DarkMode,
+                            darkTheme = darkTheme,
+                            onClick = { vm.toggleDarkMode(darkTheme) },
+                        )
+                    },
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .centeredContentWidth()
+                    .verticalScroll(rememberScrollState())
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
         // ── 1. 沉浸式渐变头部 ─────────────────────────────
         MeHeader(
             darkTheme = darkTheme,
@@ -140,6 +159,7 @@ fun MeScreen(
             session = session,
             onToggleDark = { vm.toggleDarkMode(darkTheme) },
             onUserClick = { if (session == null) onOpenLogin() },
+            compact = compactHeight,
         )
 
         // ── 2. 悬浮四宫格数据卡:B站收藏/历史/稍后再看 + 本地缓存 ──
@@ -231,6 +251,7 @@ fun MeScreen(
             Spacer(Modifier.height(24.dp))
         }
         }
+        }
     }
 
     if (showLogoutConfirm) {
@@ -257,6 +278,7 @@ private fun MeHeader(
     session: cn.debubu.tingbili.data.bilibili.auth.BiliSession?,
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
+    compact: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     // 头部渐变同样由全局主题派生：浅色走主色容器→主色→次色，深色走表面层级
@@ -271,34 +293,41 @@ private fun MeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(gradient, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .statusBarsPadding()
-            .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 32.dp)
-    ) {
-        // 顶栏：左侧页标题 + 右侧明暗切换，两边都有东西就不“孤悬”了
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "我的",
-                color = onHeaderColor,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
-                fontWeight = FontWeight.ExtraBold
+            .then(if (compact) Modifier else Modifier.statusBarsPadding())
+            .padding(
+                start = 20.dp,
+                end = 12.dp,
+                top = if (compact) 12.dp else 4.dp,
+                bottom = if (compact) 24.dp else 32.dp,
             )
-            // offset 把 48dp 点击区的多余内边距补回视觉 20dp
-            Box(modifier = Modifier.offset(x = 8.dp)) {
-                // 明暗快捷切换：亮色显示月亮（点击切深色），深色显示太阳（点击切浅色）
-                HeaderIconButton(
-                    icon = if (darkTheme) Icons.Filled.WbSunny else Icons.Filled.DarkMode,
-                    darkTheme = darkTheme,
-                    onClick = onToggleDark
+    ) {
+        if (!compact) {
+            // 顶栏：左侧页标题 + 右侧明暗切换，两边都有东西就不“孤悬”了
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "我的",
+                    color = onHeaderColor,
+                    fontSize = 22.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
+                // offset 把 48dp 点击区的多余内边距补回视觉 20dp
+                Box(modifier = Modifier.offset(x = 8.dp)) {
+                    // 明暗快捷切换：亮色显示月亮（点击切深色），深色显示太阳（点击切浅色）
+                    HeaderIconButton(
+                        icon = if (darkTheme) Icons.Filled.WbSunny else Icons.Filled.DarkMode,
+                        darkTheme = darkTheme,
+                        onClick = onToggleDark
+                    )
+                }
             }
-        }
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
+        }
 
         // 用户信息：头像 + 三行左对齐文字（昵称 / UID / 收听时长）
         // 三行共用同一个 Column(Start)，pill 只包内容不撑满，左边缘天然对齐

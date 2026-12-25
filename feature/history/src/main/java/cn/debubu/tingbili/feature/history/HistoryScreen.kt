@@ -93,6 +93,7 @@ fun HistoryScreen(
         topBar = {
             TingBiliTopAppBar(
                 title = "本地历史记录",
+                compactScrollAway = false,
                 subtitle = if (list.isNotEmpty()) "共 ${list.size} 条播放记录" else null,
                 actions = {
                     if (list.isNotEmpty()) {

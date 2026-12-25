@@ -1,7 +1,13 @@
 package cn.debubu.tingbili.core.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,9 +15,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 /**
  * 壳层单点下发的矮窗策略（ADAPTIVE_PLAN 二期 C）：
@@ -30,9 +40,29 @@ fun TingBiliTopAppBar(
     subtitle: String? = null,
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    /**
+     * 矮窗下是否沿用壳层共享的 enterAlways 滚动收起。
+     * false = 矮窗下改为 48dp 紧凑常驻单行顶栏（首页一级 Tab 的收藏/历史/我的使用），
+     * 其余二级页保持原有上滑收起行为。
+     */
+    compactScrollAway: Boolean = true,
 ) {
     val compactHeight = LocalCompactHeight.current
-    val scrollBehavior = LocalTopBarScrollBehavior.current.takeIf { compactHeight }
+    val sharedScrollBehavior = LocalTopBarScrollBehavior.current
+    if (compactHeight && !compactScrollAway) {
+        // 壳层根 Box 仍挂着 enterAlways 的 nestedScroll 连接；无人设置 heightOffsetLimit 时
+        // 它默认 -Float.MAX_VALUE 会吃掉页面滚动。紧凑常驻形态把共享状态限位归零（不消费滚动）。
+        SideEffect {
+            sharedScrollBehavior?.state?.let { state ->
+                state.heightOffsetLimit = 0f
+                state.heightOffset = 0f
+                state.contentOffset = 0f
+            }
+        }
+        CompactPinnedTopAppBar(title, navigationIcon, actions)
+        return
+    }
+    val scrollBehavior = sharedScrollBehavior.takeIf { compactHeight }
     // 矮窗顶栏单行化：subtitle 在 Compact 时不进顶栏（计数类由列表头部行承接；
     // 视频标题类页面内容本身已有标题），避免两行标题再吃掉 18dp 级别的高度。
     val effectiveSubtitle = subtitle.takeUnless { compactHeight }
@@ -61,7 +91,43 @@ fun TingBiliTopAppBar(
         navigationIcon = { navigationIcon?.invoke() },
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = MaterialTheme.colorScheme.background,
+            // 收起态默认取 surfaceContainer（纯黑主题下是 #121212，深灰/动态取色还会带色相），
+            // 会与背景形成一条色带；顶栏 chrome 始终跟页面背景保持一致。
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
         )
     )
+}
+
+/**
+ * 矮窗紧凑常驻顶栏：48dp 单行 + statusBarsPadding，背景始终跟随 colorScheme.background。
+ * 动作按钮保持 48dp 触摸目标；标题单行省略。
+ */
+@Composable
+private fun CompactPinnedTopAppBar(
+    title: String,
+    navigationIcon: (@Composable () -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .height(48.dp)
+            .padding(start = if (navigationIcon == null) 16.dp else 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        navigationIcon?.invoke()
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        actions()
+    }
 }
