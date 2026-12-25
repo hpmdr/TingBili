@@ -103,15 +103,37 @@
 - 风险：一次性搬移过大；若单提交过大，拆成 2-3 个提交（先布局三文件，再组件/歌词/弹层）。
 
 ### Phase 2：收口布局判定 + 修复覆盖缺口 + 清死代码
-- [ ] 用统一 `PlayerLayoutMode` 替换播放页内散落的 `840.dp` / `480.dp` 判断；
+- [x] 用统一 `PlayerLayoutMode` 替换播放页内散落的 `840.dp` / `480.dp` 判断；
   与壳层尺寸类口径对齐（优先官方 `WindowSizeClass` 常量/高度档）。
-- [ ] 新判定覆盖：高 Compact（<480dp）时，宽 ≥ 600dp（官方 Medium）走矮窗横屏；
+  实际：`PlayerScreen.kt` 新增 `PlayerLayoutMode`（SINGLE_PANE / SUPPORTING_PANE / COMPACT_LANDSCAPE /
+  COMPACT_NARROW）与纯函数 `resolvePlayerLayoutMode(widthDp, heightDp, lyricFullscreen)`，使用官方
+  `HEIGHT_DP_MEDIUM_LOWER_BOUND`(480) / `WIDTH_DP_MEDIUM_LOWER_BOUND`(600) / `WIDTH_DP_EXPANDED_LOWER_BOUND`(840)；
+  `feature:player` 显式补 `androidx.window:window-core:1.5.0` 依赖（`libs.versions.toml` 新增 alias）。
+- [x] 新判定覆盖：高 Compact（<480dp）时，宽 ≥ 600dp（官方 Medium）走矮窗横屏；
   宽 < 600dp 的矮窗走新增紧凑单列 + 滚动兜底（可放 `PlayerLayoutCompactLandscape.kt` 同文件）。
-- [ ] 删除 `mainScrollState`、`else` 分支内不可达的 `compactTwoPane` 条件及旧兜底。
-- [ ] 为布局判定纯函数增加单测（可测试同文件的 `internal` 函数，不必为此单独建文件），覆盖：
+  实际：新增 `PlayerCompactNarrowLayout`（同文件）：紧凑顶栏/封面高度上限/章节行/紧凑进度/紧凑播控/
+  限高字幕卡/紧凑辅助栏，垂直滚动兜底、保留状态栏；同时抽出紧凑顶栏、章节行、播控行三个私有 helper
+  供 COMPACT_LANDSCAPE 与 COMPACT_NARROW 共用，消除重复。
+- [x] 删除 `mainScrollState`、`else` 分支内不可达的 `compactTwoPane` 条件及旧兜底。
+  实际：`PlayerLayoutSinglePane.kt` 删除 `compactTwoPane`/`mainScrollState`/`verticalScroll` 死逻辑，
+  `PlayerMainPane` 去掉 0.20f 兜底与紧凑间距分支；`PlayerTopBar` 移除不再使用的 `titleMaxLines` 参数。
+- [x] 为布局判定纯函数增加单测（可测试同文件的 `internal` 函数，不必为此单独建文件），覆盖：
   904×407、640×360、568×320、800×1280、1280×800、840×450、840×480、
   360×640、分屏/自由窗口典型尺寸、`lyricFullscreen=true/false`。
+  实际：新增 `PlayerLayoutPolicyTest.kt` 5 组用例，含 600/599 宽边界、479/480 高边界、839/840 宽边界、
+  1280×480、480×400、360×320 及全覆盖歌词分支。
 - 验收：新增单测绿；debug 包真机竖屏/手机横屏回归；窄窗场景（若有分屏/自由窗口）人工验证。
+  实际：`:feature:player:testDebugUnitTest`（含新增策略 5 用例）通过；真机 duchamp 验证：
+  - 真实竖屏 407×904、横屏 904×407 回归通过；
+  - `wm size 1080x1920` + 旋转 1 模拟旧 16:9 手机横屏 640×360dp：走 COMPACT_LANDSCAPE，
+    沉浸双栏内容完整；
+  - `wm size 1704x960`（568×320dp）验证 COMPACT_NARROW：紧凑单列，状态栏保留，`android input scroll`
+    可滚到辅助栏并点开「播放信息」浮层；
+  - **过程中发现并修复**：MainActivity 壳层在高度 Compact 时全局挂载 `enterAlwaysScrollBehavior`
+    nestedScroll，但播放页无 M3 TopAppBar 设置 `heightOffsetLimit`（默认 -Float.MAX_VALUE），
+    会把播放页内 `verticalScroll` 全部吃掉导致 COMPACT_NARROW 滚不动；改为播放目的地不创建/不挂该
+    行为（`onPlayerRoute` 判断），修复后窄窗滚动正常，竖屏/横屏复验无回归；
+  - 测试结束已 `wm size reset`、恢复自动旋转/方向、暂停播放、返回首页。`:app:lintDebug` + `assembleDebug` 通过。
 - 行为变化点：老手机横屏与窄矮窗从「溢出单列」变为有明确紧凑布局——这是预期修复。
 
 ### Phase 3：沉浸、Insets 与状态健壮性
@@ -154,4 +176,5 @@
 | 2026-12-25 | Phase 0 | 完成 | 完成播放页静态审计；建立本计划文档与进度格式；**尚未修改任何业务代码** | 只读审计，无构建 | — |
 | 2026-12-25 | Phase 0 | 补充 | 按用户质疑复核拆文件粒度并查官方文档（Kotlin Coding conventions、Android Kotlin style guide、Android architecture recommendations）：官方无固定文件数要求，Kotlin 鼓励紧密相关声明同文件且文件不宜超几百行。将原 9 文件方案下调为推荐 7 文件（6 文件亦可），仍待用户拍板 | 文档调研，无构建 | — |
 | 2026-12-25 | 编码规则 | 完成 | 新建 `docs/CODING_STYLE.md`：汇总官方 Kotlin/Android/Compose 规则为本项目编码参考（文件组织、可见性、Compose 状态提升、自适应、无障碍、验证门禁、官方来源链接） | 文档 | — |
-| 2026-12-25 | Phase 1 | 完成 | 按 7 文件方案纯重构：新建 `PlayerLayoutCompactLandscape.kt`、`PlayerLayoutSinglePane.kt`（含共享 `PlayerMainPane`）、`PlayerLayoutSupportingPane.kt`、`PlayerComponents.kt`、`PlayerLyricsPanes.kt`、`PlayerSheets.kt`；`PlayerScreen.kt` 3183→434 行，只留入口/状态/弹层宿主/布局分发；新增内部 `PlayerLayoutActions` 聚合回调；跨文件共享声明改 `internal`；保留原阈值与布局结构（未改行为），从 `PlayerScreen.kt` 顶部移除已迁走代码对应的 `mainScrollState`；因布局需要补传 `qualityLabel`；`sleepLabel` 改 `internal`（Sheets 定时文案共用）；清理 3 处仅注释/全限定引用导致的未使用 import | `:feature:player:compileDebugKotlin` 通过；`assembleDebug :feature:player:testDebugUnitTest` 通过；`:feature:player:lintDebug` 通过；真机 duchamp 无线验证：全新安装（旧包签名不一致已卸载）→ 竖屏播放/布局正常 → 横屏进入沉浸双栏、状态栏隐藏、打开「播放设置」浮层正常/返回不漏退 → 旋回竖屏恢复；测试后已暂停播放、恢复自动旋转/方向、返回首页 | 本次提交 |
+| 2026-12-25 | Phase 1 | 完成 | 按 7 文件方案纯重构：新建 `PlayerLayoutCompactLandscape.kt`、`PlayerLayoutSinglePane.kt`（含共享 `PlayerMainPane`）、`PlayerLayoutSupportingPane.kt`、`PlayerComponents.kt`、`PlayerLyricsPanes.kt`、`PlayerSheets.kt`；`PlayerScreen.kt` 3183→434 行，只留入口/状态/弹层宿主/布局分发；新增内部 `PlayerLayoutActions` 聚合回调；跨文件共享声明改 `internal`；保留原阈值与布局结构（未改行为），从 `PlayerScreen.kt` 顶部移除已迁走代码对应的 `mainScrollState`；因布局需要补传 `qualityLabel`；`sleepLabel` 改 `internal`（Sheets 定时文案共用）；清理 3 处仅注释/全限定引用导致的未使用 import | `:feature:player:compileDebugKotlin` 通过；`assembleDebug :feature:player:testDebugUnitTest` 通过；`:feature:player:lintDebug` 通过；真机 duchamp 无线验证：全新安装（旧包签名不一致已卸载）→ 竖屏播放/布局正常 → 横屏进入沉浸双栏、状态栏隐藏、打开「播放设置」浮层正常/返回不漏退 → 旋回竖屏恢复；测试后已暂停播放、恢复自动旋转/方向、返回首页 | e847430f |
+| 2026-12-25 | Phase 2 | 完成 | 新增 `PlayerLayoutMode` 纯函数判定（官方 WindowSizeClass 断点常量，`feature:player` 显式加 `window-core:1.5.0`）替换页面内 840/480 散落判断；新增 `PlayerCompactNarrowLayout`（窄矮窗单列+滚动，详见 Phase 2 节）并抽出紧凑顶栏/章节行/播控行共用 helper；清理 `PlayerMainPane` 的 compactTwoPane 死代码与 `mainScrollState`/`titleMaxLines`；新增 `PlayerLayoutPolicyTest` 5 组策略用例；修复真机发现的壳层 nestedScroll 在播放页吃掉滚动事件问题（MainActivity 播放目的地不挂 topbar scroll behavior） | `:feature:player:compileDebugKotlin`、`assembleDebug`、`:feature:player:testDebugUnitTest`（新增 5 用例全绿）、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：真实竖屏/横屏回归通过；`wm size 1080x1920` 旋转模拟 640×360 走 COMPACT_LANDSCAPE 完整；`wm size 1704x960` 模拟 568×320 走 COMPACT_NARROW 可滚动到辅助栏并打开播放信息浮层；修壳层滚动后复验正常；已恢复原显示尺寸/自动旋转/暂停播放/返回首页 | 本次提交 |

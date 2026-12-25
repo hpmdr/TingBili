@@ -21,6 +21,7 @@ datastore = "1.3.0"
 robolectric = "4.18.1"
 reorderable = "3.1.0"
 adaptive = "1.5.0"
+window = "1.5.0"
 junit = "4.13.2"
 androidx-test-core = "1.7.0"
 arch-core-testing = "2.2.0"
@@ -43,6 +44,7 @@ hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt"
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
 hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", version.ref = "hilt-navigation" }
 adaptive-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite", version.ref = "adaptive" }
+androidx-window-core = { module = "androidx.window:window-core", version.ref = "window" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }

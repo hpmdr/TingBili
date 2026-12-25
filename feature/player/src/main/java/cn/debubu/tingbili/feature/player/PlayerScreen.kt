@@ -28,7 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
+import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
+import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_MEDIUM_LOWER_BOUND
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.playbackCover
@@ -64,6 +68,47 @@ internal data class PlayerLayoutActions(
     val onEnterLyricFullscreen: () -> Unit,
     val onExitLyricFullscreen: () -> Unit,
 )
+
+internal enum class PlayerLayoutMode {
+    /** 单列竖排（竖屏、平板竖屏、窄窗），全屏歌词也走此模式的单列全屏分支 */
+    SINGLE_PANE,
+
+    /** 宽且高足够（≥840dp 宽、≥480dp 高）：主窗格 + 右侧字幕窗格 */
+    SUPPORTING_PANE,
+
+    /** 矮窗广窗（高 <480dp、宽 ≥600dp）：沉浸横屏双栏，如手机横屏 904×407、旧 16:9 手机横屏 640×360 */
+    COMPACT_LANDSCAPE,
+
+    /** 矮窗窄窗（高 <480dp、宽 <600dp）：紧凑单列 + 滚动兜底，覆盖小屏横屏/窄分屏/自由窗口 */
+    COMPACT_NARROW,
+}
+
+/**
+ * 播放页布局模式单点判定（纯函数，可单测）。
+ *
+ * 对齐官方 Window Size Class 断点：
+ * - 高 Compact：< [HEIGHT_DP_MEDIUM_LOWER_BOUND]（480dp）
+ * - 宽 Medium：≥ [WIDTH_DP_MEDIUM_LOWER_BOUND]（600dp）
+ * - 宽 Expanded：≥ [WIDTH_DP_EXPANDED_LOWER_BOUND]（840dp）
+ *
+ * 不按设备类型/方向判断；全屏歌词强制单列（由单列布局渲染全屏歌词分支）。
+ */
+internal fun resolvePlayerLayoutMode(
+    widthDp: Dp,
+    heightDp: Dp,
+    lyricFullscreen: Boolean,
+): PlayerLayoutMode {
+    if (lyricFullscreen) return PlayerLayoutMode.SINGLE_PANE
+    val heightCompact = heightDp < HEIGHT_DP_MEDIUM_LOWER_BOUND.dp
+    val widthMedium = widthDp >= WIDTH_DP_MEDIUM_LOWER_BOUND.dp
+    val widthExpanded = widthDp >= WIDTH_DP_EXPANDED_LOWER_BOUND.dp
+    return when {
+        heightCompact && widthMedium -> PlayerLayoutMode.COMPACT_LANDSCAPE
+        heightCompact -> PlayerLayoutMode.COMPACT_NARROW
+        widthExpanded -> PlayerLayoutMode.SUPPORTING_PANE
+        else -> PlayerLayoutMode.SINGLE_PANE
+    }
+}
 
 @Composable
 fun PlayerScreen(
@@ -182,11 +227,13 @@ fun PlayerScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
-            // 布局判定暂时保留原阈值（Phase 1 纯重构不改行为；Phase 2 再统一收口）
-            val twoPane = !lyricFullscreen && maxWidth >= 840.dp
             val paneMaxWidth = maxWidth
             val paneMaxHeight = maxHeight
-            val compactTwoPane = twoPane && paneMaxHeight < 480.dp
+            val layoutMode = resolvePlayerLayoutMode(
+                widthDp = maxWidth,
+                heightDp = maxHeight,
+                lyricFullscreen = lyricFullscreen,
+            )
             val actions = PlayerLayoutActions(
                 onBack = onBack,
                 onMoreClick = { showMoreSheet = true },
@@ -213,8 +260,8 @@ fun PlayerScreen(
                 onEnterLyricFullscreen = { lyricFullscreen = true },
                 onExitLyricFullscreen = { lyricFullscreen = false },
             )
-            when {
-                compactTwoPane -> PlayerCompactLandscapeLayout(
+            when (layoutMode) {
+                PlayerLayoutMode.COMPACT_LANDSCAPE -> PlayerCompactLandscapeLayout(
                     vm = vm,
                     trackUi = trackUi,
                     lyrUi = lyrUi,
@@ -226,7 +273,20 @@ fun PlayerScreen(
                     undoJump = undoJump,
                     actions = actions,
                 )
-                twoPane -> PlayerSupportingPaneLayout(
+                PlayerLayoutMode.COMPACT_NARROW -> PlayerCompactNarrowLayout(
+                    vm = vm,
+                    trackUi = trackUi,
+                    lyrUi = lyrUi,
+                    headerTitle = headerTitle,
+                    coverModel = coverModel,
+                    progressFlow = progressFlow,
+                    qualityLabel = qualityLabel,
+                    isFavorite = isDefaultFavorite,
+                    undoJump = undoJump,
+                    paneMaxHeight = paneMaxHeight,
+                    actions = actions,
+                )
+                PlayerLayoutMode.SUPPORTING_PANE -> PlayerSupportingPaneLayout(
                     vm = vm,
                     trackUi = trackUi,
                     lyrUi = lyrUi,
@@ -240,7 +300,7 @@ fun PlayerScreen(
                     paneMaxHeight = paneMaxHeight,
                     actions = actions,
                 )
-                else -> PlayerSinglePaneLayout(
+                PlayerLayoutMode.SINGLE_PANE -> PlayerSinglePaneLayout(
                     vm = vm,
                     trackUi = trackUi,
                     lyrUi = lyrUi,

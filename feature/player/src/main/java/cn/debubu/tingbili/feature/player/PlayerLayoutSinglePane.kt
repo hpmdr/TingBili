@@ -1,8 +1,6 @@
 package cn.debubu.tingbili.feature.player
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,16 +57,12 @@ internal fun PlayerMainPane(
     paneMaxHeight: Dp,
     actions: PlayerLayoutActions,
 ) {
-    val compactTwoPane = false
-    val mainScrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .then(
                 if (twoPane) Modifier.fillMaxHeight().fillMaxWidth(0.62f)
                 else Modifier.fillMaxSize()
             )
-            // 矮窗横屏：主窗格可滚兜底（高度不足时辅助栏靠滚到达；常规不滚到）
-            .then(if (compactTwoPane) Modifier.verticalScroll(mainScrollState) else Modifier)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp),
@@ -78,10 +72,9 @@ internal fun PlayerMainPane(
             title = headerTitle,
             onMoreClick = actions.onMoreClick,
             onBack = actions.onBack,
-            titleMaxLines = if (compactTwoPane) 1 else 2,
         )
 
-        Spacer(Modifier.height(if (compactTwoPane) 6.dp else 12.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (!lyricFullscreen) {
             AsyncImage(
@@ -92,9 +85,8 @@ internal fun PlayerMainPane(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 双窗格时封面高度封顶：平板(高≥480)放行到 48% 窗高让封面响应式占高、把章节/进度自然下推（再高辅助栏出屏，实测调）
-                    // 矮窗已走下方三栏分支，此处 0.20 仅作兜底
                     .then(
-                        if (twoPane) Modifier.heightIn(max = paneMaxHeight * if (compactTwoPane) 0.20f else 0.48f)
+                        if (twoPane) Modifier.heightIn(max = paneMaxHeight * 0.48f)
                         else Modifier
                     )
                     .aspectRatio(16f / 9f, matchHeightConstraintsFirst = twoPane)
@@ -107,7 +99,7 @@ internal fun PlayerMainPane(
                     ),
             )
 
-            Spacer(Modifier.height(if (compactTwoPane) 6.dp else 12.dp))
+            Spacer(Modifier.height(12.dp))
 
             // 章节标题行：左标题列吃剩余宽度（weight=1f，最多两行省略），
             // 右侧爱心固定 48dp 再长也挤不动；点标题进章节目录看全文。
@@ -129,12 +121,12 @@ internal fun PlayerMainPane(
 
         // 音源错误不再放字幕卡上方（张冠李戴）：阻塞式失败走下面的 PlaybackErrorDialog，
         // 非阻塞断网走顶部全局横幅。字幕卡只显字幕自己的状态。
-        Spacer(Modifier.height(if (compactTwoPane) 6.dp else 12.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (!lyricFullscreen && twoPane) {
             // 字幕已分到右侧窗格：主窗格此区只留弹性空格，把进度/控件推到底部。
             // 矮窗滚动模式禁 weight（无限高约束下会崩），改固定小空格靠滚兜底。
-            if (compactTwoPane) Spacer(Modifier.height(12.dp)) else Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
         } else if (!lyricFullscreen) {
             Box(
                 modifier = Modifier

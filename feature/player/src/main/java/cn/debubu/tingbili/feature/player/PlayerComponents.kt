@@ -232,8 +232,6 @@ internal fun PlayerTopBar(
     title: String,
     onMoreClick: () -> Unit,
     onBack: () -> Unit,
-    // 矮窗横屏双窗格时限 1 行：给底部控件腾高度（见 compactTwoPane）
-    titleMaxLines: Int = 2,
 ) {
     Box(
         modifier = Modifier
@@ -261,7 +259,7 @@ internal fun PlayerTopBar(
             ),
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
-            maxLines = titleMaxLines,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.Center)

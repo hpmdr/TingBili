@@ -41,6 +41,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.material3)
+    implementation(libs.androidx.window.core)
     implementation(libs.navigation.compose)
     implementation(libs.paging.compose)
     implementation(libs.coil.compose)

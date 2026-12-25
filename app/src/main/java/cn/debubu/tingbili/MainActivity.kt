@@ -275,12 +275,16 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
     // 切目的地/切 Tab 时重置偏移（新页顶栏从展开开始）。滚动连接挂根 Box（见下），
     // 与手机壳既有的 mini 收起连接同链共存（两者 onPreScroll 都不消费事件）。
     val isCompactHeight = rememberIsCompactHeight()
-    val topBarState = rememberTopAppBarState()
-    val topBarScrollBehavior = if (isCompactHeight) {
-        TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
-    } else null
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val destination = navBackStackEntry?.destination
+    // 播放页不渲染 TingBiliTopAppBar，矮窗下若仍挂壳层的 enterAlways 连接，会因无人设定
+    // heightOffsetLimit（仍为 -Float.MAX_VALUE）把页内 verticalScroll 的滚动全部吃掉，
+    // 导致窄矮窗播放页（COMPACT_NARROW）滚不动。故播放目的地不创建/不挂该行为。
+    val onPlayerRoute = destination?.hierarchy?.any { it.hasRoute<PlayerRoute>() } == true
+    val topBarState = rememberTopAppBarState()
+    val topBarScrollBehavior = if (isCompactHeight && !onPlayerRoute) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
+    } else null
     // hierarchy 遍历 + hasRoute 每次重组都要分配；只在导航目标变化时重算（REVIEW_REPORT C-04）
     val (inMainTabs, showMiniPlayer) = remember(destination) {
         // 全局 mini：除全屏播放页/登录页外，二级页（详情、UP、设置…）也常驻，
