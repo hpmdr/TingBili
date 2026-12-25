@@ -645,18 +645,21 @@ private fun PlaybackProgressBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 每端文字自带surface底盖住身后线段，中段线条照常可见；
-                    // 左侧吃剩余宽度并单行省略，避免大字体/窄栏下与右侧剩余时间重叠。
-                    Text(
-                        text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(MaterialTheme.colorScheme.surface),
-                    )
+                    // 左侧 Box 吃剩余宽度（透明），内部文字只按自身宽度铺底并单行省略，
+                    // 避免整段剩余宽度被底色盖住导致中间进度线消失，也避免与右侧时间重叠。
+                    Box(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .background(MaterialTheme.colorScheme.surface),
+                        )
+                    }
                     Text(
                         text = "-${formatMs(remainingMs)}",
                         style = MaterialTheme.typography.labelSmall,
