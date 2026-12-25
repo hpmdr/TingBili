@@ -352,24 +352,44 @@ fun PlayerScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable { showSubtitleSheet = true }
-                        .semantics {
-                            contentDescription =
-                                "字幕切换：${lyrUi.subtitleLabel ?: "字幕"}"
-                        }
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                // 与竖屏字幕卡头同款：CC图标 + 当前轨道名（轨道名自带语言与（AI）标注）+ 多轨时SwapHoriz提示可切换
+                val canSwitchSubtitle =
+                    lyrUi.subtitleLoadState == SubtitleLoadState.Ready &&
+                        lyrUi.subtitleTracks.size > 1
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = if (canSwitchSubtitle) {
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { showSubtitleSheet = true }
+                            .semantics { contentDescription = "切换字幕" }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    } else {
+                        Modifier
+                    },
                 ) {
+                    Icon(
+                        imageVector = Icons.Filled.ClosedCaption,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "CC",
+                        text = lyrUi.subtitleLabel ?: "字幕",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                     )
+                    if (canSwitchSubtitle) {
+                        Spacer(Modifier.width(2.dp))
+                        Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(4.dp))
                 IconButton(onClick = { showMoreSheet = true }) {
