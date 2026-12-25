@@ -399,67 +399,132 @@ fun PlayerScreen(
                     )
                 }
             }
-            // 中区：左封面+章节信息 / 右大面积字幕
-            Row(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp),
+            // 两分栏以封面为基准（用户2026-12-25纠正）：封面占左侧剩余垂直高度，按16:9由高度反推宽度；
+            // 左栏宽度由此确定，右栏字幕用剩余横向空间；所有图标固定尺寸不缩放
+            BoxWithConstraints(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.fillMaxHeight().fillMaxWidth(0.34f)) {
-                    // 封面响应式：吃满左栏除P名行外的全部剩余高度（窗高变化自动伸缩，不写死比例），Crop填满裁切
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                RoundedCornerShape(16.dp),
-                            ),
-                    ) {
-                        AsyncImage(
-                            placeholder = rememberCoverPlaceholderPainter(),
-                            model = coverModel,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = playerChapterLabel(
-                                    trackUi.track,
-                                    trackUi.currentIndex,
-                                    LocalShowQueueNumber.current,
+                // 左栏高度预算：章节行48（收藏钮高）+间隔8+紧凑进度24+播放按钮48 = 128dp，其余全给封面高
+                val coverHeight = (maxHeight - 128.dp).coerceAtLeast(0.dp)
+                val coverByHeight = coverHeight * (16f / 9f)
+                // 右栏字幕至少留160dp宽；封面超宽时以宽封顶，高度按比例回缩（下方weight间隔吸收差额）
+                val leftWidth = minOf(
+                    coverByHeight,
+                    (maxWidth - 16.dp - 160.dp).coerceAtLeast(0.dp),
+                )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    // 左栏：封面 / P名+UP主 / 进度 / 播放按钮，列宽 = 封面宽
+                    Column(modifier = Modifier.fillMaxHeight().width(leftWidth)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                    RoundedCornerShape(16.dp),
                                 ),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { showChapterSheet = true },
+                        ) {
+                            AsyncImage(
+                                placeholder = rememberCoverPlaceholderPainter(),
+                                model = coverModel,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
                             )
-                            // UP主放P名（章节名）下；字幕切换走顶栏CC芯片
-                            trackUi.track?.author?.takeIf { it.isNotBlank() }?.let { author ->
+                        }
+                        // 封面被宽度封顶时高度按比例缩小，差额由这段弹性间隔吸收，章节行起始终贴底
+                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "UP主 · $author",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    text = playerChapterLabel(
+                                        trackUi.track,
+                                        trackUi.currentIndex,
+                                        LocalShowQueueNumber.current,
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp),
+                                    modifier = Modifier.clickable { showChapterSheet = true },
+                                )
+                                // UP主放P名（章节名）下
+                                trackUi.track?.author?.takeIf { it.isNotBlank() }?.let { author ->
+                                    Text(
+                                        text = "UP主 · $author",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                            }
+                            FavoriteHeartButton(
+                                isFavorite = isDefaultFavorite,
+                                onClick = { vm.toggleDefaultFavorite() },
+                                onLongClick = { showFavoriteSheet = true },
+                            )
+                        }
+                        ProgressBarSection(
+                            vm = vm,
+                            enabled = !trackUi.isLoading,
+                            compact = true,
+                        )
+                        // 播放按钮行：宽度齐平左栏（封面宽），SpaceBetween两端对齐封面边缘，图标固定尺寸
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val sideIconColor = LocalContentColor.current
+                            IconButton(onClick = { vm.previous() }, enabled = !trackUi.isLoading) {
+                                Icon(
+                                    imageVector = Icons.Default.SkipPrevious,
+                                    contentDescription = "上一首",
+                                    tint = sideIconColor,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                            IconButton(onClick = { vm.skipBackward() }, enabled = !trackUi.isLoading) {
+                                SkipIcon(
+                                    seconds = trackUi.stepSec,
+                                    forward = false,
+                                    contentDescription = "后退${trackUi.stepSec}秒",
+                                    color = sideIconColor,
+                                )
+                            }
+                            PlayPauseButton(
+                                isPlaying = trackUi.isPlaying,
+                                isLoading = trackUi.isLoading,
+                                onClick = vm::toggle,
+                                compact = true,
+                            )
+                            IconButton(onClick = { vm.skipForward() }, enabled = !trackUi.isLoading) {
+                                SkipIcon(
+                                    seconds = trackUi.stepSec,
+                                    forward = true,
+                                    contentDescription = "前进${trackUi.stepSec}秒",
+                                    color = sideIconColor,
+                                )
+                            }
+                            IconButton(onClick = { vm.next() }, enabled = !trackUi.isLoading) {
+                                Icon(
+                                    imageVector = Icons.Default.SkipNext,
+                                    contentDescription = "下一首",
+                                    tint = sideIconColor,
+                                    modifier = Modifier.size(26.dp),
                                 )
                             }
                         }
-                        FavoriteHeartButton(
-                            isFavorite = isDefaultFavorite,
-                            onClick = { vm.toggleDefaultFavorite() },
-                            onLongClick = { showFavoriteSheet = true },
-                        )
                     }
-                }
-                Spacer(Modifier.width(16.dp))
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Spacer(Modifier.width(16.dp))
+                    // 右栏：字幕吃剩余横向空间，其他5个按钮齐平右栏宽，无边框
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (lyrUi.subtitleLoadState == SubtitleLoadState.Ready) {
                         FullscreenLyricsList(
                             state = lyrUi,
@@ -523,64 +588,7 @@ fun PlayerScreen(
                             },
                         )
                     }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            // 底部无边框：全宽进度行 + 与上部两栏同宽对齐的按钮行（左播放按钮齐平左栏、右其他5按钮齐平右栏），不再套卡片边框浪费高度
-            ProgressBarSection(vm = vm, enabled = !trackUi.isLoading, compact = true)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // 播放操作按钮：宽度与左栏封面列一致（同0.34比例、同16dp中间隔），SpaceBetween两端齐平
-                Row(
-                    modifier = Modifier.fillMaxWidth(0.34f),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val sideIconColor = LocalContentColor.current
-                    IconButton(onClick = { vm.previous() }, enabled = !trackUi.isLoading) {
-                        Icon(
-                            imageVector = Icons.Default.SkipPrevious,
-                            contentDescription = "上一首",
-                            tint = sideIconColor,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                    IconButton(onClick = { vm.skipBackward() }, enabled = !trackUi.isLoading) {
-                        SkipIcon(
-                            seconds = trackUi.stepSec,
-                            forward = false,
-                            contentDescription = "后退${trackUi.stepSec}秒",
-                            color = sideIconColor,
-                        )
-                    }
-                    PlayPauseButton(
-                        isPlaying = trackUi.isPlaying,
-                        isLoading = trackUi.isLoading,
-                        onClick = vm::toggle,
-                        compact = true,
-                    )
-                    IconButton(onClick = { vm.skipForward() }, enabled = !trackUi.isLoading) {
-                        SkipIcon(
-                            seconds = trackUi.stepSec,
-                            forward = true,
-                            contentDescription = "前进${trackUi.stepSec}秒",
-                            color = sideIconColor,
-                        )
-                    }
-                    IconButton(onClick = { vm.next() }, enabled = !trackUi.isLoading) {
-                        Icon(
-                            imageVector = Icons.Default.SkipNext,
-                            contentDescription = "下一首",
-                            tint = sideIconColor,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-                    // 与上部两栏之间同16dp间隔；aux区占右栏全部宽度（5按钮SpaceEvenly齐平右栏）
-                    Spacer(Modifier.width(16.dp))
-                    Box(modifier = Modifier.weight(1f)) {
+                        }
                         PlayerAuxBarSection(
                             vm = vm,
                             playbackMode = trackUi.playbackMode,
@@ -595,6 +603,7 @@ fun PlayerScreen(
                             showDivider = false,
                         )
                     }
+                }
             }
         }
     } else {
