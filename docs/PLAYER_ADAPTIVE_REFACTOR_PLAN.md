@@ -137,13 +137,42 @@
 - 行为变化点：老手机横屏与窄矮窗从「溢出单列」变为有明确紧凑布局——这是预期修复。
 
 ### Phase 3：沉浸、Insets 与状态健壮性
-- [ ] 横屏安全区补 `displayCutoutPadding` / `safeDrawingPadding`，验证左右挖孔不遮挡。
-- [ ] 状态栏隐藏策略：用 `findActivity()` 取窗口；保存并恢复原 `systemBarsBehavior`；
+- [x] 横屏安全区补 `displayCutoutPadding` / `safeDrawingPadding`，验证左右挖孔不遮挡。
+  实际：`PlayerComponents.kt` 新增 `Modifier.playerSafeInsetsPadding()`，统一应用
+  `WindowInsets.systemBars.union(WindowInsets.displayCutout)` 到单列主窗格、宽屏双窗格、
+  紧凑横屏与紧凑窄窗全部布局；不直接用 `safeDrawingPadding` 是因为它包含 IME，播放页基线无输入框，
+  键盘由页内弹层根节点自己消费，避免定时弹层键盘弹起时底层页面跟着缩放；`SheetOverlayHost`
+  内层容器同步补 `WindowInsets.navigationBars.union(WindowInsets.displayCutout)`，窄横屏弹层也不压挖孔。
+  真机验证：横屏旋转 1 挖孔在左 120px，顶栏返回热区 x=168（120+16dp 边距），旋转 3 挖孔在右 120px，
+  「播放设置」热区右缘 2544（2712-120-48）；568×320dp 窄窗挖孔左 75px 时弹层左缘 75、标题 x=210 不遮挡。
+- [x] 状态栏隐藏策略：用 `findActivity()` 取窗口；保存并恢复原 `systemBarsBehavior`；
   评估隐藏状态栏是否只应在明确的沉浸播放形态生效（当前按矮窗形状隐藏）。
-- [ ] 检查状态栏临时呼出（swipe）时 `statusBarsPadding` 是否造成整体跳动。
-- [ ] 评估弹层开关状态是否需要 `rememberSaveable`。
+  实际：`core:ui` 的 `findActivity()` 改为公开复用；`PlayerLayoutCompactLandscapeLayout` 改用它取
+  `window`，进入前保存 `controller.systemBarsBehavior`，设置为 `SHOW_TRANSIENT_BARS_BY_SWIPE` 并隐藏
+  状态栏，`onDispose` 时先 `show(statusBars)` 再恢复原 `systemBarsBehavior`。
+  评估结论：**维持现有产品策略不改**（仅 `COMPACT_LANDSCAPE`：高<480dp 且宽≥600dp 隐藏状态栏；
+  窄矮窗 `COMPACT_NARROW` 保留状态栏；全屏歌词走单列保留状态栏），无需触发决策门。
+  真机验证：紧凑横屏 `dumpsys window` 的 `mLastBehavior=SHOW_TRANSIENT_BARS_BY_SWIPE`、statusBars
+  `visible=false`；退出/旋回竖屏恢复 `mLastBehavior=DEFAULT`、statusBars `visible=true`。
+- [x] 检查状态栏临时呼出（swipe）时 `statusBarsPadding` 是否造成整体跳动。
+  实际：横屏沉浸态从顶部下滑呼出瞬态状态栏时，systemui 状态栏节点出现，但播放页顶栏 bounds 保持
+  `[168,0][312,144]` 不变（y 仍为 0），瞬态栏走 overlay 不改变 insets，无整体跳动；测试后等待自动收起。
+- [x] 评估弹层开关状态是否需要 `rememberSaveable`。
+  实际：先改 `rememberSaveable` 真机验证时发现，手机旋转跨 600dp 时壳层在 `MainActivity` 的
+  NavigationBar 分支与 `MainTabsScaffold` 的 Rail 分支（两处 NavHost 调用点）间切换，目标页的
+  `rememberSaveable`（弹层开关、`lyricFullscreen`）会在客户端切到横屏时丢失；仅靠
+  `rememberSaveable` 不够稳。改为把 `lyricFullscreen` 与 8 个弹层开关放进 backstack entry 作用域的
+  `PlayerViewModel`（随配置变化与壳层分支切换存活；进程重建后回默认关闭），`PlayerScreen` 去掉对应
+  `rememberSaveable`。真机验证：竖屏打开「更多操作」旋到横屏浮层仍在、返回只关浮层不退出播放页，
+  旋回竖屏仍在；竖屏进全屏字幕旋到横屏仍保持全屏字幕单列；连拍两向旋转均正常。
+  记录：壳层双 NavHost 调用点导致的通用 rememberSaveable 丢失属既有壳层结构问题，本阶段未改壳层，
+  播放页自身状态已用 VM 规避；建议后续单独评估壳层 NavHost 调用点唯一化。
 - 验收：真机横屏状态栏/挖孔/弹层交互无异常，竖屏与平板无回归。
-- **决策门**：状态栏默认隐藏策略若需要改变，先写入文档并询问用户，不擅自改产品行为。
+  实际：真机 duchamp 验证通过：真实竖屏 407×904 回归；真实横屏 904×407 紧凑横屏（状态栏隐藏、
+  左右挖孔安全区、弹层与临时呼出状态栏无跳动）；`wm size 960x1704` + 旋转模拟 568×320dp 窄窗
+  弹层避开左侧挖孔；`wm density 320` + 横屏模拟 1356×610dp 宽屏双窗格（statusBars 可见、左挖孔
+  安全区生效、右侧字幕窗格完整）。测试结束已 `wm size/density reset`、`wm user-rotation free`、
+  恢复自动旋转与竖屏方向、暂停播放、返回桌面。
 
 ### Phase 4：无障碍与大字体
 - [ ] 进度条可点击区域提升到至少 48dp（可用透明命中区，不改变视觉线高度）。
@@ -178,3 +207,4 @@
 | 2026-12-25 | 编码规则 | 完成 | 新建 `docs/CODING_STYLE.md`：汇总官方 Kotlin/Android/Compose 规则为本项目编码参考（文件组织、可见性、Compose 状态提升、自适应、无障碍、验证门禁、官方来源链接） | 文档 | — |
 | 2026-12-25 | Phase 1 | 完成 | 按 7 文件方案纯重构：新建 `PlayerLayoutCompactLandscape.kt`、`PlayerLayoutSinglePane.kt`（含共享 `PlayerMainPane`）、`PlayerLayoutSupportingPane.kt`、`PlayerComponents.kt`、`PlayerLyricsPanes.kt`、`PlayerSheets.kt`；`PlayerScreen.kt` 3183→434 行，只留入口/状态/弹层宿主/布局分发；新增内部 `PlayerLayoutActions` 聚合回调；跨文件共享声明改 `internal`；保留原阈值与布局结构（未改行为），从 `PlayerScreen.kt` 顶部移除已迁走代码对应的 `mainScrollState`；因布局需要补传 `qualityLabel`；`sleepLabel` 改 `internal`（Sheets 定时文案共用）；清理 3 处仅注释/全限定引用导致的未使用 import | `:feature:player:compileDebugKotlin` 通过；`assembleDebug :feature:player:testDebugUnitTest` 通过；`:feature:player:lintDebug` 通过；真机 duchamp 无线验证：全新安装（旧包签名不一致已卸载）→ 竖屏播放/布局正常 → 横屏进入沉浸双栏、状态栏隐藏、打开「播放设置」浮层正常/返回不漏退 → 旋回竖屏恢复；测试后已暂停播放、恢复自动旋转/方向、返回首页 | e847430f |
 | 2026-12-25 | Phase 2 | 完成 | 新增 `PlayerLayoutMode` 纯函数判定（官方 WindowSizeClass 断点常量，`feature:player` 显式加 `window-core:1.5.0`）替换页面内 840/480 散落判断；新增 `PlayerCompactNarrowLayout`（窄矮窗单列+滚动，详见 Phase 2 节）并抽出紧凑顶栏/章节行/播控行共用 helper；清理 `PlayerMainPane` 的 compactTwoPane 死代码与 `mainScrollState`/`titleMaxLines`；新增 `PlayerLayoutPolicyTest` 5 组策略用例；修复真机发现的壳层 nestedScroll 在播放页吃掉滚动事件问题（MainActivity 播放目的地不挂 topbar scroll behavior） | `:feature:player:compileDebugKotlin`、`assembleDebug`、`:feature:player:testDebugUnitTest`（新增 5 用例全绿）、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：真实竖屏/横屏回归通过；`wm size 1080x1920` 旋转模拟 640×360 走 COMPACT_LANDSCAPE 完整；`wm size 1704x960` 模拟 568×320 走 COMPACT_NARROW 可滚动到辅助栏并打开播放信息浮层；修壳层滚动后复验正常；已恢复原显示尺寸/自动旋转/暂停播放/返回首页 | 本次提交 |
+| 2026-12-25 | Phase 3 | 完成 | 播放页统一安全区 `playerSafeInsetsPadding()`（systemBars ∪ displayCutout，不含 IME）应用到四套布局；`SheetOverlayHost` 面板容器补 navigationBars ∪ displayCutout 避让；`findActivity()` 公开复用，紧凑横屏进入时保存并在退出时恢复原 `systemBarsBehavior`；状态栏隐藏策略维持仅紧凑横屏（评估无需改产品行为）；弹层/全屏歌词状态由 `rememberSaveable` 改为挂到 backstack entry 作用域的 `PlayerViewModel`（真机发现壳层跨 600dp 切换 NavHost 分支会丢 rememberSaveable，VM 可规避；壳层双 NavHost 记录为后续独立项） | `assembleDebug`、`:feature:player:testDebugUnitTest`、`:feature:player:lintDebug`、`:app:lintDebug` 通过；真机 duchamp：横屏 rot1/rot3 左右挖孔 120px 安全区实测顶栏 bounds 正确；瞬态状态栏呼出顶栏 y 不变无跳动；`dumpsys` 验证 `mLastBehavior` 进入为 SHOW_TRANSIENT_BARS_BY_SWIPE、退出恢复 DEFAULT，statusBars 隐藏/显示正确；竖屏更多弹层旋横屏/旋回仍在且返回只关弹层；全屏字幕跨旋转保持；568×320 窄窗弹层避让挖孔；`wm density 320` 宽屏双窗格回归正常；已恢复 wm size/density、自动旋转、竖屏、暂停播放、返回桌面 | 本次提交 |

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -156,17 +155,17 @@ fun PlayerScreen(
     // 封面态不订阅 LocalShowQueueNumber。
     val headerTitle = playerHeaderTitle(trackUi.track, trackUi.sourceTitle, trackUi.sourceFolderId)
 
-    var lyricFullscreen by rememberSaveable { mutableStateOf(false) }
+    val lyricFullscreen = vm.lyricFullscreen
     // 全屏字幕时拦截返回：先退回封面态，再按一次才退出播放页
-    BackHandler(enabled = lyricFullscreen) { lyricFullscreen = false }
-    var showTimerSheet by remember { mutableStateOf(false) }
-    var showChapterSheet by remember { mutableStateOf(false) }
-    var showSubtitleSheet by remember { mutableStateOf(false) }
-    var showMoreSheet by remember { mutableStateOf(false) }
-    var showInfoSheet by remember { mutableStateOf(false) }
-    var showQualitySheet by remember { mutableStateOf(false) }
-    var showSpeedSheet by remember { mutableStateOf(false) }
-    var showFavoriteSheet by remember { mutableStateOf(false) }
+    BackHandler(enabled = lyricFullscreen) { vm.lyricFullscreen = false }
+    val showTimerSheet = vm.showTimerSheet
+    val showChapterSheet = vm.showChapterSheet
+    val showSubtitleSheet = vm.showSubtitleSheet
+    val showMoreSheet = vm.showMoreSheet
+    val showInfoSheet = vm.showInfoSheet
+    val showQualitySheet = vm.showQualitySheet
+    val showSpeedSheet = vm.showSpeedSheet
+    val showFavoriteSheet = vm.showFavoriteSheet
 
     // 歌词行跳转的撤销提示：误触跳走时 4s 内可一键回到原位置
     var undoJump by remember { mutableStateOf<JumpUndo?>(null) }
@@ -236,18 +235,18 @@ fun PlayerScreen(
             )
             val actions = PlayerLayoutActions(
                 onBack = onBack,
-                onMoreClick = { showMoreSheet = true },
-                onSwitchSubtitle = { showSubtitleSheet = true },
-                onChapterClick = { showChapterSheet = true },
-                onTimerClick = { showTimerSheet = true },
+                onMoreClick = { vm.showMoreSheet = true },
+                onSwitchSubtitle = { vm.showSubtitleSheet = true },
+                onChapterClick = { vm.showChapterSheet = true },
+                onTimerClick = { vm.showTimerSheet = true },
                 onQualityClick = {
                     vm.loadAudioOptions()
-                    showQualitySheet = true
+                    vm.showQualitySheet = true
                 },
-                onSpeedClick = { showSpeedSheet = true },
-                onInfoClick = { showInfoSheet = true },
+                onSpeedClick = { vm.showSpeedSheet = true },
+                onInfoClick = { vm.showInfoSheet = true },
                 onToggleFavorite = { vm.toggleDefaultFavorite() },
-                onFavoriteLongClick = { showFavoriteSheet = true },
+                onFavoriteLongClick = { vm.showFavoriteSheet = true },
                 onAuthorClick = { vm.openUpSpace(onUpClick) },
                 onSeekLyricLine = onSeekLyricLine,
                 onUndoJump = {
@@ -257,8 +256,8 @@ fun PlayerScreen(
                     }
                 },
                 onLoginClick = onLoginClick,
-                onEnterLyricFullscreen = { lyricFullscreen = true },
-                onExitLyricFullscreen = { lyricFullscreen = false },
+                onEnterLyricFullscreen = { vm.lyricFullscreen = true },
+                onExitLyricFullscreen = { vm.lyricFullscreen = false },
             )
             when (layoutMode) {
                 PlayerLayoutMode.COMPACT_LANDSCAPE -> PlayerCompactLandscapeLayout(
@@ -321,33 +320,33 @@ fun PlayerScreen(
     // 播放页弹窗统一走页内浮层外壳（横竖共用同一容器、同一份内容，与页面同窗口）：
     // 横屏沉浸隐藏状态栏不会被独立弹窗窗口打断，竖屏外观与原底部弹窗一致
     if (showFavoriteSheet && trackUi.track != null) {
-        SheetOverlayHost(onDismiss = { showFavoriteSheet = false }) {
+        SheetOverlayHost(onDismiss = { vm.showFavoriteSheet = false }) {
             FavoriteFolderSinglePickerContent(
                 title = "收藏到收藏夹",
                 subtitle = trackUi.track?.title,
                 folders = favoriteFolders.map {
                     FavoriteFolderOption(it.id, it.name, it.isDefault, it.checked)
                 },
-                onDismiss = { showFavoriteSheet = false },
+                onDismiss = { vm.showFavoriteSheet = false },
                 onToggle = { folderId ->
                     vm.toggleFavoriteFolder(folderId)
-                    showFavoriteSheet = false
+                    vm.showFavoriteSheet = false
                 },
                 onCreateFolder = { name ->
                     vm.createFavoriteFolderAndAdd(name)
-                    showFavoriteSheet = false
+                    vm.showFavoriteSheet = false
                 },
             )
         }
     }
 
     if (showTimerSheet) {
-        SheetOverlayHost(onDismiss = { showTimerSheet = false }) {
-            SleepTimerSheetSection(vm = vm, onDismiss = { showTimerSheet = false })
+        SheetOverlayHost(onDismiss = { vm.showTimerSheet = false }) {
+            SleepTimerSheetSection(vm = vm, onDismiss = { vm.showTimerSheet = false })
         }
     }
     if (showChapterSheet) {
-        SheetOverlayHost(onDismiss = { showChapterSheet = false }) {
+        SheetOverlayHost(onDismiss = { vm.showChapterSheet = false }) {
             ChapterSheetContent(
                 queue = trackUi.queue,
                 currentIndex = trackUi.currentIndex,
@@ -359,19 +358,19 @@ fun PlayerScreen(
                 onPlaybackModeChange = vm::setPlaybackMode,
                 onSelect = {
                     vm.playAt(it)
-                    showChapterSheet = false
+                    vm.showChapterSheet = false
                 },
             )
         }
     }
     if (showSubtitleSheet) {
-        SheetOverlayHost(onDismiss = { showSubtitleSheet = false }) {
+        SheetOverlayHost(onDismiss = { vm.showSubtitleSheet = false }) {
             SubtitleSheet(
                 tracks = lyrUi.subtitleTracks,
                 selectedIndex = lyrUi.subtitleIndex,
                 onSelect = {
                     vm.selectSubtitle(it)
-                    showSubtitleSheet = false
+                    vm.showSubtitleSheet = false
                 },
             )
         }
@@ -417,37 +416,37 @@ fun PlayerScreen(
         }
     }
     if (showMoreSheet) {
-        SheetOverlayHost(onDismiss = { showMoreSheet = false }) {
+        SheetOverlayHost(onDismiss = { vm.showMoreSheet = false }) {
             PlayerMoreSheetContent(
                 bv = trackUi.track?.bvid?.takeIf { it.isNotBlank() },
                 refreshing = isRefreshing,
                 onRefresh = { vm.refreshBv() },
                 onDetail = {
                     trackUi.track?.bvid?.takeIf { it.isNotBlank() }?.let(onDetailClick)
-                    showMoreSheet = false
+                    vm.showMoreSheet = false
                 },
                 onCopyBv = {
                     onCopyBv()
-                    showMoreSheet = false
+                    vm.showMoreSheet = false
                 },
                 onOpenInBili = {
                     onOpenInBili()
-                    showMoreSheet = false
+                    vm.showMoreSheet = false
                 },
                 onSubtitleSettings = {
-                    showMoreSheet = false
+                    vm.showMoreSheet = false
                     onSubtitleSettingsClick()
                 },
                 onCoverSettings = {
-                    showMoreSheet = false
+                    vm.showMoreSheet = false
                     onCoverSettingsClick()
                 },
                 onShuffleRepeat = {
-                    showMoreSheet = false
+                    vm.showMoreSheet = false
                     onShuffleRepeatSettingsClick()
                 },
                 onSettings = {
-                    showMoreSheet = false
+                    vm.showMoreSheet = false
                     onSettingsClick()
                 },
             )
@@ -455,7 +454,7 @@ fun PlayerScreen(
     }
     if (showInfoSheet) {
         val pipelineInfo by vm.pipelineInfo.collectAsStateWithLifecycle()
-        SheetOverlayHost(onDismiss = { showInfoSheet = false }) {
+        SheetOverlayHost(onDismiss = { vm.showInfoSheet = false }) {
             PlaybackInfoSheetContent(
                 info = pipelineInfo,
                 hasTrack = trackUi.track != null,
@@ -468,25 +467,25 @@ fun PlayerScreen(
         }
     }
     if (showQualitySheet) {
-        SheetOverlayHost(onDismiss = { showQualitySheet = false }) {
+        SheetOverlayHost(onDismiss = { vm.showQualitySheet = false }) {
             AudioQualitySheet(
                 options = audioOptions,
                 onRetry = { vm.loadAudioOptions() },
                 onSelect = { code ->
-                    showQualitySheet = false
+                    vm.showQualitySheet = false
                     if (!vm.selectAudioQuality(code)) onLoginClick()
                 },
                 showLoginHint = !loggedIn,
-                onLoginClick = { showQualitySheet = false; onLoginClick() },
+                onLoginClick = { vm.showQualitySheet = false; onLoginClick() },
             )
         }
     }
     if (showSpeedSheet) {
-        SheetOverlayHost(onDismiss = { showSpeedSheet = false }) {
+        SheetOverlayHost(onDismiss = { vm.showSpeedSheet = false }) {
             SpeedSheet(
                 currentSpeed = trackUi.speed,
                 onCommit = vm::setSpeed,
-                onDismiss = { showSpeedSheet = false },
+                onDismiss = { vm.showSpeedSheet = false },
             )
         }
     }

@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import cn.debubu.tingbili.core.data.model.SweepStyle
 
 import androidx.lifecycle.ViewModel
@@ -162,6 +165,20 @@ class PlayerViewModel @Inject constructor(
     /** 网络恢复时字幕 Error 态自动重拉（只认断网失败的粘滞标记，不碰其他状态）。放最后：前面全有默认值的历史包袱，positional 调用方不受影响。 */
     private val networkMonitor: NetworkMonitor = AlwaysOnlineNetworkMonitor,
 ) : ViewModel() {
+
+    // 播放页瞬时 UI 状态（全屏歌词 / 弹层开关）：放 ViewModel 随 backstack entry 存活。
+    // 手机旋转跨 600dp 时壳层会在 NavigationBar / Rail 两个 NavHost 调用点间切换，
+    // 仅靠 rememberSaveable 会丢状态；挂到同一 entry 的 VM 后两种方向都能保留，
+    // 进程重建后回到默认关闭即可（弹层不是需要跨进程恢复的业务状态）。
+    var lyricFullscreen by mutableStateOf(false)
+    var showTimerSheet by mutableStateOf(false)
+    var showChapterSheet by mutableStateOf(false)
+    var showSubtitleSheet by mutableStateOf(false)
+    var showMoreSheet by mutableStateOf(false)
+    var showInfoSheet by mutableStateOf(false)
+    var showQualitySheet by mutableStateOf(false)
+    var showSpeedSheet by mutableStateOf(false)
+    var showFavoriteSheet by mutableStateOf(false)
 
     /** 点击瞬间的播放位置：直接读 StateFlow.value，不建立组合订阅（避免把 1Hz 进度拖进整页重组） */
     fun currentPositionMs(): Long = player.state.value.positionMs

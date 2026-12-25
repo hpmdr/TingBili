@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.MoreVert
@@ -57,6 +55,7 @@ import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.component.findActivity
 import coil3.compose.AsyncImage
 
 @Composable
@@ -74,24 +73,27 @@ internal fun PlayerCompactLandscapeLayout(
 ) {
     val context = LocalContext.current
     // 矮窗横屏沉浸：隐藏状态栏（退出/缩窗自动恢复，上滑临时呼出）
-    val activityWindow = remember {
-        (context as? android.app.Activity)?.window
-    }
-    DisposableEffect(Unit) {
+    val activityWindow = remember(context) { findActivity(context)?.window }
+    DisposableEffect(activityWindow) {
         val controller = activityWindow?.let {
             WindowCompat.getInsetsController(it, it.decorView)
         }
+        val previousBehavior = controller?.systemBarsBehavior
         controller?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.statusBars())
-        onDispose { controller?.show(WindowInsetsCompat.Type.statusBars()) }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+            if (controller != null && previousBehavior != null) {
+                controller.systemBarsBehavior = previousBehavior
+            }
+        }
     }
     // 矮窗横屏两分栏（用户2026-12-25定）：顶栏 + 左[响应式封面/P名/播放按钮] / 右[字幕/其他5按钮]，底部按钮行与上下两栏同宽对齐，无卡片边框
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .playerSafeInsetsPadding()
             .padding(horizontal = 16.dp),
     ) {
         CompactTopBar(headerTitle = headerTitle, lyrUi = lyrUi, actions = actions)
@@ -412,8 +414,7 @@ internal fun PlayerCompactNarrowLayout(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .playerSafeInsetsPadding()
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp),
     ) {

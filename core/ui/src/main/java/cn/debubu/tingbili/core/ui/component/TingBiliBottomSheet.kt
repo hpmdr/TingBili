@@ -24,7 +24,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -85,7 +89,7 @@ fun HideStatusBarsForDialogWindow(enabled: Boolean) {
     }
 }
 
-internal fun findActivity(context: Context): Activity? {
+fun findActivity(context: Context): Activity? {
     var current: Context? = context
     while (current is ContextWrapper) {
         if (current is Activity) return current
@@ -134,7 +138,7 @@ fun SheetOverlayHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
                 .padding(horizontal = if (centered) 24.dp else 0.dp),
             contentAlignment = if (centered) Alignment.Center else Alignment.BottomCenter,
         ) {

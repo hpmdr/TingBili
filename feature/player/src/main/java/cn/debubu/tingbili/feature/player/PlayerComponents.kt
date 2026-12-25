@@ -1,5 +1,10 @@
 package cn.debubu.tingbili.feature.player
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -92,6 +97,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/**
+ * 播放页统一安全区：系统栏（状态栏/导航栏）+ 横屏挖孔/刘海；不含 IME。
+ * 播放页本身无文本输入，键盘由页内弹层根节点自行 imePadding 消费，
+ * 避免定时器键盘弹起时底层播放页跟着缩放。
+ */
+@Composable
+internal fun Modifier.playerSafeInsetsPadding(): Modifier =
+    windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
 
 @Composable
 internal fun SkipIcon(
