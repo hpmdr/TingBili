@@ -63,10 +63,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -76,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +95,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
@@ -136,6 +146,29 @@ fun HomeScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
+    // 二期 C 搜索页缩小式顶栏（2026-12-25 评估改版）：矮窗滚动时搜索行收缩——
+    // 「搜索」标题淡出收窄、上下留白 10dp→2dp、计数行高度归零，搜索框本身（36dp）保留；
+    // 编辑中/快捷搜索态不收缩。比例状态只由叶子 HomeTopHeader 读，滚动帧不重组整页。
+    val compactHeight = LocalCompactHeight.current
+    val searchCollapse = remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val shrinkEnabledState = rememberUpdatedState(compactHeight && !inputFocused && !showSuggestions)
+    LaunchedEffect(compactHeight, inputFocused, showSuggestions) {
+        if (!compactHeight || inputFocused || showSuggestions) searchCollapse.floatValue = 0f
+    }
+    val headerShrinkConnection = remember(density) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (shrinkEnabledState.value && available.y != 0f) {
+                    val travelPx = 48f * density.density
+                    searchCollapse.floatValue =
+                        (searchCollapse.floatValue + (-available.y) / travelPx).coerceIn(0f, 1f)
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
     fun doSearch(raw: String) {
         // 空输入沿用当前词，与搜索框里的提示一致
         val query = raw.trim().ifEmpty { keyword.ifBlank { homeKeywords.firstOrNull().orEmpty() } }
@@ -144,6 +177,7 @@ fun HomeScreen(
         focusManager.clearFocus()
         keyboard?.hide()
         vm.search(query)
+        searchCollapse.floatValue = 0f
         scope.launch { gridState.scrollToItem(0) }
     }
 
@@ -158,6 +192,7 @@ fun HomeScreen(
     val showSnapshot = paging.itemCount == 0 && !snapshot.isNullOrEmpty()
     // 回顶只滚可见的那个：不可见的 Grid 虽未组合（不占内存），滚它白费一帧主线程
     val scrollTop: suspend () -> Unit = {
+        searchCollapse.floatValue = 0f
         if (showSnapshot) snapshotGridState.animateScrollToItem(0)
         else gridState.animateScrollToItem(0)
     }
@@ -178,8 +213,13 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .then(if (compactHeight) Modifier.nestedScroll(headerShrinkConnection) else Modifier)
         ) {
-        HomeSearchEntry(
+        HomeTopHeader(
+            collapseState = searchCollapse,
+            countText = if (!showSuggestions && total != null && paging.itemCount > 0) {
+                "找到相关音频内容约 $total 条"
+            } else null,
             input = input,
             onInputChange = { input = it },
             onFocusChange = { inputFocused = it },
@@ -196,9 +236,7 @@ fun HomeScreen(
                 keyboard?.show()
             },
             focusRequester = searchFocus,
-            onTitleDoubleClick = { scope.launch { scrollTop() } },
-            // 大屏限宽居中：搜索框不随平板横屏拉满（网格本身 Adaptive 自适应列数，无需限宽）
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).centeredContentWidth()
+            onTitleDoubleClick = { scope.launch { scrollTop() } }
         )
         if (showSuggestions) {
             SearchSuggestions(
@@ -214,14 +252,6 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            if (total != null && paging.itemCount > 0) {
-                Text(
-                    text = "找到相关音频内容约 $total 条",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
             // 和下拉圈圈互斥：用户主动下拉时只露圈圈（官方手势反馈），后台自动刷新时只露顶条；
             // 任何时刻只留一个 loading 样式
             if (!isRefreshing && paging.loadState.refresh is LoadState.Loading && (paging.itemCount > 0 || showSnapshot)) {
@@ -249,6 +279,7 @@ fun HomeScreen(
                 onRefresh = {
                     isRefreshing = true
                     vm.refresh()
+                    searchCollapse.floatValue = 0f
                     scope.launch {
                         gridState.scrollToItem(0)
                         snapshotGridState.scrollToItem(0)
@@ -280,6 +311,57 @@ fun HomeScreen(
                 }
             }
         }
+        }
+    }
+}
+
+/**
+ * 搜索页头部（叶子）：读收缩比例并据此收缩——标题淡出收窄、上下留白 10dp→2dp、
+ * 计数行高度 24dp→0，搜索框本身保留。非 Compact 时比例恒 0，布局与改前一致；
+ * 比例只在此叶子读，滚动帧的重组只发生在头部。
+ */
+@Composable
+private fun HomeTopHeader(
+    collapseState: MutableFloatState,
+    countText: String?,
+    input: String,
+    onInputChange: (String) -> Unit,
+    onFocusChange: (Boolean) -> Unit,
+    placeholder: String,
+    onSubmit: () -> Unit,
+    onClearInput: () -> Unit,
+    focusRequester: FocusRequester,
+    onTitleDoubleClick: () -> Unit,
+) {
+    val f = collapseState.floatValue
+    Column {
+        HomeSearchEntry(
+            input = input,
+            onInputChange = onInputChange,
+            onFocusChange = onFocusChange,
+            placeholder = placeholder,
+            onSubmit = onSubmit,
+            onClearInput = onClearInput,
+            focusRequester = focusRequester,
+            onTitleDoubleClick = onTitleDoubleClick,
+            collapseFraction = f,
+            // 大屏限宽居中：搜索框不随平板横屏拉满（网格本身 Adaptive 自适应列数，无需限宽）
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = (10f - 8f * f).dp)
+                .centeredContentWidth()
+        )
+        if (countText != null && f < 0.98f) {
+            Box(modifier = Modifier.fillMaxWidth().height((24f * (1f - f)).dp)) {
+                Text(
+                    text = countText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .graphicsLayer { alpha = 1f - f },
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -395,7 +477,8 @@ private fun HomeSearchEntry(
     onClearInput: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
-    onTitleDoubleClick: () -> Unit = {}
+    onTitleDoubleClick: () -> Unit = {},
+    collapseFraction: Float = 0f
 ) {
     // 新 TextFieldState API：本地持有输入缓冲，与外部提升的 input 双向同步。
     val textFieldState = rememberTextFieldState(input)
@@ -413,16 +496,24 @@ private fun HomeSearchEntry(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "搜索",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.combinedClickable(
-                onClick = {},
-                onDoubleClick = onTitleDoubleClick,
+        // 收缩态：标题淡出并收窄到 0（双击回顶在收缩后由 Tab 双击承担）
+        if (collapseFraction < 0.98f) {
+            Text(
+                text = "搜索",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .width((48f * (1f - collapseFraction)).dp)
+                    .graphicsLayer { alpha = 1f - collapseFraction }
+                    .combinedClickable(
+                        onClick = {},
+                        onDoubleClick = onTitleDoubleClick,
+                    )
             )
-        )
-        Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width((12f * (1f - collapseFraction)).dp))
+        }
         // 用 BasicTextField 自绘外壳：M3 TextField 自带 56dp 最小高度 + 大内边距，
         // 在首页顶栏显得过胖；这里高度完全由内容决定（约 34~36dp），贴合文字行高
         BasicTextField(
