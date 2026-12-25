@@ -1,0 +1,799 @@
+package cn.debubu.tingbili.feature.player
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+@Composable
+internal fun SkipIcon(
+    seconds: Int,
+    forward: Boolean,
+    contentDescription: String,
+    color: Color = LocalContentColor.current,
+) {
+    Box(
+        modifier = Modifier.size(34.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (forward) Icons.Default.Refresh else Icons.Default.Replay,
+            contentDescription = contentDescription,
+            tint = color,
+            modifier = Modifier.size(34.dp),
+        )
+        Text(
+            text = seconds.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            modifier = Modifier.offset(y = 1.dp),
+        )
+    }
+}
+
+/**
+ * 播放/暂停按钮：固定 68dp 圆形容器，三态（播放/暂停/加载）只换内容不换尺寸，
+ * 上方字幕组件高度不会因加载或状态切换而跳动。
+ */
+@Composable
+internal fun PlayPauseButton(
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    onClick: () -> Unit,
+    // 矮窗横屏播控台紧凑钮：48dp（常态 68dp 在矮窗下把底栏顶高近一倍）
+    compact: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "pressScale",
+    )
+    // 播放↔暂停交叉淡入 + 弹性缩放（Apple Music 风格）。
+    // seek/缓冲期间 ExoPlayer 会瞬时把 isPlaying 报 false（STATE_BUFFERING 定义如此），
+    // 加载中冻结在上一个稳定态，避免图标在快进快退时弹离暂停又弹回。
+    var stablePlaying by remember { mutableStateOf(isPlaying) }
+    if (!isLoading) stablePlaying = isPlaying
+    val glyphPlaying = if (isLoading) stablePlaying else isPlaying
+    val playScale by animateFloatAsState(
+        targetValue = if (glyphPlaying) 0f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "playScale",
+    )
+    val pauseScale by animateFloatAsState(
+        targetValue = if (glyphPlaying) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "pauseScale",
+    )
+    // 加载态延迟 300ms 才出现，快速加载不闪转圈
+    var spinnerOn by remember { mutableStateOf(false) }
+    LaunchedEffect(isLoading) {
+        if (isLoading) {
+            delay(300)
+            spinnerOn = true
+        } else {
+            spinnerOn = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(if (compact) 48.dp else 68.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .shadow(12.dp, CircleShape)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = !isLoading,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.PlayArrow,
+            contentDescription = if (glyphPlaying) null else "播放",
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .size(36.dp)
+                .graphicsLayer {
+                    scaleX = playScale
+                    scaleY = playScale
+                    alpha = playScale
+                },
+        )
+        Icon(
+            imageVector = Icons.Default.Pause,
+            contentDescription = if (glyphPlaying) "暂停" else null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .size(36.dp)
+                .graphicsLayer {
+                    scaleX = pauseScale
+                    scaleY = pauseScale
+                    alpha = pauseScale
+                },
+        )
+        // 加载：圆内叠半透明压暗 + 转圈，容器尺寸不变
+        AnimatedVisibility(
+            visible = spinnerOn,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(if (compact) 26.dp else 36.dp),
+                    strokeWidth = 3.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerTopBar(
+    title: String,
+    onMoreClick: () -> Unit,
+    onBack: () -> Unit,
+    // 矮窗横屏双窗格时限 1 行：给底部控件腾高度（见 compactTwoPane）
+    titleMaxLines: Int = 2,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回",
+            )
+        }
+
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.onSurface,
+            // 长标题自适应：14sp~22sp 逐档缩放，最多两行，仍放不下才省略
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 14.sp,
+                maxFontSize = 22.sp,
+                stepSize = 1.sp,
+            ),
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = titleMaxLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                // 右侧只剩 ⋮ 一个动作位，左右留白同步收窄，长合集名多露一行
+                .padding(horizontal = 56.dp, vertical = 6.dp),
+        )
+
+        IconButton(
+            onClick = onMoreClick,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "播放设置",
+            )
+        }
+    }
+}
+
+/**
+ * 章节标题行：左侧标题列 + 右侧固定爱心（方案 A）。
+ * 长标题时文字列内部省略（两行截断 + UP 名单行截断），爱心 48dp 不参与挤压；
+ * 点标题进章节目录看全文。UP 名可点进主页。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun PlayerChapterHeader(
+    chapterLabel: String,
+    author: String?,
+    favoriteAvailable: Boolean,
+    isFavorite: Boolean,
+    onChapterClick: () -> Unit,
+    onAuthorClick: () -> Unit,
+    onFavoriteClick: () -> Unit,
+    onFavoriteLongClick: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(
+                text = chapterLabel,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Start,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onChapterClick),
+            )
+            // UP 名可点：进 UP 主主页（Track 不带 mid，由 VM 走 view 接口解析）
+            author?.takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onAuthorClick() }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "UP主 · $it",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "进入 UP 主主页",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (favoriteAvailable) {
+            Spacer(Modifier.width(8.dp))
+            FavoriteHeartButton(
+                isFavorite = isFavorite,
+                onClick = onFavoriteClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onFavoriteLongClick()
+                },
+            )
+        }
+    }
+}
+
+/**
+ * 收藏爱心（方案 B）：收藏/取消都做 spring 弹跳 + 空心↔实心交叉，
+ * 收藏方向额外一圈扩散圆环（取消不放，保持不对称）。
+ * 所有动画值只在 graphicsLayer / Canvas 绘制阶段读取，不触发每帧重组；
+ * 容器 48dp 恒定，不参与布局变化。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FavoriteHeartButton(
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val filledTint = MaterialTheme.colorScheme.primary
+    val outlineTint = MaterialTheme.colorScheme.onSurface
+    // 空心↔实心交叉比例：只在 graphicsLayer lambda 里读，Draw 阶段生效
+    val crossfade by animateFloatAsState(
+        targetValue = if (isFavorite) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "heartCrossfade",
+    )
+    val popScale = remember { Animatable(1f) }
+    val ringProgress = remember { Animatable(0f) }
+    // 跳过首次组合：只在状态真正翻转时弹跳/放环
+    var prevFavorite by remember { mutableStateOf(isFavorite) }
+    LaunchedEffect(isFavorite) {
+        if (prevFavorite == isFavorite) return@LaunchedEffect
+        prevFavorite = isFavorite
+        // 连点会取消上一次动画并把 Animatable 停在中间值（圆环/缩放残留），先复位静止态。
+        ringProgress.snapTo(0f)
+        popScale.snapTo(1f)
+        coroutineScope {
+            launch {
+                popScale.snapTo(0.86f)
+                popScale.animateTo(
+                    1f,
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                )
+            }
+            if (isFavorite) launch {
+                ringProgress.snapTo(0f)
+                ringProgress.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .combinedClickable(
+                onClickLabel = if (isFavorite) "取消收藏到我的最爱" else "收藏到我的最爱",
+                onLongClickLabel = "选择收藏夹",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 扩散圆环：绘制阶段读 ringProgress；静止时 0/1 都不画
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val p = ringProgress.value
+            if (p > 0f && p < 1f) {
+                val maxR = size.minDimension / 2f
+                drawCircle(
+                    color = filledTint.copy(alpha = (1f - p) * 0.7f),
+                    radius = maxR * (0.35f + 0.75f * p),
+                    style = Stroke(width = 2.5.dp.toPx()),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier.graphicsLayer {
+                scaleX = popScale.value
+                scaleY = popScale.value
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.FavoriteBorder,
+                // 外层 combinedClickable 已设标签，这里再给描述会被 TalkBack 念两遍（REVIEW_REPORT H-04）
+                contentDescription = null,
+                tint = outlineTint,
+                modifier = Modifier.graphicsLayer { alpha = 1f - crossfade },
+            )
+            Icon(
+                imageVector = Icons.Filled.Favorite,
+                contentDescription = null,
+                tint = filledTint,
+                modifier = Modifier.graphicsLayer { alpha = crossfade },
+            )
+        }
+    }
+}
+
+/**
+ * 进度条的真实订阅点：1Hz 进度只让这一块重组，播放页 body 不再每秒重跑（REVIEW_REPORT B-03）。
+ */
+@Composable
+internal fun ProgressBarSection(vm: PlayerViewModel, enabled: Boolean, compact: Boolean = false) {
+    val progUi by vm.progressUi.collectAsStateWithLifecycle()
+    PlaybackProgressBar(
+        positionMs = progUi.positionMs,
+        bufferedPositionMs = progUi.bufferedPositionMs,
+        durationMs = progUi.durationMs,
+        enabled = enabled,
+        onSeek = vm::seekTo,
+        compact = compact,
+    )
+}
+
+/** 辅助栏的睡眠定时文案每秒变：订阅下沉到这里，避免整页 body 跟着重跑。 */
+@Composable
+internal fun PlayerAuxBarSection(
+    vm: PlayerViewModel,
+    playbackMode: cn.debubu.tingbili.core.media.PlaybackMode,
+    speedLabel: String,
+    qualityLabel: String,
+    onTimerClick: () -> Unit,
+    onChapterClick: () -> Unit,
+    onQualityClick: () -> Unit,
+    onSpeedClick: () -> Unit,
+    onInfoClick: () -> Unit,
+    // 窄栏（如矮窗三栏右栏）紧凑模式：缩小项内边距/图标，否则 5 项溢出
+    compact: Boolean = false,
+    showDivider: Boolean = true,
+) {
+    val progUi by vm.progressUi.collectAsStateWithLifecycle()
+    PlayerAuxBar(
+        playbackMode = playbackMode,
+        sleepLabel = sleepLabel(progUi.sleepRemainSec, progUi.sleepEndOfChapter),
+        sleepActive = progUi.sleepRemainSec != null || progUi.sleepEndOfChapter,
+        speedLabel = speedLabel,
+        qualityLabel = qualityLabel,
+        onTimerClick = onTimerClick,
+        onChapterClick = onChapterClick,
+        onQualityClick = onQualityClick,
+        onSpeedClick = onSpeedClick,
+        onInfoClick = onInfoClick,
+        compact = compact,
+        showDivider = showDivider,
+    )
+}
+
+/** 定时弹层：只在打开时组合，倒计时每秒刷新也只影响弹层。 */
+@Composable
+internal fun SleepTimerSheetSection(vm: PlayerViewModel, onDismiss: () -> Unit) {
+    val progUi by vm.progressUi.collectAsStateWithLifecycle()
+    SleepTimerSheet(
+        remainSec = progUi.sleepRemainSec,
+        totalMin = progUi.sleepTotalSec?.div(60),
+        finishChapter = progUi.sleepFinishChapter,
+        finishDefault = vm.sleepFinishDefault.collectAsStateWithLifecycle().value,
+        lastMin = vm.sleepLastMin.collectAsStateWithLifecycle().value,
+        endOfChapter = progUi.sleepEndOfChapter,
+        onSelectMinutes = { min, finish -> vm.startSleepTimer(min * 60, finish) },
+        onToggleFinish = { vm.setSleepFinishChapter(it) },
+        onCancel = { vm.cancelSleepTimer() },
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun PlaybackProgressBar(
+    positionMs: Long,
+    bufferedPositionMs: Long,
+    durationMs: Long,
+    enabled: Boolean,
+    onSeek: (Long) -> Unit,
+    // 矮窗横屏紧凑：触摸盒 32->24dp、时间行小字（总高约 50->38dp）
+    compact: Boolean = false,
+) {
+    var dragRatio by remember { mutableStateOf<Float?>(null) }
+    val safeDuration = durationMs.coerceAtLeast(0L)
+    val positionRatio = ratio(positionMs, safeDuration)
+    val bufferedRatio = ratio(bufferedPositionMs, safeDuration).coerceAtLeast(positionRatio)
+    val shownRatio = (dragRatio ?: positionRatio).coerceIn(0f, 1f)
+    val shownPositionMs = if (dragRatio != null) (shownRatio * safeDuration).toLong() else positionMs
+    val remainingMs = (safeDuration - shownPositionMs).coerceAtLeast(0L)
+
+    val activeColor = MaterialTheme.colorScheme.primary
+    val bufferedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // 自绘进度线：线画在底部 5dp（时间数字紧贴进度线，时间在下，整体为一个模块），
+        // 可点/可拖区域取 32dp：细长条进度线 48dp 留白过多、视觉头重脚轻，
+        // 故相对 REVIEW_REPORT H-02 的 48dp 下限做例外（语义与手势范围不变，仅压缩透明区）。
+        // 省出的高度由上方歌词区的 weight 吸收，多显示约半行歌词。
+        val canSeek = enabled && safeDuration > 0L
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compact) 24.dp else 32.dp)
+                .semantics {
+                    if (canSeek) {
+                        progressBarRangeInfo = ProgressBarRangeInfo(shownRatio, 0f..1f)
+                        setProgress { target ->
+                            onSeek((target.coerceIn(0f, 1f) * safeDuration).toLong())
+                            true
+                        }
+                    }
+                }
+                .pointerInput(canSeek, safeDuration) {
+                    if (!canSeek) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        dragRatio = (down.position.x / size.width).coerceIn(0f, 1f)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.changedToUpIgnoreConsumed()) {
+                                change.consume()
+                                dragRatio?.let { onSeek((it * safeDuration).toLong()) }
+                                dragRatio = null
+                                break
+                            }
+                            if (change.positionChanged()) {
+                                dragRatio = (change.position.x / size.width).coerceIn(0f, 1f)
+                                change.consume()
+                            }
+                        }
+                    }
+                },
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // 细线风：与 mini 播放器顶部的 2.dp 进度线统一，无常驻圆点
+                // 常态时间在下方，线取底部 5dp；紧凑时时间与线同行，线居中
+                val centerY = if (compact) size.height / 2f else size.height - 5.dp.toPx()
+                val baseHeight = 3.dp.toPx()
+                val buffered = bufferedRatio.coerceAtLeast(shownRatio).coerceIn(0f, 1f)
+
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(0f, centerY - baseHeight / 2f),
+                    size = Size(size.width, baseHeight),
+                    cornerRadius = CornerRadius(baseHeight / 2f),
+                )
+                drawRoundRect(
+                    color = bufferedColor,
+                    topLeft = Offset(0f, centerY - baseHeight / 2f),
+                    size = Size(size.width * buffered, baseHeight),
+                    cornerRadius = CornerRadius(baseHeight / 2f),
+                )
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(0f, centerY - baseHeight / 2f),
+                    size = Size(size.width * shownRatio, baseHeight),
+                    cornerRadius = CornerRadius(baseHeight / 2f),
+                )
+                // 只在手指拖动时画手柄点，静止时不占位、不晃
+                if (dragRatio != null) {
+                    drawCircle(
+                        color = activeColor,
+                        radius = 5.dp.toPx(),
+                        center = Offset(size.width * shownRatio, centerY),
+                    )
+                }
+            }
+            if (compact) {
+                // 紧凑：时间与进度线同行两端（衬底色盖住线段），整模块只占触摸盒一个高度
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 每端文字自带surface底盖住身后线段，中段线条照常可见
+                    Text(
+                        text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "-${formatMs(remainingMs)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                    )
+                }
+            }
+        }
+
+        // 时间行在进度线下方：与进度线为同一模块，紧贴（0dp），不另加间距。紧凑模式已同行，不另占行。
+        if (!compact) Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "-${formatMs(remainingMs)}",
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun ratio(value: Long, durationMs: Long): Float {
+    if (durationMs <= 0L) return 0f
+    return (value.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+}
+
+internal fun formatMs(ms: Long): String {
+    if (ms <= 0) return "0:00"
+    val sec = (ms / 1000).toInt()
+    val m = sec / 60
+    val s = sec % 60
+    return if (m >= 60) {
+        val h = m / 60
+        val mm = m % 60
+        "%d:%02d:%02d".format(h, mm, s)
+    } else {
+        "%d:%02d".format(m, s)
+    }
+}
+
+/** 睡眠定时辅助栏文案：倒计时 mm:ss / 播完本章 / 定时 */
+internal fun sleepLabel(remainSec: Int?, endOfChapter: Boolean): String = when {
+    endOfChapter -> "本章止"
+    remainSec != null -> String.format(java.util.Locale.ROOT, "%d:%02d", remainSec / 60, remainSec % 60)
+    else -> "定时"
+}
+
+@Composable
+private fun PlayerAuxBar(
+    playbackMode: cn.debubu.tingbili.core.media.PlaybackMode,
+    sleepLabel: String,
+    sleepActive: Boolean,
+    speedLabel: String,
+    qualityLabel: String,
+    onTimerClick: () -> Unit,
+    onChapterClick: () -> Unit,
+    onQualityClick: () -> Unit,
+    onSpeedClick: () -> Unit,
+    onInfoClick: () -> Unit,
+    compact: Boolean = false,
+    showDivider: Boolean = true,
+) {
+    val activeColor = MaterialTheme.colorScheme.primary
+    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showDivider) {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AuxItem(
+                icon = Icons.Filled.Timer,
+                label = sleepLabel,
+                tint = if (sleepActive) activeColor else idleColor,
+                contentDescription = "睡眠定时",
+                onClick = onTimerClick,
+                compact = compact,
+            )
+            AuxItem(
+                icon = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) {
+                    Icons.AutoMirrored.Filled.List
+                } else {
+                    playbackModeIcon(playbackMode)
+                },
+                label = playbackModeShortLabel(playbackMode),
+                tint = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) idleColor else activeColor,
+                contentDescription = "章节目录",
+                onClick = onChapterClick,
+                compact = compact,
+            )
+            AuxItem(
+                icon = Icons.Filled.Speed,
+                label = speedLabel,
+                tint = if (speedLabel != "倍速") activeColor else idleColor,
+                contentDescription = "倍速",
+                onClick = onSpeedClick,
+                compact = compact,
+            )
+            AuxItem(
+                icon = Icons.Filled.HighQuality,
+                label = qualityLabel,
+                tint = idleColor,
+                contentDescription = "音质",
+                onClick = onQualityClick,
+                compact = compact,
+            )
+            AuxItem(
+                icon = Icons.Filled.Info,
+                label = "信息",
+                tint = idleColor,
+                contentDescription = "播放信息",
+                onClick = onInfoClick,
+                compact = compact,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuxItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: androidx.compose.ui.graphics.Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+    compact: Boolean = false,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 6.dp),
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(if (compact) 18.dp else 22.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+    }
+}
+
+/** 封面态实时字幕卡：撑满剩余高度，上2下6窗口 + 当前行自动跟随；空态居中。点击行为按字幕状态分流 */

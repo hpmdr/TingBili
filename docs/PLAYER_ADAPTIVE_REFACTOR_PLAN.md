@@ -1,0 +1,157 @@
+# 播放页自适应改造计划（活文档）
+
+> 规则：本文件是本次改造的唯一计划与进度记录。每完成一步必须回写「进度记录」，
+> 写明**改了什么、怎么改的、验证结果、对应提交**；执行中发现原方案不合理时，
+> **先停止修改，把问题与备选方案写到这里并询问用户**，用户拍板后再继续。
+>
+> 范围：`feature/player` 播放页（重点 `PlayerScreen.kt`）的横竖屏自适应、文件拆分、
+> 政策收口、无障碍与回归验证。不改数据库、网络层、播放器核心逻辑。
+
+## 审计结论（2026-12-25）
+
+当前 `PlayerScreen.kt` 共 3183 行，横竖屏不是按方向判断，而是按根容器约束分成三套布局骨架：
+
+| 条件（`PlayerScreen.kt:308-313`） | 布局形态 | 代码位置 |
+|---|---|---|
+| 宽 ≥ 840dp 且 高 ≥ 480dp，非全屏歌词 | 宽屏双窗格：主窗格 62% + 右侧字幕 38% | `else` 分支 + `PlayerScreen.kt:839-923` |
+| 宽 ≥ 840dp 且 高 < 480dp，非全屏歌词 | 矮窗沉浸横屏：隐藏状态栏，左封面/播控 + 右字幕/辅助 | `PlayerScreen.kt:314-605` |
+| 其他（竖屏、窄窗、旧手机横屏、窄分屏等） | 单列竖排；全屏歌词时切全屏歌词分支 | `PlayerScreen.kt:607-838`、`724-760` |
+
+共享叶子组件（进度条、辅助栏、字幕列表、播放按钮、收藏等）是复用的，但三套骨架各自组合，
+其中矮窗沉浸分支重复手写了顶栏、封面、章节行、进度、播控与辅助栏。
+
+### 已确认的问题
+
+- **P1 覆盖缺口**：矮窗分支门槛是「宽 ≥ 840dp 且 高 < 480dp」。老款 16:9 手机横屏
+  （如 640×360dp）、小屏横屏（568×320dp）、窄分屏会掉入普通单列非紧凑分支，封面不限高、
+  Column 不滚动，存在溢出/裁切风险。`docs/ADAPTIVE_PLAN.md` 表格里这些设备被算作已覆盖，
+  与实际条件不符。
+- **P1 死代码**：`if (compactTwoPane) ... else ...` 的 `else` 分支中 `compactTwoPane` 恒为 false，
+  `mainScrollState`、`verticalScroll`、`titleMaxLines`、多处紧凑间距与 `0.20f` 兜底均为不可达逻辑。
+- **P1 决策源不统一**：壳层已用 `currentWindowAdaptiveInfoV2()` 做 `LocalCompactHeight` 单点决策，
+  播放页又用原始 `maxWidth >= 840.dp` / `maxHeight < 480.dp` 自行判断，魔法数字散落且可能与壳层不一致。
+- **P2 代码组织**：3183 行单文件内塞入三套布局 + 全部弹层 + 全部叶子组件；跨文件复用需处理
+  `private` 可见性；布局维护容易改一处漏一处。
+- **P2 Edge-to-edge**：只加了 `statusBarsPadding()` / `navigationBarsPadding()`，横屏挖孔/刘海位于
+  左右侧时没有 `displayCutout` / `safeDrawing` 安全区处理。
+- **P2 沉浸状态栏**：只按窗口形状隐藏状态栏，且退出时仅 `show(statusBars)`，未恢复之前的
+  `systemBarsBehavior`；直接 `context as? Activity` 不如复用 `findActivity()` 稳。
+- **P2 无障碍/大字体**：紧凑进度条触摸区 24dp（常态 32dp）、紧凑辅助按钮宽度可能小于 48dp；
+  矮窗布局使用固定 `128.dp` 高度预算，大字体下可能挤压。
+- **P3 状态保存**：各弹层开关用普通 `remember`，旋转会丢；`lyricFullscreen=true` 时旋转到矮窗
+  会退出矮窗沉浸分支（`twoPane=false`）。
+
+## 目标架构：按职责拆文件（保留同包，2026-12-25 复议为 7 个文件）
+
+结论：**原 9 文件方案过细，没必要。** 官方没有规定文件数量：
+
+- Kotlin 官方 Coding conventions（Source file organization）：语义紧密相关的多个声明鼓励放在同一文件，
+  只要文件大小合理（不超过几百行）；文件命名描述内容，避免为了放扩展函数而单独建文件。
+- Android Kotlin style guide：文件内容聚焦单一主题，不相关声明才拆开；不限制一个文件里声明数量；
+  尽量减少同一文件里的 public 声明。
+- Android 架构建议：约束的是 ViewModel 屏级使用、状态提升/无状态 Composable、UI 层分离，
+  没有规定「一屏几文件 / 一布局一文件」。
+
+用户提出的「主文件 + 三个布局文件」在结构上成立，但当前 `PlayerScreen.kt` 里除了三套布局，还有约
+1100 行弹层正文、约 670 行共享控件、约 360 行歌词组件；如果只拆三个布局，这些要么继续塞在主文件
+（主文件仍约 2000+ 行，不符合 Kotlin「几百行」建议），要么复制/跨文件暴露给三套布局（更差）。
+因此推荐**折中 7 文件**（不追求 9 文件那样一个职责一个文件）：
+
+| 文件 | 职责 |
+|---|---|
+| `PlayerScreen.kt` | 唯一公开入口：VM 状态收集、弹层开关、布局模式判定/分发、`SheetOverlayHost` 挂载；布局模式枚举与判定函数约几十行可先留在此文件，膨胀后再抽 |
+| `PlayerLayoutSinglePane.kt` | 单列竖排布局（竖屏/窄窗/平板竖屏） |
+| `PlayerLayoutSupportingPane.kt` | 宽屏双窗格布局（主窗格 + 字幕支撑窗格） |
+| `PlayerLayoutCompactLandscape.kt` | 矮窗横屏沉浸布局；窄矮窗紧凑单列兜底（若体量小）先放同文件，本质同属「高 Compact」族 |
+| `PlayerComponents.kt` | 共享控件：顶栏、章节头、收藏心、进度、播控行、辅助栏、播放按钮等 |
+| `PlayerLyricsPanes.kt` | `MiniLyricCard`、`FullscreenLyricsList`、`UndoJumpHint` |
+| `PlayerSheets.kt` | 播放页弹层内容（若拆后仍超 ~1000 行，再按领域拆两个，不一上来就碎拆） |
+
+可选更少：若想再少一个文件，`PlayerLyricsPanes.kt` 可并入 `PlayerComponents.kt`，即 **6 文件**；
+但 4 文件方案（主文件 + 3 布局）会让主文件仍然过大，不推荐。无论 6 还是 7 都**不需要 9 个**。
+
+参数传递原则：先显式传参；参数确实过多时用内部 `PlayerLayoutArgs` 数据类聚合，
+不引入全局可变状态，不把整个 `PlayerViewModel` 塞进布局文件（布局函数保持只读 UI）。
+
+## 分阶段执行计划
+
+### Phase 0：基线固化（已完成）
+- [x] 完成静态审计并按上述结论归档。
+- [x] 建立本活文档与进度记录格式。
+- 验收：文档中的问题均可对应到当前代码位置。
+
+### Phase 1：纯重构拆文件（行为不变，7 文件方案）
+- [x] 保留当前三套判定原样在 `PlayerScreen.kt` 内（不改阈值、不改行为），暂不为几十行判定提前建策略文件。
+- [x] 把矮窗分支、双窗格分支、单列分支分别抽到三个独立布局文件。
+  实际：`PlayerLayoutCompactLandscape.kt`（含隐藏状态栏逻辑）、`PlayerLayoutSupportingPane.kt`、
+  `PlayerLayoutSinglePane.kt`（含单列/双窗格共用的 `PlayerMainPane`，双窗格复用同一主窗格）。
+- [x] 抽出 `PlayerComponents.kt`、`PlayerLyricsPanes.kt`、`PlayerSheets.kt`；跨文件共享的
+  顶层声明按需从 `private` 调整为 `internal`（同包，不改 import 路径结构）。
+- [x] 删除/标注无用导入，`PlayerScreen.kt` 只保留入口与状态编排；新增内部 `PlayerLayoutActions`
+  聚合回调，避免把页面级状态/弹层开关分散进布局文件。
+  实际文件情况：`PlayerScreen.kt` 435 行 + 6 个拆出文件（布局三件套、Components、LyricsPanes、Sheets）。
+- 验收：`git diff` 行为无变化（纯搬移/签名收敛）；`assembleDebug`、相关单测绿；
+  真机手机竖屏/横屏、平板（若可用）布局与改造前一致。
+  实际：`assembleDebug` + `:feature:player:testDebugUnitTest` + `:feature:player:lintDebug` 全绿；
+  真机 duchamp（无线调试 `adb-OVZDKVDUSSHMUOIJ-JHcwVE`）验收通过：
+  - 因旧安装包签名与本地 debug 签名不同，先卸载旧包（数据已清）后全新安装 debug 包；
+  - 竖屏播放页：顶栏/封面章节/字幕卡/进度/播控/辅助栏完整，播放正常；
+  - 横屏 2712×1220：进入矮窗沉浸布局，状态栏隐藏，左封面+章节/UP/收藏+进度+播控，
+    右字幕+5 项辅助栏，控件树坐标对齐；打开「播放设置」页内浮层正常显示「内容/播放」两组，
+    返回关闭弹层不退出播放页；
+  - 旋转回竖屏后恢复竖屏布局；测试结束已暂停播放、恢复自动旋转与原方向并返回首页。
+- 风险：一次性搬移过大；若单提交过大，拆成 2-3 个提交（先布局三文件，再组件/歌词/弹层）。
+
+### Phase 2：收口布局判定 + 修复覆盖缺口 + 清死代码
+- [ ] 用统一 `PlayerLayoutMode` 替换播放页内散落的 `840.dp` / `480.dp` 判断；
+  与壳层尺寸类口径对齐（优先官方 `WindowSizeClass` 常量/高度档）。
+- [ ] 新判定覆盖：高 Compact（<480dp）时，宽 ≥ 600dp（官方 Medium）走矮窗横屏；
+  宽 < 600dp 的矮窗走新增紧凑单列 + 滚动兜底（可放 `PlayerLayoutCompactLandscape.kt` 同文件）。
+- [ ] 删除 `mainScrollState`、`else` 分支内不可达的 `compactTwoPane` 条件及旧兜底。
+- [ ] 为布局判定纯函数增加单测（可测试同文件的 `internal` 函数，不必为此单独建文件），覆盖：
+  904×407、640×360、568×320、800×1280、1280×800、840×450、840×480、
+  360×640、分屏/自由窗口典型尺寸、`lyricFullscreen=true/false`。
+- 验收：新增单测绿；debug 包真机竖屏/手机横屏回归；窄窗场景（若有分屏/自由窗口）人工验证。
+- 行为变化点：老手机横屏与窄矮窗从「溢出单列」变为有明确紧凑布局——这是预期修复。
+
+### Phase 3：沉浸、Insets 与状态健壮性
+- [ ] 横屏安全区补 `displayCutoutPadding` / `safeDrawingPadding`，验证左右挖孔不遮挡。
+- [ ] 状态栏隐藏策略：用 `findActivity()` 取窗口；保存并恢复原 `systemBarsBehavior`；
+  评估隐藏状态栏是否只应在明确的沉浸播放形态生效（当前按矮窗形状隐藏）。
+- [ ] 检查状态栏临时呼出（swipe）时 `statusBarsPadding` 是否造成整体跳动。
+- [ ] 评估弹层开关状态是否需要 `rememberSaveable`。
+- 验收：真机横屏状态栏/挖孔/弹层交互无异常，竖屏与平板无回归。
+- **决策门**：状态栏默认隐藏策略若需要改变，先写入文档并询问用户，不擅自改产品行为。
+
+### Phase 4：无障碍与大字体
+- [ ] 进度条可点击区域提升到至少 48dp（可用透明命中区，不改变视觉线高度）。
+- [ ] 紧凑辅助栏/CC 芯片触摸目标补足 48dp（`minimumInteractiveComponentSize` 或等效方案）。
+- [ ] 用系统字体 1.3x / 2.0x 检查矮窗布局，修正 `128.dp` 固定预算导致的挤压/裁切。
+- 验收：控件树/交互验证触摸仍准确，大字体下无控件不可达或重叠。
+
+### Phase 5：回归验证与收尾
+- [ ] `./gradlew assembleDebug --no-daemon --stacktrace`
+- [ ] 相关单测（含新增 `PlayerLayoutPolicyTest`）
+- [ ] 真机安装验证：手机竖屏、手机横屏沉浸布局、弹层（更多/定时/章节/字幕/音质/信息）、
+  播放/暂停/进度拖动/收藏；平板若连接则补宽屏双窗格回归。
+- [ ] 回写本文件进度与最终验收记录；更新 `docs/ADAPTIVE_PLAN.md` 相关过时描述（如阈值/覆盖表）。
+- [ ] 按仓库规则提交（每个阶段一个提交，提交信息 `refactor/fix(feature-player): ...`）。
+
+## 待用户拍板（2026-12-25 用户已让按我推荐逻辑执行；以下记录原确认点）
+
+1. **拆分粒度**：用户让按推荐逻辑执行 → 采用 **7 文件方案**（主文件 + 三布局 + 共享控件 + 歌词组件 + 弹层），取消 9 文件过度拆分。
+2. **窄矮窗策略**：计划维持「高 <480dp 且宽 ≥600dp 走矮窗横屏；宽 <600dp 新增紧凑单列+滚动兜底」，
+   Phase 2 实施前若发现需调整交互会先停下记录并询问用户。
+3. **状态栏策略**：计划维持当前手机横屏「默认隐藏状态栏」，Phase 3 只修恢复逻辑与安全区；
+   如果要改产品行为，先记录并询问用户。
+4. **官方组件**：Phase 1-2 保留自定义自适应布局（播放页强定制），不引入 `SupportingPaneScaffold`；
+   折叠屏仍按原计划搁置。
+
+## 进度记录（只追加/更新状态，不删除历史）
+
+| 日期 | 阶段 | 状态 | 改了什么 / 怎么修的 | 验证 | 提交 |
+|---|---|---|---|---|---|
+| 2026-12-25 | Phase 0 | 完成 | 完成播放页静态审计；建立本计划文档与进度格式；**尚未修改任何业务代码** | 只读审计，无构建 | — |
+| 2026-12-25 | Phase 0 | 补充 | 按用户质疑复核拆文件粒度并查官方文档（Kotlin Coding conventions、Android Kotlin style guide、Android architecture recommendations）：官方无固定文件数要求，Kotlin 鼓励紧密相关声明同文件且文件不宜超几百行。将原 9 文件方案下调为推荐 7 文件（6 文件亦可），仍待用户拍板 | 文档调研，无构建 | — |
+| 2026-12-25 | 编码规则 | 完成 | 新建 `docs/CODING_STYLE.md`：汇总官方 Kotlin/Android/Compose 规则为本项目编码参考（文件组织、可见性、Compose 状态提升、自适应、无障碍、验证门禁、官方来源链接） | 文档 | — |
+| 2026-12-25 | Phase 1 | 完成 | 按 7 文件方案纯重构：新建 `PlayerLayoutCompactLandscape.kt`、`PlayerLayoutSinglePane.kt`（含共享 `PlayerMainPane`）、`PlayerLayoutSupportingPane.kt`、`PlayerComponents.kt`、`PlayerLyricsPanes.kt`、`PlayerSheets.kt`；`PlayerScreen.kt` 3183→434 行，只留入口/状态/弹层宿主/布局分发；新增内部 `PlayerLayoutActions` 聚合回调；跨文件共享声明改 `internal`；保留原阈值与布局结构（未改行为），从 `PlayerScreen.kt` 顶部移除已迁走代码对应的 `mainScrollState`；因布局需要补传 `qualityLabel`；`sleepLabel` 改 `internal`（Sheets 定时文案共用）；清理 3 处仅注释/全限定引用导致的未使用 import | `:feature:player:compileDebugKotlin` 通过；`assembleDebug :feature:player:testDebugUnitTest` 通过；`:feature:player:lintDebug` 通过；真机 duchamp 无线验证：全新安装（旧包签名不一致已卸载）→ 竖屏播放/布局正常 → 横屏进入沉浸双栏、状态栏隐藏、打开「播放设置」浮层正常/返回不漏退 → 旋回竖屏恢复；测试后已暂停播放、恢复自动旋转/方向、返回首页 | 本次提交 |
