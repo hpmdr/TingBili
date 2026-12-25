@@ -56,7 +56,6 @@ import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
-import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
@@ -78,8 +77,6 @@ fun HistoryScreen(
     val startingResume by vm.startingResume.collectAsStateWithLifecycle()
     val pendingKey by vm.pendingKey.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    // 二期 C：矮窗顶栏单行化后，计数文案改由列表头部行承接（非矮窗仍走顶栏 subtitle）
-    val compactHeight = LocalCompactHeight.current
 
     // 一次性提示走全局总线：发消息即可，显示位置/队列由壳层唯一宿主负责
     LaunchedEffect(message) {
@@ -94,6 +91,7 @@ fun HistoryScreen(
             TingBiliTopAppBar(
                 title = "本地历史记录",
                 compactScrollAway = false,
+                compactMeta = if (list.isNotEmpty()) "共 ${list.size} 条播放记录" else null,
                 subtitle = if (list.isNotEmpty()) "共 ${list.size} 条播放记录" else null,
                 actions = {
                     if (list.isNotEmpty()) {
@@ -120,16 +118,6 @@ fun HistoryScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                if (compactHeight) {
-                    item(key = "count_header") {
-                        Text(
-                            text = "共 ${list.size} 条播放记录",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp),
-                        )
-                    }
-                }
                 // 扁平列表 + 日期分组头（今天/昨天/更早），组内行以发丝线分隔
                 list.forEachIndexed { index, item ->
                     val group = historyGroupLabel(item.updatedAt)

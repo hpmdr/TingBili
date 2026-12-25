@@ -1,13 +1,17 @@
 package cn.debubu.tingbili.core.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,10 +46,15 @@ fun TingBiliTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     /**
      * 矮窗下是否沿用壳层共享的 enterAlways 滚动收起。
-     * false = 矮窗下改为 48dp 紧凑常驻单行顶栏（首页一级 Tab 的收藏/历史/我的使用），
+     * false = 矮窗下改为 40dp 紧凑常驻单行顶栏（首页一级 Tab 的收藏/历史使用），
      * 其余二级页保持原有上滑收起行为。
      */
     compactScrollAway: Boolean = true,
+    /**
+     * 紧凑常驻顶栏里跟在标题右侧的次要信息（如计数），只占同一行，不额外占一行。
+     * 非紧凑/非常驻形态忽略该参数（走 subtitle）。
+     */
+    compactMeta: String? = null,
 ) {
     val compactHeight = LocalCompactHeight.current
     val sharedScrollBehavior = LocalTopBarScrollBehavior.current
@@ -59,7 +68,7 @@ fun TingBiliTopAppBar(
                 state.contentOffset = 0f
             }
         }
-        CompactPinnedTopAppBar(title, navigationIcon, actions)
+        CompactPinnedTopAppBar(title, navigationIcon, actions, compactMeta)
         return
     }
     val scrollBehavior = sharedScrollBehavior.takeIf { compactHeight }
@@ -100,34 +109,59 @@ fun TingBiliTopAppBar(
 }
 
 /**
- * 矮窗紧凑常驻顶栏：48dp 单行 + statusBarsPadding，背景始终跟随 colorScheme.background。
- * 动作按钮保持 48dp 触摸目标；标题单行省略。
+ * 矮窗紧凑常驻顶栏：40dp 单行 + statusBarsPadding（与搜索页折叠后的 40dp 顶区一致），
+ * 背景始终跟随 colorScheme.background。次要计数信息 inline 在同一行。
+ * 动作节点用 requiredHeight(48dp) 保持 48dp 触摸高度（视觉行仍为 40dp，上下各溢出 4dp）。
  */
 @Composable
 private fun CompactPinnedTopAppBar(
     title: String,
     navigationIcon: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
+    compactMeta: String?,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .height(48.dp)
+            .height(40.dp)
             .padding(start = if (navigationIcon == null) 16.dp else 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         navigationIcon?.invoke()
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier.weight(1f),
-        )
-        actions()
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!compactMeta.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = compactMeta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier.requiredHeight(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
     }
 }
