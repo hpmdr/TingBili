@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.mine
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
@@ -55,5 +58,52 @@ class GeneralSettingsViewModel @Inject constructor(
             .distinct()
             .ifEmpty { listOf(PreferencesRepository.DEFAULT_HOME_KEYWORDS.first()) }
         viewModelScope.launch { prefs.setHomeKeywords(cleaned) }
+    }
+
+    // 首页推荐词草稿放 ViewModel：手机横竖屏跨 600dp 会切换壳分支，
+    // 页面级 rememberSaveable 会丢；且此处草稿本就不应提前落盘。
+    var keywordDraft by mutableStateOf<List<String>?>(null)
+        private set
+    var keywordInput by mutableStateOf("")
+        private set
+    private var keywordDraftDirty = false
+
+    fun syncHomeKeywordDraft(saved: List<String>) {
+        val draft = keywordDraft
+        if (draft == null || (!keywordDraftDirty && draft != saved)) {
+            keywordDraft = saved
+            keywordDraftDirty = false
+        }
+    }
+
+    fun updateKeywordInput(value: String) {
+        keywordInput = value
+    }
+
+    fun addKeywordToDraft() {
+        val keyword = keywordInput.trim()
+        if (keyword.isNotEmpty()) {
+            val draft = keywordDraft.orEmpty()
+            if (keyword !in draft) {
+                keywordDraft = draft + keyword
+                keywordDraftDirty = true
+            }
+        }
+        keywordInput = ""
+    }
+
+    fun removeKeywordFromDraft(keyword: String) {
+        val draft = keywordDraft ?: return
+        if (draft.size > 1) {
+            keywordDraft = draft - keyword
+            keywordDraftDirty = true
+        }
+    }
+
+    fun commitHomeKeywordDraft() {
+        keywordDraft?.let(::setHomeKeywords)
+        keywordDraft = null
+        keywordInput = ""
+        keywordDraftDirty = false
     }
 }

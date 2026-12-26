@@ -89,4 +89,32 @@ class GeneralSettingsViewModelTest {
         advanceUntilIdle()
         assertEquals(1, prefs.homeKeywords.first().size)
     }
+
+    @Test fun `keyword draft stays in memory until commit`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        vm.syncHomeKeywordDraft(listOf("有声书", "悬疑"))
+        vm.removeKeywordFromDraft("悬疑")
+        vm.updateKeywordInput("  新词  ")
+        vm.addKeywordToDraft()
+        assertEquals(listOf("有声书", "新词"), vm.keywordDraft)
+        assertEquals("", vm.keywordInput)
+        // 未点保存前不落盘
+        assertEquals(PreferencesRepository.DEFAULT_HOME_KEYWORDS, prefs.homeKeywords.first())
+
+        vm.commitHomeKeywordDraft()
+        advanceUntilIdle()
+        assertEquals(listOf("有声书", "新词"), prefs.homeKeywords.first())
+        assertEquals(null, vm.keywordDraft)
+        assertEquals("", vm.keywordInput)
+    }
+
+    @Test fun `keyword draft ignores duplicate and keeps at least one`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        vm.syncHomeKeywordDraft(listOf("悬疑"))
+        vm.updateKeywordInput("悬疑")
+        vm.addKeywordToDraft()
+        assertEquals(listOf("悬疑"), vm.keywordDraft)
+        vm.removeKeywordFromDraft("悬疑")
+        assertEquals(listOf("悬疑"), vm.keywordDraft)
+    }
 }

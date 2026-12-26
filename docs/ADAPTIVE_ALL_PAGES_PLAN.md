@@ -50,7 +50,7 @@
 | 21 | 收藏夹详情 `feature/favorites/FavoriteFolderScreen.kt` | 🟡 基础 | 弹窗状态可保存；共用弹窗升级后回归 | 横屏列表、重命名/删除弹窗 | C17 |
 | 22 | 评论 `feature/detail/CommentScreen.kt` | 🟡 基础 | 排序栏限宽对齐；矮窗保留视频标题上下文；长评折叠态 saveable | 横屏排序栏、标题可见 | C18 |
 | 23 | 评论详情 `feature/detail/CommentRepliesScreen.kt` | 🟡 基础 | 矮窗保留视频标题上下文；共用列表回归 | 横屏列表、标题可见 | C19 |
-| 24 | 首页推荐词 `feature/mine/HomeKeywordsScreen.kt` | 🔴 缺陷 | 加 `imePadding`；草稿/输入词改 `rememberSaveable`；紧凑顶栏保存按钮适配 | 横屏键盘不挡输入/添加、旋转不丢草稿 | B1 |
+| 24 | 首页推荐词 `feature/mine/HomeKeywordsScreen.kt` | ✅ 已适配（B1） | 已加 `adjustResize`、`imePadding`；草稿/输入词迁 VM；矮窗紧凑顶栏常驻 | 横屏键盘不挡输入/添加、旋转不丢草稿 | B1 完成 |
 | 25 | UP 主主页 `feature/space/SpaceScreen.kt` | 🔴 缺陷 | 列表补 IME 避让；搜索/关闭按钮补 48dp；大字体统计行/StateBlock 约束；共享搜索状态修回归 | 横屏搜索键盘、触摸目标、滚动 | B2 |
 | 26 | 备份与恢复 `feature/mine/BackupScreen.kt` | 🔴 缺陷 | 导入预览/替换确认改可滚安全弹窗；按钮布局大字体适配；弹窗状态可保存 | 904×407 弹窗正文/按钮全可达 | B3 |
 | 27 | 登录 `feature/mine/LoginScreen.kt` + `GeetestDialog.kt` | 🔴 缺陷 | 矮窗压缩 Hero/二维码自适应；极验改可滚安全弹层；表单状态与转屏回归 | 横屏首屏二维码完整、极验可取消 | B4 |
@@ -62,7 +62,7 @@
 - [x] 全页面静态审计完成，建立本计划。
 
 ### 阶段 B：P0 页面缺陷（先修不可用项）
-- [ ] **B1 首页推荐词**：`imePadding` + 草稿/输入词可保存 + 真机横屏键盘验证。
+- [x] **B1 首页推荐词**：`imePadding` + 草稿/输入词迁入 ViewModel + 紧凑顶栏常驻 + `adjustResize`；单测、构建、lint 与真机 5 项复验通过。
 - [ ] **B2 UP 主主页**：IME 避让 + 48dp 触摸目标 + 大字体约束 + 真机验证。
 - [ ] **B3 备份与恢复**：安全弹窗（预览/替换） + 状态保存 + 真机验证。
 - [ ] **B4 登录 + 极验**：矮窗登录布局 + 极验安全弹层 + 真机验证。
@@ -87,3 +87,9 @@
 ## 问题与决策记录（只追加）
 
 - 2026-12-26：建立计划。静态审计确认 28 页面中仅 4 页做过专项横竖屏适配；其余多为通用限宽 + 矮窗顶栏，5 页存在明确缺陷。暂按 B → A → C → D 顺序执行：先修不可用项，再沉淀通用组件，最后处理壳层状态连续性（D1 改动面大，需单独真机回归）。
+- 2026-12-26 **B1 首轮真机验证失败（3 项）**：
+  1. 横屏 IME 聚焦后整页 pan 上移，输入框/「添加」/顶栏出屏（`AndroidManifest.xml` Activity 未声明 `windowSoftInputMode`，默认 adjustPan 与 `imePadding` 叠加）→ 已补 `android:windowSoftInputMode="adjustResize"`。
+  2. 横屏→竖屏跨 600dp 后草稿与输入词恢复滞后一轮，首轮丢失、再转才回来 → 根因是手机/横屏壳分支不同调用点各挂一次 `AppRootNavHost`（D1 系统性问题），页面级 `rememberSaveable` 不可靠；B1 先将推荐词草稿与输入词迁入 `GeneralSettingsViewModel`，并保留跨分支后仍需做 D1 的结论。
+  3. 横屏 IME 拉起后共享 `enterAlways` 顶栏收起卡住，「保存」被状态栏半遮 → B1 顶栏改 `compactScrollAway = false`，矮窗用 40dp 紧凑常驻顶栏；全站其他矮窗页的顶栏收起/恢复问题继续在 A1 统一核查。
+  - 修复后已通过 `:feature:mine:testDebugUnitTest`、`:app:assembleDebug`、`:app:lintDebug`；真机复验 5 项全部通过（横屏聚焦输入框/添加/保存均在 IME 上方、顶栏常驻；草稿跨 4 次横竖屏切换保持；未添加输入词跨转屏保留；无崩溃/ANR，设备已恢复）。
+  - 备注：`adjustResize` 为全局 Window 配置，后续适配 Login/Space 等输入页直接受益，但需在整体回归时确认不影响播放页；D1 仍需实施，届时可移除各页对跨分支状态丢失的页面级规避。
