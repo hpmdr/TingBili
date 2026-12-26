@@ -28,13 +28,17 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaul
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +47,8 @@ import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import cn.debubu.tingbili.core.data.update.UpdateChecker
+import cn.debubu.tingbili.core.ui.BaseMiniPlayerClearance
+import cn.debubu.tingbili.core.ui.LocalMiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.UpdateAvailableDialog
 import cn.debubu.tingbili.core.ui.util.openUrlInBrowser
 import kotlinx.coroutines.launch
@@ -90,6 +96,16 @@ fun MainTabsScaffold(
     }
     val showMiniPlayer = !onPlayerOrLogin && !playerBelowTop
 
+    // mini 条避让高度：基准随 fontScale 放大，同时取 mini 条实测高度（大字体换行/宽屏卡片更准）。
+    // 手机条贴底栏/安全区，额外留 0；宽屏浮动卡片自带 16dp bottom padding，一并算入。
+    var miniBarHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val baseClearance = BaseMiniPlayerClearance * maxOf(1f, density.fontScale)
+    val measuredClearance = with(density) { miniBarHeightPx.toDp() } +
+        if (layoutType == NavigationSuiteType.NavigationBar) 0.dp else 16.dp
+    val miniPlayerClearance = maxOf(baseClearance, measuredClearance)
+    val onMiniBarHeightChanged: (Int) -> Unit = { miniBarHeightPx = it }
+
     // 宽屏导航轨会自己避让起始侧挖孔/系统栏；内容区只需补上结束侧与底部安全区。
     // NavigationSuiteScaffold 会把导航条/轨自身占用的 insets 从 content 的查询里消费掉，
     // 所以这里在手机底栏 Tab 页底部为 0（上面已经让出底栏），二级页/横屏则拿到有效安全区。
@@ -97,7 +113,8 @@ fun MainTabsScaffold(
         .union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
 
-    NavigationSuiteScaffold(
+    CompositionLocalProvider(LocalMiniPlayerClearance provides miniPlayerClearance) {
+        NavigationSuiteScaffold(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(miniPlayerVisibility.connection),
@@ -176,10 +193,12 @@ fun MainTabsScaffold(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth(),
+                        onBarHeightPxChanged = onMiniBarHeightChanged,
                     )
                     else -> TabletMiniPlayer(
                         viewModel = viewModel,
                         navController = navController,
+                        onBarHeightPxChanged = onMiniBarHeightChanged,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(16.dp)
@@ -188,6 +207,7 @@ fun MainTabsScaffold(
                 }
             }
         }
+    }
     }
 }
 
@@ -223,6 +243,7 @@ fun UpdatePromptSlot(viewModel: MainViewModel) {
 private fun TabletMiniPlayer(
     viewModel: MainViewModel,
     navController: NavHostController,
+    onBarHeightPxChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val playerManager = viewModel.playerManager
@@ -239,6 +260,7 @@ private fun TabletMiniPlayer(
             modifier = modifier,
             positionMs = state.positionMs,
             durationMs = state.durationMs,
+            onBarHeightPxChanged = onBarHeightPxChanged,
         )
     }
 }

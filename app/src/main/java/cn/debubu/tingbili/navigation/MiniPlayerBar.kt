@@ -35,11 +35,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,9 +102,14 @@ fun MiniPlayerBar(
     scrollVisible: Boolean = true,
     floating: Boolean = false,
     bottomFlush: Boolean = false,
+    onBarHeightPxChanged: (Int) -> Unit = {},
 ) {
     if (track == null) return
     val trackKey = "${track.bvid}:${track.cid}"
+    val onHeightChanged by rememberUpdatedState(onBarHeightPxChanged)
+    DisposableEffect(Unit) {
+        onDispose { onHeightChanged(0) }
+    }
     // modifier 必须挂在最外层：它是 Box 的直接孩子，align 等 ParentData 才有效；
     // 挂进里面会被 AnimatedVisibility 隔断，对齐丢失、掉到顶部。
     AnimatedVisibility(
@@ -124,6 +131,7 @@ fun MiniPlayerBar(
             scrollVisible = scrollVisible,
             floating = floating,
             bottomFlush = bottomFlush,
+            onBarHeightPxChanged = onBarHeightPxChanged,
         )
     }
 }
@@ -142,6 +150,7 @@ private fun MiniPlayerBarContent(
     scrollVisible: Boolean = true,
     floating: Boolean = false,
     bottomFlush: Boolean = false,
+    onBarHeightPxChanged: (Int) -> Unit = {},
 ) {
     // 格式按曲目快照：切格式不重载正在播的封面只对后续请求生效切歌/切章才用新格式
     val imageFormat = rememberPinnedImageFormat(trackKey)
@@ -207,7 +216,10 @@ private fun MiniPlayerBarContent(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("miniPlayerBar")
-            .onSizeChanged { barHeightPx = it.height.toFloat() }
+            .onSizeChanged {
+                barHeightPx = it.height.toFloat()
+                onBarHeightPxChanged(it.height)
+            }
             .graphicsLayer {
                 translationY = offsetY.value + scrollOffsetY.value
                 // 上滑打开（负位移）与滚动隐藏（正位移）各自淡出，相乘叠加

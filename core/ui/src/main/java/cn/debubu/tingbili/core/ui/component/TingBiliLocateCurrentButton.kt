@@ -62,16 +62,17 @@ fun TingBiliLocateCurrentButton(
 fun BoxScope.TingBiliLocateCurrentButtonOverlay(
     onClick: () -> Unit,
     contentMaxWidth: Dp = 840.dp,
-    bottomPadding: Dp = MiniPlayerClearance + 12.dp,
+    bottomPadding: Dp? = null,
     endMargin: Dp = 16.dp,
 ) {
+    val resolvedBottomPadding = bottomPadding ?: (MiniPlayerClearance + 12.dp)
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val sideInset = ((maxWidth - contentMaxWidth) / 2).coerceAtLeast(0.dp)
         TingBiliLocateCurrentButton(
             onClick = onClick,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = sideInset + endMargin, bottom = bottomPadding),
+                .padding(end = sideInset + endMargin, bottom = resolvedBottomPadding),
         )
     }
 }

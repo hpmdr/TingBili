@@ -21,6 +21,7 @@ fun MiniPlayerOverlay(
     visibility: MiniPlayerVisibility,
     modifier: Modifier = Modifier,
     viewModel: MainViewModel = hiltViewModel(),
+    onBarHeightPxChanged: (Int) -> Unit = {},
 ) {
     ImageFormatScope(viewModel) {
         MiniPlayerSlot(
@@ -29,6 +30,7 @@ fun MiniPlayerOverlay(
             visibility = visibility,
             modifier = modifier,
             floating = true,
+            onBarHeightPxChanged = onBarHeightPxChanged,
         )
     }
 }
@@ -45,6 +47,7 @@ private fun MiniPlayerSlot(
     visibility: MiniPlayerVisibility,
     modifier: Modifier = Modifier,
     floating: Boolean = false,
+    onBarHeightPxChanged: (Int) -> Unit = {},
 ) {
     val state by playerManager.state.collectAsStateWithLifecycle()
     val track = state.currentTrack
@@ -69,5 +72,6 @@ private fun MiniPlayerSlot(
         // 手机悬浮：底部直角贴紧底栏连成一体
         bottomFlush = true,
         modifier = modifier,
+        onBarHeightPxChanged = onBarHeightPxChanged,
     )
 }
