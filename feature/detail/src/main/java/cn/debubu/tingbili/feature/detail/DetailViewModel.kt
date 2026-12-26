@@ -1,5 +1,9 @@
 package cn.debubu.tingbili.feature.detail
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -104,6 +108,35 @@ class DetailViewModel @Inject constructor(
 ) : ViewModel() {
 
     val bvid: String = checkNotNull(savedStateHandle["bvid"])
+
+    // 页面选中 Tab 与弹层状态放 ViewModel：手机横竖屏跨 600dp 壳分支切换后仍保留
+    var selectedTab by mutableIntStateOf(0)
+    var showFolderPicker by mutableStateOf(false)
+        private set
+    var showCommentsMenu by mutableStateOf(false)
+    var showCancelFavorite by mutableStateOf(false)
+    var pickerSelectedTrackKeys by mutableStateOf<Set<String>>(emptySet())
+    var pickerSelectedFolderIds by mutableStateOf<Set<Long>>(emptySet())
+    var pickerShowCreate by mutableStateOf(false)
+    var pickerNewFolderName by mutableStateOf("")
+
+    fun openFolderPicker(tracks: List<Track>) {
+        pickerSelectedTrackKeys = if (tracks.size <= 1) {
+            tracks.map { "${it.bvid}:${it.cid}" }.toSet()
+        } else {
+            emptySet()
+        }
+        pickerSelectedFolderIds = emptySet()
+        pickerShowCreate = false
+        pickerNewFolderName = ""
+        showFolderPicker = true
+    }
+
+    fun closeFolderPicker() {
+        showFolderPicker = false
+        pickerShowCreate = false
+        pickerNewFolderName = ""
+    }
 
     private val _state = MutableStateFlow<DetailUiState>(DetailUiState.Loading)
     val state: StateFlow<DetailUiState> = _state.asStateFlow()

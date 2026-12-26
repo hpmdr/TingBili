@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,14 +56,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +80,7 @@ import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.util.BiliOpenResult
 import cn.debubu.tingbili.core.ui.util.openInBiliApp
 import cn.debubu.tingbili.core.ui.component.FavoriteFolderMultiPickerSheet
@@ -126,10 +124,10 @@ fun DetailScreen(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val related by viewModel.related.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var showFolderPicker by remember { mutableStateOf(false) }
-    var showCommentsMenu by remember { mutableStateOf(false) }
-    var showCancelFavorite by remember { mutableStateOf(false) }
+    val selectedTab = viewModel.selectedTab
+    val showFolderPicker = viewModel.showFolderPicker
+    val showCommentsMenu = viewModel.showCommentsMenu
+    val showCancelFavorite = viewModel.showCancelFavorite
     val listState = rememberLazyListState()
 
     // 打开页面不自动定位续播项；点了"继续播放"再滚过去
@@ -165,20 +163,20 @@ fun DetailScreen(
                     // 菜单项：查看 BV 评论 / 打开官方客户端。后续要加"复制链接/分享"等直接往这里塞
                     Box {
                         IconButton(
-                            onClick = { showCommentsMenu = true },
+                            onClick = { viewModel.showCommentsMenu = true },
                             enabled = loadedVideo != null,
                         ) {
                             Icon(Icons.Default.MoreVert, contentDescription = "更多")
                         }
                         DropdownMenu(
                             expanded = showCommentsMenu,
-                            onDismissRequest = { showCommentsMenu = false },
+                            onDismissRequest = { viewModel.showCommentsMenu = false },
                         ) {
                             DropdownMenuItem(
                                 text = { Text("刷新") },
                                 enabled = loadedVideo != null && !refreshing,
                                 onClick = {
-                                    showCommentsMenu = false
+                                    viewModel.showCommentsMenu = false
                                     viewModel.refresh()
                                 },
                             )
@@ -187,7 +185,7 @@ fun DetailScreen(
                                 // 缓存兜底态没有 aid：禁用而不是点进空评论页
                                 enabled = (loadedVideo?.aid ?: 0L) > 0L,
                                 onClick = {
-                                    showCommentsMenu = false
+                                    viewModel.showCommentsMenu = false
                                     val video = loadedVideo ?: return@DropdownMenuItem
                                     onCommentsClick(
                                         CommentTarget(
@@ -202,7 +200,7 @@ fun DetailScreen(
                             DropdownMenuItem(
                                 text = { Text("打开官方客户端") },
                                 onClick = {
-                                    showCommentsMenu = false
+                                    viewModel.showCommentsMenu = false
                                     val video = loadedVideo ?: return@DropdownMenuItem
                                     // 拉起官方 B 站到本 BV 详情页（P1）；未安装回退浏览器，再失败给提示
                                     when (openInBiliApp(context, video.bvid)) {
@@ -222,14 +220,15 @@ fun DetailScreen(
                                         )
                                     },
                                     onClick = {
-                                        showCommentsMenu = false
-                                        showCancelFavorite = true
+                                        viewModel.showCommentsMenu = false
+                                        viewModel.showCancelFavorite = true
                                     },
                                 )
                             }
                         }
                     }
-                }
+                },
+                compactScrollAway = false,
             )
         },
     ) { innerPadding ->
@@ -267,14 +266,14 @@ fun DetailScreen(
                         progress = progress,
                         related = related,
                         selectedTab = selectedTab,
-                        onTabSelected = { selectedTab = it },
+                        onTabSelected = { viewModel.selectedTab = it },
                         onEnsureRelated = { viewModel.ensureRelatedLoaded() },
                         listState = listState,
                         onVideoClick = onVideoClick,
                         onUpClick = onUpClick,
                         onRetryRelated = { viewModel.loadRelated() },
                         onPlayAll = {
-                            selectedTab = 0
+                            viewModel.selectedTab = 0
                             viewModel.play(s.tracks, focus?.index ?: historyPoint?.index ?: 0)
                             scrollFocusIntoView()
                             onPlayNavigate()
@@ -282,9 +281,9 @@ fun DetailScreen(
                         onRetryRefresh = { viewModel.refresh() },
                         // 已收藏时收藏按钮也走确认取消，避免误触直接删整本缓存
                         onToggleFavorite = {
-                            if (isFavorited) showCancelFavorite = true else viewModel.toggleFavorite()
+                            if (isFavorited) viewModel.showCancelFavorite = true else viewModel.toggleFavorite()
                         },
-                        onLongPressFavorite = { showFolderPicker = true },
+                        onLongPressFavorite = { viewModel.openFolderPicker(s.tracks) },
                         onPlayPage = { idx -> viewModel.play(s.tracks, idx); onPlayNavigate() },
                         onLocateCurrent = { scrollFocusIntoView() }
                     )
@@ -301,28 +300,48 @@ fun DetailScreen(
             confirmLabel = "取消收藏",
             destructive = true,
             onConfirm = {
-                showCancelFavorite = false
+                viewModel.showCancelFavorite = false
                 viewModel.removeFavorite(onBack)
             },
-            onDismiss = { showCancelFavorite = false },
+            onDismiss = { viewModel.showCancelFavorite = false },
         )
     }
     if (showFolderPicker && current != null) {
-        FavoriteFolderMultiPickerSheet(
-            title = "收藏到收藏夹",
-            subtitle = current.video.title,
-            tracks = current.tracks,
-            folders = folders.map { FavoriteFolderOption(it.id, it.name, it.isDefault) },
-            onDismiss = { showFolderPicker = false },
-            onConfirm = { tracks, folderIds ->
-                viewModel.addTracksToFolders(folderIds, tracks)
-                showFolderPicker = false
-            },
-            onCreateFolder = { name, tracks ->
-                viewModel.createFolderAndAdd(name, tracks)
-                showFolderPicker = false
-            },
-        )
+        // 竖屏二级页底部有悬浮 mini 条（壳层 z 序高于页内浮层），给浮层让出底部高度避免操作按钮被盖住；
+        // 矮窗（横屏/分屏）壳层不显示 mini 条，不需要留白
+        val compactHeight = LocalCompactHeight.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = if (compactHeight) 0.dp else cn.debubu.tingbili.core.ui.MiniPlayerClearance),
+        ) {
+            FavoriteFolderMultiPickerSheet(
+                title = "收藏到收藏夹",
+                subtitle = current.video.title,
+                tracks = current.tracks,
+                folders = folders.map { FavoriteFolderOption(it.id, it.name, it.isDefault) },
+                selectedTrackKeys = viewModel.pickerSelectedTrackKeys,
+                onSelectedTrackKeysChange = { viewModel.pickerSelectedTrackKeys = it },
+                selectedFolderIds = viewModel.pickerSelectedFolderIds,
+                onSelectedFolderIdsChange = { viewModel.pickerSelectedFolderIds = it },
+                showCreate = viewModel.pickerShowCreate,
+                onShowCreateChange = { show ->
+                    if (show) viewModel.pickerNewFolderName = ""
+                    viewModel.pickerShowCreate = show
+                },
+                newFolderName = viewModel.pickerNewFolderName,
+                onNewFolderNameChange = { viewModel.pickerNewFolderName = it },
+                onDismiss = { viewModel.closeFolderPicker() },
+                onConfirm = { tracks, folderIds ->
+                    viewModel.addTracksToFolders(folderIds, tracks)
+                    viewModel.closeFolderPicker()
+                },
+                onCreateFolder = { name, tracks ->
+                    viewModel.createFolderAndAdd(name, tracks)
+                    viewModel.closeFolderPicker()
+                },
+            )
+        }
     }
 }
 
@@ -357,6 +376,7 @@ private fun DetailContent(
     onLocateCurrent: () -> Unit
 ) {
     val imageFormat = LocalImageFormat.current
+    val compactHeight = LocalCompactHeight.current
     // 头部重活只随 video 变：progress 每秒推，组合内 SDF/format 每秒跑纯属浪费
     val coverUrl = remember(video.pic, imageFormat) {
         video.pic.takeIf { it.isNotBlank() }?.biliImage(BiliImageVariant.LargeCover, imageFormat)
@@ -415,7 +435,9 @@ private fun DetailContent(
     }
     val showLocateCurrent = selectedTab == 0 && focusIndex != null && tracks.size > 1 &&
         listAtHeader && !currentRowVisible
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    // 定位按钮与 840dp 居中内容列右缘对齐，而不是贴整屏右边
+    val contentSideInset = ((maxWidth - 840.dp) / 2).coerceAtLeast(0.dp)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxHeight().centeredContentWidth(),
@@ -464,13 +486,29 @@ private fun DetailContent(
             }
         }
         item {
-            AsyncImage(
-                placeholder = rememberCoverPlaceholderPainter(),
-                model = coverUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
+            if (compactHeight) {
+                // 矮窗（手机横屏）：封面封顶 124dp 居中，首屏能同时看到标题/操作按钮
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    AsyncImage(
+                        placeholder = rememberCoverPlaceholderPainter(),
+                        model = coverUrl,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .height(124.dp)
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            } else {
+                AsyncImage(
+                    placeholder = rememberCoverPlaceholderPainter(),
+                    model = coverUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            }
         }
         item {
             Spacer(Modifier.height(12.dp))
@@ -713,7 +751,10 @@ private fun DetailContent(
             onClick = { onLocateCurrent() },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance + 12.dp),
+                .padding(
+                    end = contentSideInset + 16.dp,
+                    bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance + 12.dp,
+                ),
         )
     }
     }

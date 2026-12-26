@@ -2,6 +2,7 @@ package cn.debubu.tingbili.core.ui.component
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,162 +45,186 @@ fun FavoriteFolderMultiPickerSheet(
     title: String,
     tracks: List<Track>,
     folders: List<FavoriteFolderOption>,
+    selectedTrackKeys: Set<String>,
+    onSelectedTrackKeysChange: (Set<String>) -> Unit,
+    selectedFolderIds: Set<Long>,
+    onSelectedFolderIdsChange: (Set<Long>) -> Unit,
+    showCreate: Boolean,
+    onShowCreateChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (tracks: List<Track>, folderIds: Set<Long>) -> Unit,
     onCreateFolder: (name: String, tracks: List<Track>) -> Unit,
+    newFolderName: String = "",
+    onNewFolderNameChange: (String) -> Unit = {},
     subtitle: String? = null,
-    initialSelectedTrackKeys: Set<String> = emptySet(),
 ) {
     fun keyOf(track: Track) = "${track.bvid}:${track.cid}"
     val multiTrack = tracks.size > 1
-    var selectedTrackKeys by remember(tracks, initialSelectedTrackKeys) {
-        mutableStateOf(
-            if (multiTrack) initialSelectedTrackKeys
-            else tracks.map(::keyOf).toSet()
-        )
-    }
-    var selectedFolderIds by remember { mutableStateOf(emptySet<Long>()) }
-    var showCreate by remember { mutableStateOf(false) }
-
     val selectedTracks = tracks.filter { keyOf(it) in selectedTrackKeys }
 
-    TingBiliBottomSheet(
-        title = title,
-        subtitle = subtitle,
-        onDismissRequest = onDismiss,
-        actions = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-            Button(
-                enabled = selectedTracks.isNotEmpty() && selectedFolderIds.isNotEmpty(),
-                onClick = { onConfirm(selectedTracks, selectedFolderIds) },
-            ) { Text("收藏") }
-        },
-    ) {
-        if (multiTrack) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("选择分P", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = { selectedTrackKeys = emptySet() },
-                ) { Text("全不选") }
-                TextButton(
-                    onClick = { selectedTrackKeys = tracks.map(::keyOf).toSet() },
-                ) { Text("全选") }
-            }
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
-                items(tracks, key = { keyOf(it) }) { track ->
-                    val key = keyOf(track)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedTrackKeys = if (key in selectedTrackKeys) {
-                                    selectedTrackKeys - key
-                                } else {
-                                    selectedTrackKeys + key
+    // 页内浮层 + 单一 LazyColumn，避免 ModalBottomSheet 外层滚动套两个固定高 LazyColumn 的嵌套手势冲突；
+    // 选择状态由调用方（详情页 VM）持有，旋转后保留。
+    SheetOverlayHost(onDismiss = onDismiss) {
+        TingBiliSheetContent(
+            title = title,
+            subtitle = subtitle,
+            contentScrollable = false,
+            actions = {
+                TextButton(onClick = onDismiss) { Text("取消") }
+                Button(
+                    enabled = selectedTracks.isNotEmpty() && selectedFolderIds.isNotEmpty(),
+                    onClick = { onConfirm(selectedTracks, selectedFolderIds) },
+                ) { Text("收藏") }
+            },
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val listMaxHeight = maxHeight.coerceAtMost(420.dp)
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight)) {
+                    if (multiTrack) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("选择分P", style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { onSelectedTrackKeysChange(emptySet()) }) {
+                                    Text("全不选")
+                                }
+                                TextButton(
+                                    onClick = { onSelectedTrackKeysChange(tracks.map(::keyOf).toSet()) },
+                                ) { Text("全选") }
+                            }
+                        }
+                        items(tracks, key = { keyOf(it) }) { track ->
+                            val key = keyOf(track)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSelectedTrackKeysChange(
+                                            if (key in selectedTrackKeys) {
+                                                selectedTrackKeys - key
+                                            } else {
+                                                selectedTrackKeys + key
+                                            }
+                                        )
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = key in selectedTrackKeys,
+                                    onCheckedChange = { checked ->
+                                        onSelectedTrackKeysChange(
+                                            if (checked) selectedTrackKeys + key else selectedTrackKeys - key
+                                        )
+                                    },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = buildString {
+                                            append("P").append(track.pageIndex ?: "?")
+                                            if (track.title.isNotBlank()) append(" · ").append(track.title)
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = formatTrackDuration(track.durationMs),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = key in selectedTrackKeys,
-                            onCheckedChange = {
-                                selectedTrackKeys = if (it) selectedTrackKeys + key else selectedTrackKeys - key
-                            },
+                        }
+                        item {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                    }
+
+                    item {
+                        Text(
+                            "收藏到",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(vertical = 4.dp),
                         )
-                        Column(modifier = Modifier.weight(1f)) {
+                    }
+                    if (folders.isEmpty()) {
+                        item {
                             Text(
-                                text = buildString {
-                                    append("P").append(track.pageIndex ?: "?")
-                                    if (track.title.isNotBlank()) append(" · ").append(track.title)
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = formatTrackDuration(track.durationMs),
+                                text = "暂无收藏夹，先新建一个",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 8.dp),
                             )
                         }
-                    }
-                }
-            }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        }
-
-        Text("收藏到", style = MaterialTheme.typography.titleSmall)
-        if (folders.isEmpty()) {
-            Text(
-                text = "暂无收藏夹，先新建一个",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
-                items(folders, key = { it.id }) { folder ->
-                    val checked = folder.id in selectedFolderIds
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedFolderIds = if (checked) {
-                                    selectedFolderIds - folder.id
-                                } else {
-                                    selectedFolderIds + folder.id
+                    } else {
+                        items(folders, key = { it.id }) { folder ->
+                            val checked = folder.id in selectedFolderIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSelectedFolderIdsChange(
+                                            if (checked) selectedFolderIds - folder.id
+                                            else selectedFolderIds + folder.id
+                                        )
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { value ->
+                                        onSelectedFolderIdsChange(
+                                            if (value) selectedFolderIds + folder.id
+                                            else selectedFolderIds - folder.id
+                                        )
+                                    },
+                                )
+                                Text(
+                                    text = folder.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (folder.isDefault) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "默认",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = {
-                                selectedFolderIds = if (it) selectedFolderIds + folder.id
-                                else selectedFolderIds - folder.id
-                            },
-                        )
-                        Text(
-                            text = folder.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (folder.isDefault) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "默认",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        }
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                enabled = selectedTracks.isNotEmpty(),
+                                onClick = { onShowCreateChange(true) },
+                            ) { Text("+ 新建收藏夹") }
                         }
                     }
                 }
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(
-                enabled = selectedTracks.isNotEmpty(),
-                onClick = { showCreate = true },
-            ) { Text("+ 新建收藏夹") }
         }
     }
 
     if (showCreate) {
         CreateFolderDialog(
             onConfirm = {
-                showCreate = false
+                onShowCreateChange(false)
                 onCreateFolder(it, selectedTracks)
             },
-            onDismiss = { showCreate = false },
+            onDismiss = { onShowCreateChange(false) },
+            name = newFolderName,
+            onNameChange = onNewFolderNameChange,
         )
     }
 }
@@ -303,7 +328,6 @@ fun FavoriteFolderSinglePickerSheet(
                 onCreateFolder(it)
             },
             onDismiss = { showCreate = false },
-            hideStatusBars = hideStatusBars,
         )
     }
 }

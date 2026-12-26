@@ -111,6 +111,7 @@ fun SheetOverlayHost(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     centered: Boolean = false,
+    showHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler { onDismiss() }
@@ -158,41 +159,43 @@ fun SheetOverlayHost(
                     .clip(if (centered) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
             ) {
                 Column(modifier = Modifier.heightIn(max = panelMaxHeight)) {
-                    // 拖拽手柄：下拉超阈值关闭，回弹复位（手柄区以外滚动/点击互不干扰）
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .pointerInput(Unit) {
-                                detectVerticalDragGestures(
-                                    onDragEnd = {
-                                        if (slideY.value > dismissThresholdPx) {
-                                            onDismiss()
-                                        } else {
-                                            scope.launch {
-                                                slideY.animateTo(
-                                                    0f,
-                                                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onVerticalDrag = { change, dragAmount ->
-                                        val next = (slideY.value + dragAmount).coerceAtLeast(0f)
-                                        scope.launch { slideY.snapTo(next) }
-                                        change.consume()
-                                    },
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    if (showHandle) {
+                        // 拖拽手柄：下拉超阈值关闭，回弹复位（手柄区以外滚动/点击互不干扰）
                         Box(
                             modifier = Modifier
-                                .width(32.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                        )
+                                .fillMaxWidth()
+                                .height(28.dp)
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            if (slideY.value > dismissThresholdPx) {
+                                                onDismiss()
+                                            } else {
+                                                scope.launch {
+                                                    slideY.animateTo(
+                                                        0f,
+                                                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            val next = (slideY.value + dragAmount).coerceAtLeast(0f)
+                                            scope.launch { slideY.snapTo(next) }
+                                            change.consume()
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(32.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                            )
+                        }
                     }
                     content()
                 }
