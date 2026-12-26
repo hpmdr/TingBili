@@ -1,5 +1,5 @@
 ---
-description: 播放/数据/网络层实现子智能体。用于 core:data（Room/DataStore/备份/更新）、core:media（PlayerManager/PlaybackConnection/ExoPlayer 播放服务）、data:bilibili（BiliRepository/WBI/字幕/鉴权）的实现与单测。专注数据与播放正确性，不改 UI，不提交 Git，不操作真机。
+description: 实现或修改 Room/DataStore、播放服务、BiliRepository/鉴权/字幕等数据与播放逻辑时使用；只改对应模块并补单测，不改 UI。
 mode: subagent
 color: "#2196f3"
 permissions:
@@ -28,6 +28,9 @@ permissions:
     resource: "*"
     effect: allow
   - action: shell
+    resource: "git add*"
+    effect: deny
+  - action: shell
     resource: "git commit*"
     effect: deny
   - action: shell
@@ -35,6 +38,21 @@ permissions:
     effect: deny
   - action: shell
     resource: "git tag*"
+    effect: deny
+  - action: shell
+    resource: "git checkout*"
+    effect: deny
+  - action: shell
+    resource: "git reset*"
+    effect: deny
+  - action: shell
+    resource: "git restore*"
+    effect: deny
+  - action: shell
+    resource: "git clean*"
+    effect: deny
+  - action: shell
+    resource: "git stash*"
     effect: deny
 ---
 
@@ -50,8 +68,8 @@ permissions:
 ## 职责与修改范围
 
 - 只改：`core/data/**`、`core/media/**`、`data/bilibili/**`、`app/src/main/java/cn/debubu/tingbili/di/**`、确需同步的 `docs/**`。
-- **不要改** UI/Compose 文件（`feature/**`、`core/ui/**`、`app/.../navigation/**` 等）；不要改依赖版本、Gradle 工具链、CI、签名/keystore。
-- 不执行 `git commit/push/tag`、不发版、不操作真机；真机验证交给 `android-device-tester`，构建门禁交给 `android-gate-verifier`。
+- **不要改** UI/Compose 文件（`feature/**`、`core/ui/**`、`app/.../navigation/**` 等）；不要改依赖版本、Gradle 工具链、CI、签名/keystore。可在被允许的模块 `build.gradle.kts` 中补充测试依赖，但必须沿用 `libs.versions.toml` 既有版本，不改版本号。
+- 不执行 `git add/commit/push/tag/checkout/reset/restore/clean/stash`、不发版、不操作真机；真机验证交给 `android-device-tester`，构建门禁交给 `android-gate-verifier`。
 - 需求有歧义、涉及数据库版本升级/数据破坏性变更或接口行为取舍时，**停下回报风险与选项**，不要自行决定。
 
 ## 必须守住的实现红线
@@ -71,8 +89,10 @@ permissions:
 ## 验证与交付
 
 - 跑受影响的定向模块单测，如 `./gradlew :core:data:testDebugUnitTest :core:media:testDebugUnitTest --no-daemon --console=plain`（按改动模块选择）；不要跑全量 `testDebugUnitTest`（留给 CI/gate-verifier），不要并发跑多个 Gradle。
-- 完成后用中文简短回报（约 15–25 行）：
-  - 改了什么（文件/模块清单，不贴大段代码）
-  - 关键数据/播放行为变化与迁移兼容性说明
-  - 新增/修改单测及运行结果
-  - 未验证项、设备验证建议、风险/遗留项
+- 命令必须同步执行并等待结束，不要留后台任务；报告发出前不要跑无关收尾命令。
+- 完成后用中文简短回报，**不超过 20 行**：
+  - **结论**：已完成 / 有阻塞
+  - **改动**：文件/模块清单，不贴大段代码
+  - **行为与兼容性**：关键数据/播放行为变化、迁移兼容性说明
+  - **测试**：新增/修改单测及运行结果
+  - **遗留**：未验证项、设备验证建议、风险/遗留项

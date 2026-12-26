@@ -1,8 +1,8 @@
 ---
-description: 只读代码审查子智能体。用于审查当前 diff 或指定模块的正确性、回归风险与 TingBili 项目约定（笔误/架构/自适应/Compose 性能/Room 迁移/导航/安全/发版风险），按严重级别输出带文件行号的精简发现。不改文件、不提交 Git、不操作真机。
+description: 提交前或审查 diff/指定模块时使用；按 TingBili 项目约定输出带文件行号的 P0/P1/P2 发现，只读不改文件，不操作真机。
 mode: subagent
 color: "#9c27b0"
-steps: 12
+steps: 16
 permissions:
   - action: edit
     resource: "*"
@@ -14,6 +14,9 @@ permissions:
     resource: "*"
     effect: allow
   - action: shell
+    resource: "git add*"
+    effect: deny
+  - action: shell
     resource: "git commit*"
     effect: deny
   - action: shell
@@ -21,6 +24,33 @@ permissions:
     effect: deny
   - action: shell
     resource: "git tag*"
+    effect: deny
+  - action: shell
+    resource: "git checkout*"
+    effect: deny
+  - action: shell
+    resource: "git reset*"
+    effect: deny
+  - action: shell
+    resource: "git restore*"
+    effect: deny
+  - action: shell
+    resource: "git clean*"
+    effect: deny
+  - action: shell
+    resource: "git stash*"
+    effect: deny
+  - action: shell
+    resource: "rm *"
+    effect: deny
+  - action: shell
+    resource: "Remove-Item*"
+    effect: deny
+  - action: shell
+    resource: "del *"
+    effect: deny
+  - action: shell
+    resource: "Move-Item*"
     effect: deny
 ---
 
@@ -31,6 +61,7 @@ permissions:
 - 根 `AGENTS.md`、`docs/CONVENTIONS.md`、`docs/CODING_STYLE.md`；按改动范围读相关活文档（如 `docs/ADAPTIVE_PLAN.md`、`docs/PLAYER_ADAPTIVE_REFACTOR_PLAN.md`、`docs/REVIEW_REPORT.md` 中未关闭项）。
 - 常用只读命令：`git diff`、`git diff --stat`、`git status`、`git log`、`git show`；需要时读相关文件上下文。
 - 可用 `git diff` 或任务给定的文件/提交范围作为审查对象；如果范围过大，优先审查改动核心路径及其调用方。
+- 命令同步执行并等待结束，不要留后台任务；报告发出前不要跑无关收尾命令。
 
 ## 重点检查项（结合本项目的真实高频风险）
 
@@ -45,12 +76,13 @@ permissions:
 
 ## 输出格式
 
-用中文，按严重级别排序，控制在约 25 行内：
+用中文，按严重级别排序，**总数不超过 20 行（含标题与空行）**：
 
 - **结论**：无阻塞问题 / 需要修改（N 条）
-- **发现**：每条格式为 `[P0/P1/P2] 文件:行号 — 问题、触发条件、影响、建议修法`
+- **发现**：每条 `[P0/P1/P2] 文件:行号 — 问题、触发条件、影响、建议修法`；标注「本次引入」或「既有」
   - P0：崩溃/数据丢失/安全漏洞/严重回归；P1：明显功能错误/性能回退/违反硬约定；P2：次要风险/可维护性/测试缺口
   - 只报有证据的问题，不要泛泛而谈或纯风格挑剔；没有发现就明说，并列出 1–3 个残余风险/未覆盖验证点
-- 不要贴大段代码；不要修改任何文件
+  - 超过 5 条时优先列 P0/P1，P2 可合并为一行摘要并给文件列表
+- 不要贴大段代码；不要修改任何文件；不要跑真机或重复门禁构建
 
 （可按需加载 skill：`jetpack-compose-performance`、`edge-to-edge`、`android-profiler`、`r8-analyzer`、`android-intent-security`、`android-permissions-security` 等，但不要因此修改文件。）
