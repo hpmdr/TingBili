@@ -1,6 +1,7 @@
 package cn.debubu.tingbili.feature.favorites
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,14 +19,18 @@ import cn.debubu.tingbili.core.biliui.BiliNoAuthGate
 import cn.debubu.tingbili.core.biliui.BiliVideoList
 import cn.debubu.tingbili.core.data.Result
 import cn.debubu.tingbili.core.media.PlayerManager
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
+import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.data.bilibili.BiliRepository
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import cn.debubu.tingbili.data.bilibili.dto.BiliSpaceVideo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -60,54 +65,97 @@ class BiliFavDetailViewModel @Inject constructor(
     val list: StateFlow<List<BiliSpaceVideo>> = _list.asStateFlow()
     private val _hasMore = MutableStateFlow(false)
     val hasMore: StateFlow<Boolean> = _hasMore.asStateFlow()
+    private val _title = MutableStateFlow("")
+    /** 当前绑定收藏夹标题（宽窗切夹后同步更新，转窄窗单列标题不残留路由旧夹名）。 */
+    val boundTitle: StateFlow<String> = _title.asStateFlow()
     private var pn = 1
     private var mediaId = 0L
 
-    fun bind(mediaId: Long) {
+    // 竞态防护：每次 bind/load 递增 generation 并取消旧请求；旧响应回来后按 generation 丢弃
+    private var generation = 0
+    private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
+
+    fun bind(mediaId: Long, title: String? = null) {
+        if (title != null) _title.value = title
         if (this.mediaId != mediaId) {
             this.mediaId = mediaId
             _list.value = emptyList()
+            _hasMore.value = false
+            _loadingMore.value = false
+            _error.value = null
             pn = 1
-            load()
+            load(reset = true)
         }
     }
 
     fun load() {
+        load(reset = true)
+    }
+
+    private fun load(reset: Boolean) {
         if (mediaId == 0L) return
+        val folderId = mediaId
+        generation += 1
+        val gen = generation
+        loadJob?.cancel()
+        loadMoreJob?.cancel()
+        _loadingMore.value = false
+        if (reset) {
+            pn = 1
+            // 保留刷新前的 hasMore：刷新失败时仍可继续翻页，不被永久锁死
+        }
         _loading.value = true
         _error.value = null
-        viewModelScope.launch {
-            when (val r = repo.getFavMedias(mediaId, pn = 1, ps = 20)) {
+        loadJob = viewModelScope.launch {
+            when (val r = repo.getFavMedias(folderId, pn = 1, ps = 20)) {
                 is Result.Success -> {
+                    if (gen != generation) return@launch
                     _list.value = r.data.first
                     _hasMore.value = r.data.second
                     pn = 1
                 }
-                is Result.Error -> _error.value = r.msg.ifBlank { "加载失败" }
+                is Result.Error -> if (gen == generation) {
+                    _error.value = r.msg.ifBlank { "加载失败" }
+                }
             }
-            _loading.value = false
+            if (gen == generation) _loading.value = false
         }
     }
 
     fun loadMore() {
-        if (!_hasMore.value || _loadingMore.value) return
+        if (_loading.value || !_hasMore.value || _loadingMore.value) return
+        val folderId = mediaId
+        if (folderId == 0L) return
+        val gen = generation
+        val nextPage = pn + 1
         _loadingMore.value = true
-        viewModelScope.launch {
-            when (val r = repo.getFavMedias(mediaId, pn = pn + 1, ps = 20)) {
+        loadMoreJob = viewModelScope.launch {
+            when (val r = repo.getFavMedias(folderId, pn = nextPage, ps = 20)) {
                 is Result.Success -> {
+                    if (gen != generation) return@launch
                     // B 站翻页可能重复返回同一 BV：按 bvid 去重，避免 LazyColumn 重复 key 崩溃
                     val seen = _list.value.mapTo(HashSet()) { it.bvid }
                     _list.value = _list.value + r.data.first.filter { seen.add(it.bvid) }
                     _hasMore.value = r.data.second
-                    pn += 1
+                    pn = nextPage
                 }
-                is Result.Error -> _error.value = r.msg.ifBlank { "加载失败" }
+                is Result.Error -> if (gen == generation) {
+                    _error.value = r.msg.ifBlank { "加载失败" }
+                }
             }
-            _loadingMore.value = false
+            if (gen == generation) _loadingMore.value = false
         }
     }
 }
 
+/**
+ * B 站收藏夹详情页（`BiliFavDetailRoute(mediaId, title)`）：
+ * - 窄窗 / 2x：保留「收藏夹标题 + 返回」单列 [BiliVideoList]（宽度限 readingMaxWidth 居中）；
+ * - 宽窗 L/H：List-Detail —— 页级顶栏「B站收藏 + 返回」，左栏 [BiliFavDirectoryPane]（高亮当前
+ *   folderId，来自 [BiliFavoritesViewModel]），右栏 [BiliFavDetailPane]（刷新 + 定位当前）；
+ *   点左栏收藏夹只更新选中并 `bind(newId)`，不 push 路由；初始标题取自路由参数。
+ */
 @Composable
 fun BiliFavDetailScreen(
     mediaId: Long,
@@ -115,14 +163,106 @@ fun BiliFavDetailScreen(
     onBack: () -> Unit,
     onVideoClick: (String) -> Unit,
     onLogin: () -> Unit,
+    onToviewClick: () -> Unit = {},
     vm: BiliFavDetailViewModel = hiltViewModel(),
+    favoritesVm: BiliFavoritesViewModel = hiltViewModel(),
 ) {
     val session by vm.session.collectAsStateWithLifecycle()
     if (session == null) {
         BiliNoAuthGate(title = title.ifBlank { "收藏详情" }, onBack = onBack, onLogin = onLogin)
         return
     }
-    LaunchedEffect(mediaId) { vm.bind(mediaId) }
+    val window = LocalWindowLayout.current
+    val split = resolveBiliFavoritesWorkspaceSplit(window)
+    val selectedFolderId = favoritesVm.selectedFolderId
+    val activeFolderId = selectedFolderId ?: mediaId
+    // 跨断点保持选中夹：宽窗切夹后转窄窗以 favoritesVm.selectedFolderId 为准，不重置回路由旧夹；
+    // 仅窄窗且尚无选中（首次进入）时用路由参数初始化。宽窗由 Workspace 负责 bind(选中 + 标题)。
+    LaunchedEffect(split, activeFolderId, mediaId, title) {
+        if (!split) {
+            vm.bind(
+                mediaId = activeFolderId,
+                title = if (selectedFolderId == null) title else null,
+            )
+        }
+    }
+    if (split) {
+        BiliFavDetailSplitScreen(
+            mediaId = mediaId,
+            title = title,
+            onBack = onBack,
+            onToviewClick = onToviewClick,
+            onVideoClick = onVideoClick,
+            detailVm = vm,
+            favoritesVm = favoritesVm,
+        )
+    } else {
+        BiliFavDetailSingleScreen(
+            title = title,
+            fallbackTitle = if (selectedFolderId == null) title else "",
+            onBack = onBack,
+            onVideoClick = onVideoClick,
+            vm = vm,
+        )
+    }
+}
+
+@Composable
+private fun BiliFavDetailSplitScreen(
+    mediaId: Long,
+    title: String,
+    onBack: () -> Unit,
+    onToviewClick: () -> Unit,
+    onVideoClick: (String) -> Unit,
+    detailVm: BiliFavDetailViewModel,
+    favoritesVm: BiliFavoritesViewModel,
+) {
+    LaunchedEffect(Unit) { favoritesVm.load() }
+    // 进入详情时高亮当前收藏夹（路由参数 mediaId）；旋转后 VM 已保留选中，不覆盖用户后续切换
+    LaunchedEffect(mediaId) {
+        if (favoritesVm.selectedFolderId == null) favoritesVm.selectFolder(mediaId)
+    }
+    val folders by favoritesVm.folders.collectAsStateWithLifecycle()
+    val selectedRaw = favoritesVm.selectedFolderId
+    val selectedId = resolveBiliSelectedFolderId(selectedRaw, folders)
+    LaunchedEffect(folders, selectedId) {
+        if (folders.isNotEmpty() && selectedRaw != selectedId) {
+            favoritesVm.selectFolder(selectedId)
+        }
+    }
+
+    TingBiliScaffold(
+        topBar = {
+            TingBiliTopAppBar(
+                title = "B站收藏",
+                navigationIcon = { BackNavIcon(onBack = onBack) },
+                compactScrollAway = false,
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            BiliFavoritesWorkspace(
+                window = LocalWindowLayout.current,
+                favoritesVm = favoritesVm,
+                detailVm = detailVm,
+                selectedFolderId = selectedId,
+                fallbackTitle = title.ifBlank { "收藏详情" },
+                onSelectFolder = { favoritesVm.selectFolder(it.id) },
+                onToviewClick = onToviewClick,
+                onVideoClick = onVideoClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BiliFavDetailSingleScreen(
+    title: String,
+    fallbackTitle: String = title,
+    onBack: () -> Unit,
+    onVideoClick: (String) -> Unit,
+    vm: BiliFavDetailViewModel,
+) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     val loadingMore by vm.loadingMore.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -130,36 +270,51 @@ fun BiliFavDetailScreen(
     val hasMore by vm.hasMore.collectAsStateWithLifecycle()
     val currentBvid by vm.currentBvid.collectAsStateWithLifecycle()
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
+    val boundTitle by vm.boundTitle.collectAsStateWithLifecycle()
+    val displayTitle = boundTitle.ifBlank { fallbackTitle.ifBlank { title } }.ifBlank { "收藏详情" }
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
-                title = title.ifBlank { "收藏详情" },
+                title = displayTitle,
                 navigationIcon = { BackNavIcon(onBack = onBack) },
+                // H 紧凑高度常驻顶栏：2x 回退单列时返回/标题不随滚动隐藏
+                compactScrollAway = false,
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                loading && list.isEmpty() -> Box(
-                    Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .centeredContentWidth(TingBiliDimens.readingMaxWidth),
+            ) {
+                when {
+                    loading && list.isEmpty() -> Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator() }
 
-                error != null && list.isEmpty() -> BiliErrorBox(
-                    error ?: "加载失败",
-                    onRetry = { vm.load() },
-                )
+                    error != null && list.isEmpty() -> BiliErrorBox(
+                        message = error ?: "加载失败",
+                        onRetry = { vm.load() },
+                    )
 
-                else -> BiliVideoList(
-                    list = list,
-                    hasMore = hasMore,
-                    loadingMore = loadingMore,
-                    onLoadMore = { vm.loadMore() },
-                    onItemClick = { onVideoClick(it.bvid) },
-                    emptyText = "该收藏夹暂无视频",
-                    currentBvid = currentBvid,
-                    isPlaying = isPlaying,
-                )
+                    else -> BiliVideoList(
+                        list = list,
+                        hasMore = hasMore,
+                        loadingMore = loadingMore,
+                        onLoadMore = { vm.loadMore() },
+                        onItemClick = { onVideoClick(it.bvid) },
+                        emptyText = "该收藏夹暂无视频",
+                        currentBvid = currentBvid,
+                        isPlaying = isPlaying,
+                    )
+                }
             }
         }
     }

@@ -76,6 +76,8 @@ fun BiliNoAuthGate(title: String, onBack: () -> Unit = {}, onLogin: () -> Unit) 
             TingBiliTopAppBar(
                 title = title,
                 navigationIcon = { BackNavIcon(onBack = onBack) },
+                // H 矮窗非播放页 40dp 常驻顶栏（UI_DESIGN_SYSTEM §5.2）
+                compactScrollAway = false,
             )
         }
     ) { padding ->

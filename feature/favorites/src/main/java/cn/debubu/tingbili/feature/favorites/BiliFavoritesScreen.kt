@@ -3,15 +3,15 @@ package cn.debubu.tingbili.feature.favorites
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,10 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WatchLater
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,10 +32,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,19 +49,17 @@ import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.biliui.BiliErrorBox
 import cn.debubu.tingbili.core.biliui.BiliNoAuthGate
 import cn.debubu.tingbili.core.data.Result
-import cn.debubu.tingbili.core.ui.LocalImageFormat
-import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
-import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.data.bilibili.BiliRepository
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import cn.debubu.tingbili.data.bilibili.dto.BiliFavFolder
-import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
-import cn.debubu.tingbili.data.bilibili.dto.biliImage
-import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +84,17 @@ class BiliFavoritesViewModel @Inject constructor(
     private val _folders = MutableStateFlow<List<BiliFavFolder>>(emptyList())
     val folders: StateFlow<List<BiliFavFolder>> = _folders.asStateFlow()
 
+    /**
+     * 宽窗 List-Detail 当前选中的收藏夹 id（窄窗不消费）。
+     * 存 VM：旋转/跨断点保持；null 表示未选，由页面解析为默认收藏夹 / 第一项。
+     */
+    var selectedFolderId: Long? by mutableStateOf(null)
+        private set
+
+    fun selectFolder(folderId: Long?) {
+        selectedFolderId = folderId
+    }
+
     fun load() {
         val uid = auth.sessionFlow.value?.uid ?: return
         _loading.value = true
@@ -99,13 +109,23 @@ class BiliFavoritesViewModel @Inject constructor(
     }
 }
 
+/**
+ * B 站收藏页：
+ * - S/M（或 2x 回退）：沿用单列路由列表，点击收藏夹 `onFolderClick(id, title)` 进详情路由；
+ * - L/H（panePolicy 双栏且 fontScale ≤1.3）：List-Detail —— 左栏 [BiliFavDirectoryPane]（稍后再看 +
+ *   默认收藏夹 + 我创建的收藏夹），右栏 [BiliFavDetailPane]（视频列表 + 刷新/定位/分页），
+ *   顶栏「B站收藏 + 返回 + 刷新」：刷新目录并重载当前右栏；点收藏夹只切右栏不 push；
+ *   未登录门禁保持 [BiliNoAuthGate]（居中限宽 420）。
+ */
 @Composable
 fun BiliFavoritesScreen(
     onBack: () -> Unit,
     onFolderClick: (Long, String) -> Unit,
     onToviewClick: () -> Unit,
     onLogin: () -> Unit,
+    onVideoClick: (String) -> Unit = {},
     vm: BiliFavoritesViewModel = hiltViewModel(),
+    detailVm: BiliFavDetailViewModel = hiltViewModel(),
 ) {
     val session by vm.session.collectAsStateWithLifecycle()
     if (session == null) {
@@ -114,6 +134,106 @@ fun BiliFavoritesScreen(
     }
 
     LaunchedEffect(session?.uid) { vm.load() }
+    val window = LocalWindowLayout.current
+    if (resolveBiliFavoritesWorkspaceSplit(window)) {
+        BiliFavoritesSplitScreen(
+            window = window,
+            onBack = onBack,
+            onToviewClick = onToviewClick,
+            onVideoClick = onVideoClick,
+            vm = vm,
+            detailVm = detailVm,
+        )
+    } else {
+        BiliFavoritesSingleScreen(
+            onBack = onBack,
+            onFolderClick = onFolderClick,
+            onToviewClick = onToviewClick,
+            vm = vm,
+        )
+    }
+}
+
+@Composable
+private fun BiliFavoritesSplitScreen(
+    window: AppWindowLayout,
+    onBack: () -> Unit,
+    onToviewClick: () -> Unit,
+    onVideoClick: (String) -> Unit,
+    vm: BiliFavoritesViewModel,
+    detailVm: BiliFavDetailViewModel,
+) {
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val resolvedSelectedId = resolveBiliSelectedFolderId(vm.selectedFolderId, folders)
+
+    // 默认选中默认收藏夹，没有则第一项；选中项被删后同样回退（只写 VM 状态，旋转保持）
+    LaunchedEffect(folders, resolvedSelectedId) {
+        if (folders.isNotEmpty() && vm.selectedFolderId != resolvedSelectedId) {
+            vm.selectFolder(resolvedSelectedId)
+        }
+    }
+
+    var refreshToken by remember { mutableIntStateOf(0) }
+
+    TingBiliScaffold(
+        topBar = {
+            TingBiliTopAppBar(
+                title = "B站收藏",
+                navigationIcon = { BackNavIcon(onBack = onBack) },
+                compactScrollAway = false,
+                actions = {
+                    IconButton(
+                        onClick = {
+                            refreshToken += 1
+                            vm.load()
+                            detailVm.load()
+                        },
+                        enabled = !loading,
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when {
+                loading && folders.isEmpty() -> Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
+
+                error != null && folders.isEmpty() -> BiliErrorBox(
+                    message = error ?: "加载失败",
+                    onRetry = { vm.load() },
+                )
+
+                else -> BiliFavoritesWorkspace(
+                    window = window,
+                    favoritesVm = vm,
+                    detailVm = detailVm,
+                    selectedFolderId = resolvedSelectedId,
+                    refreshToken = refreshToken,
+                    fallbackTitle = "收藏夹",
+                    onSelectFolder = { vm.selectFolder(it.id) },
+                    onToviewClick = onToviewClick,
+                    onVideoClick = onVideoClick,
+                )
+            }
+        }
+    }
+}
+
+/** 窄窗单列（S/M 或 2x 回退）：收藏夹点击保持既有路由跳转。 */
+@Composable
+private fun BiliFavoritesSingleScreen(
+    onBack: () -> Unit,
+    onFolderClick: (Long, String) -> Unit,
+    onToviewClick: () -> Unit,
+    vm: BiliFavoritesViewModel,
+) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
@@ -126,6 +246,7 @@ fun BiliFavoritesScreen(
             TingBiliTopAppBar(
                 title = "B站收藏",
                 navigationIcon = { BackNavIcon(onBack = onBack) },
+                compactScrollAway = false,
                 actions = {
                     IconButton(onClick = { vm.load() }, enabled = !loading) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新")
@@ -241,7 +362,7 @@ private fun ToviewEntry(onClick: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(TingBiliShapes.small)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -271,37 +392,19 @@ private fun ToviewEntry(onClick: () -> Unit) {
 
 @Composable
 private fun BiliFolderCard(folder: BiliFavFolder, onClick: () -> Unit) {
-    val imageFormat = LocalImageFormat.current
     Box(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val thumbModifier = Modifier
-                .width(136.dp)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
-            if (folder.cover.isBlank()) {
-                Box(
-                    modifier = thumbModifier.background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.Album,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            } else {
-                AsyncImage(
-                    placeholder = rememberCoverPlaceholderPainter(),
-                    model = folder.cover.biliImage(BiliImageVariant.ListThumb, imageFormat),
-                    contentDescription = null,
-                    modifier = thumbModifier,
-                    contentScale = ContentScale.Crop,
-                )
-            }
+            BiliFolderCover(
+                folder = folder,
+                modifier = Modifier
+                    .width(136.dp)
+                    .aspectRatio(16f / 9f),
+                iconSize = 28.dp,
+                shape = TingBiliShapes.small,
+            )
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),

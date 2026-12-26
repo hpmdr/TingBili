@@ -88,13 +88,15 @@ object TingBiliMotion {
 // ---- 白名单例外 Token：媒体遮罩（UI_DESIGN_SYSTEM §2.4）----
 // 仅用于图片/封面/封面色块之上的角标底与进度轨道衬底：
 // 时长角标 MediaScrimMedium；播放中角标 MediaScrimStrong；封面进度轨道衬底 MediaScrimSoft。
-// 覆盖文字一律 Color.White；不得用于普通表面/正文。
+// 覆盖文字统一用 MediaOnScrim（白）；不得用于普通表面/正文。
 /** ≈70% 黑：播放中角标。 */
 val MediaScrimStrong = Color(0xB3000000)
 /** 60% 黑：时长角标。 */
 val MediaScrimMedium = Color(0x99000000)
 /** ≈35% 黑：封面进度轨道衬底。 */
 val MediaScrimSoft = Color(0x59000000)
+/** 媒体遮罩之上的覆盖文字（白），仅用于 MediaScrim* 角标/封面进度文字。 */
+val MediaOnScrim = Color.White
 
 // ---- 白名单例外 Token：HSV 取色器覆盖层与选环（UI_DESIGN_SYSTEM §2.4）----
 // 仅用于外观页自定义取色浮层的饱和度/明度白黑覆盖层、色相条与选环描边，

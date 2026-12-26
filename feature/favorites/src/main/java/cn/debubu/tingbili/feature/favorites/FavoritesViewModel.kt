@@ -110,6 +110,17 @@ class FavoritesViewModel @Inject constructor(
     var newFolderName by mutableStateOf("")
     var cancelBvTarget by mutableStateOf<BvFavoriteEntity?>(null)
 
+    /**
+     * 宽窗 List-Detail 当前选中的收藏夹 id（窄窗不消费）。
+     * 存 VM：旋转/跨断点保持；null 表示未选，由 UI 回退默认「我的最爱」。
+     */
+    var selectedFolderId by mutableStateOf<Long?>(null)
+        private set
+
+    fun selectFolder(folderId: Long?) {
+        selectedFolderId = folderId
+    }
+
     // ── 排序模式 ──────────────────────────────────────────
     private val _sortMode = MutableStateFlow(false)
     val sortMode: StateFlow<Boolean> = _sortMode.asStateFlow()

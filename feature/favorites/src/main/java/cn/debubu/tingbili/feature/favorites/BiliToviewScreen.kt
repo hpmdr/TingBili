@@ -15,7 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.biliui.BiliErrorBox
 import cn.debubu.tingbili.core.biliui.BiliNoAuthGate
-import cn.debubu.tingbili.core.biliui.BiliVideoList
+import cn.debubu.tingbili.core.biliui.BiliVideoCardGrid
 import cn.debubu.tingbili.core.data.Result
 import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
@@ -121,6 +121,8 @@ fun BiliToviewScreen(
             TingBiliTopAppBar(
                 title = "稍后再看",
                 navigationIcon = { BackNavIcon(onBack = onBack) },
+                // H 矮窗非播放页 40dp 常驻顶栏（UI_DESIGN_SYSTEM §5.2）
+                compactScrollAway = false,
             )
         },
     ) { padding ->
@@ -136,7 +138,7 @@ fun BiliToviewScreen(
                     onRetry = { vm.load() },
                 )
 
-                else -> BiliVideoList(
+                else -> BiliVideoCardGrid(
                     list = list,
                     hasMore = hasMore,
                     loadingMore = loadingMore,

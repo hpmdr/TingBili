@@ -9,26 +9,33 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.db.FavoriteTrackEntity
 import cn.debubu.tingbili.core.data.db.HistoryEntity
 import cn.debubu.tingbili.core.ui.component.TingBiliTrackRow
 import cn.debubu.tingbili.core.ui.formatDurationMs
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 /**
  * 收藏夹页的 P 行：骨架与播放页章节列表共用 [TingBiliTrackRow]，
  * 这里只组装收藏夹实体的数据（两行标题、删除按钮、续播/正在播放小字）。
+ *
+ * 高频播放进度（[playingState] 每秒位置 / [progressState] Room 历史）只在当前行叶子订阅：
+ * 非当前行不 collect，页面/窗格顶层也不订阅，避免分栏后整表每秒重组。
  */
 @Composable
 fun FavoriteTrackRow(
     index: Int,
     entity: FavoriteTrackEntity,
-    played: HistoryEntity?,
-    isPending: Boolean,
+    /** 当前行（队列来源为本夹且索引命中）；只有当前行需要读实时进度。 */
     focused: Boolean,
-    playing: PlayingTrack?,
+    isPending: Boolean,
+    playingState: StateFlow<PlayingTrack?>,
+    progressState: StateFlow<Map<String, HistoryEntity>>,
     emphasized: Boolean = false,
     historyPositionMs: Long? = null,
     onClick: () -> Unit,
@@ -36,6 +43,20 @@ fun FavoriteTrackRow(
     /** 页外已显示 BV 标题时，行内不再重复 */
     showVideoTitle: Boolean = true,
 ) {
+    val itemKey = "${entity.bvid}:${entity.cid}"
+    // 条件 collect：仅当前行建立订阅，非当前行跳过（不产生每秒/每 10s 的无效重组）
+    val playing: PlayingTrack? = if (focused) {
+        val live by playingState.collectAsStateWithLifecycle()
+        live?.takeIf { it.key == itemKey }
+    } else {
+        null
+    }
+    val played: HistoryEntity? = if (focused) {
+        val progress by progressState.collectAsStateWithLifecycle()
+        progress[itemKey]
+    } else {
+        null
+    }
     val trailing: (@Composable () -> Unit)? = if (onDelete != null) {
         {
             Spacer(Modifier.width(6.dp))

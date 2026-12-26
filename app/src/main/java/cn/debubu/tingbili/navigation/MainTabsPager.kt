@@ -46,6 +46,7 @@ fun MainTabsPager(
                     onFolderClick = { id -> navController.navigate(FavoriteFolderRoute(id)) },
                     onBvClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                     onBiliClick = { navController.navigate(BiliFavoritesRoute) },
+                    onPlayNavigate = { navController.navigateToPlayer() },
                 )
             }
 

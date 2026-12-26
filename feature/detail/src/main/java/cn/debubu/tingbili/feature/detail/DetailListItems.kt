@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +37,7 @@ import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.playedProgressLabel
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.component.TingBiliTrackRow
+import cn.debubu.tingbili.core.ui.theme.MediaOnScrim
 import cn.debubu.tingbili.core.ui.theme.MediaScrimMedium
 import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
@@ -206,7 +206,7 @@ private fun RelatedRow(track: Track, onClick: () -> Unit) {
                         .padding(4.dp)
                         .background(MediaScrimMedium, TingBiliShapes.extraSmall)
                         .padding(horizontal = 5.dp, vertical = 1.dp),
-                    color = Color.White,
+                    color = MediaOnScrim,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }

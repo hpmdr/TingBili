@@ -181,6 +181,7 @@ fun AppRootNavHost(
                     onFolderClick = { id, title -> navController.navigate(BiliFavDetailRoute(id, title)) },
                     onToviewClick = { navController.navigate(BiliToviewRoute) },
                     onLogin = { navController.navigate(LoginRoute) { launchSingleTop = true } },
+                    onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                 )
             }
         }
@@ -193,6 +194,7 @@ fun AppRootNavHost(
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                     onLogin = { navController.navigate(LoginRoute) { launchSingleTop = true } },
+                    onToviewClick = { navController.navigate(BiliToviewRoute) },
                 )
             }
         }
@@ -271,6 +273,8 @@ fun AppRootNavHost(
                 FavoriteFolderScreen(
                     onBack = { navController.popBackStack() },
                     onPlayNavigate = { navController.navigateToPlayer() },
+                    onBiliClick = { navController.navigate(BiliFavoritesRoute) },
+                    onBvClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                 )
             }
         }

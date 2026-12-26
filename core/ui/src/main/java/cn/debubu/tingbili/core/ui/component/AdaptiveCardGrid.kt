@@ -33,6 +33,33 @@ fun resolveGridColumnCount(
     return count
 }
 
+/** 2x 字体（>1.3x）网格回退单列（ADAPTIVE_REFLOW_PLAN §7 决策 #3）。 */
+private const val ADAPTIVE_GRID_MAX_FONT_SCALE = 1.3f
+
+/**
+ * 自适应卡片网格列数（含大字体回退，R3 历史 / B 站历史 / 稍后再看统一口径）：
+ * - `fontScale > 1.3`（2x）：直接回退 1 列，避免大字体下多列卡片被压扁/裁切；
+ * - 其余复用 [resolveGridColumnCount]：默认 minCell 340dp + 12dp 间距、封顶 3 列，
+ *   典型容器宽 412→1、720→2、904→2、1280→3、1600→3（1.3x 仍按宽度）。
+ *
+ * 列数只由容器宽与字体缩放决定，不读方向/设备类型；页面用 `BoxWithConstraints.maxWidth` 传入。
+ */
+fun resolveAdaptiveGridColumns(
+    widthDp: Dp,
+    fontScale: Float = 1f,
+    minCellWidthDp: Dp = TingBiliDimens.gridMinCellWidth,
+    spacingDp: Dp = TingBiliDimens.space3,
+    maxColumns: Int = TingBiliDimens.gridMaxColumns,
+): Int {
+    if (fontScale > ADAPTIVE_GRID_MAX_FONT_SCALE) return 1
+    return resolveGridColumnCount(
+        widthDp = widthDp,
+        minCellWidthDp = minCellWidthDp,
+        spacingDp = spacingDp,
+        maxColumns = maxColumns,
+    )
+}
+
 /**
  * 简版自适应卡片网格（R3 列表页复用）：按自身容器宽度计算列数并封顶，支持稳定 key。
  * 列表外层避免无限增列；卡片间距默认 12dp。
