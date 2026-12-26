@@ -1,0 +1,55 @@
+package cn.debubu.tingbili.core.ui.component
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/**
+ * 居中弹层底座：与页面同窗口，复用 [SheetOverlayHost] 的尺寸/安全区/键盘与返回键处理。
+ * 标题与底部操作区固定，正文区按剩余高度自动滚动，避免矮窗/大字体把按钮挤出屏幕。
+ */
+@Composable
+fun TingBiliCenteredDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    actions: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    SheetOverlayHost(onDismiss = onDismiss, centered = true) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Column(
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                content = content,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                actions()
+            }
+        }
+    }
+}

@@ -2,6 +2,9 @@ package cn.debubu.tingbili.feature.mine
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.backup.BackupCodec
@@ -38,6 +41,24 @@ class BackupViewModel @Inject constructor(
 
     private val _state = MutableStateFlow<UiState>(UiState.Idle)
     val state = _state.asStateFlow()
+
+    // 弹层/开关状态放 ViewModel：手机横竖屏跨 600dp 切换壳分支后仍保留
+    var includeAuth by mutableStateOf(false)
+    var showReplaceConfirm by mutableStateOf(false)
+        private set
+
+    fun requestReplaceConfirm() {
+        showReplaceConfirm = true
+    }
+
+    fun dismissReplaceConfirm() {
+        showReplaceConfirm = false
+    }
+
+    fun confirmReplaceImport() {
+        showReplaceConfirm = false
+        confirmImport(ImportMode.REPLACE)
+    }
 
     fun export(uri: Uri, includeAuth: Boolean) {
         if (_state.value == UiState.Working) return
@@ -89,10 +110,12 @@ class BackupViewModel @Inject constructor(
     }
 
     fun dismissPreview() {
+        showReplaceConfirm = false
         _state.value = UiState.Idle
     }
 
     fun reset() {
+        showReplaceConfirm = false
         _state.value = UiState.Idle
     }
 

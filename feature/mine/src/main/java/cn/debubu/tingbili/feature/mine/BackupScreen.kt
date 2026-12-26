@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,9 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -45,6 +44,7 @@ import cn.debubu.tingbili.core.ui.component.SettingRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
 import cn.debubu.tingbili.core.ui.component.SettingSwitchRow
 import cn.debubu.tingbili.core.ui.component.SettingsGroup
+import cn.debubu.tingbili.core.ui.component.TingBiliCenteredDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -61,8 +61,7 @@ fun BackupScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     // 登录凭证默认不导出（明文 SESSDATA 风险高），需要迁移登录态时由用户显式打开。
-    var includeAuth by remember { mutableStateOf(false) }
-    var showReplaceConfirm by remember { mutableStateOf(false) }
+    val includeAuth = vm.includeAuth
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -145,7 +144,7 @@ fun BackupScreen(
                         title = "包含登录信息",
                         subtitle = "默认不包含；打开后明文保存 SESSDATA，文件泄露后他人可登录你的账号，请妥善保管",
                         checked = includeAuth,
-                        onCheckedChange = { includeAuth = it },
+                        onCheckedChange = { vm.includeAuth = it },
                     )
                     SettingDivider()
                     SettingRow(
@@ -199,33 +198,40 @@ fun BackupScreen(
         ImportPreviewDialog(
             preview = preview.preview,
             onMerge = { vm.confirmImport(ImportMode.MERGE) },
-            onReplace = { showReplaceConfirm = true },
-            onDismiss = { vm.dismissPreview() },
+            onReplace = vm::requestReplaceConfirm,
+            onDismiss = vm::dismissPreview,
         )
     }
 
-    if (showReplaceConfirm) {
-        AlertDialog(
-            onDismissRequest = { showReplaceConfirm = false },
-            title = { Text("替换导入？") },
-            text = { Text("将先清空本地收藏夹、BV 收藏、播放历史和当前播放队列，再写入备份内容；设置与登录信息按备份覆盖。此操作不可撤销。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showReplaceConfirm = false
-                        vm.confirmImport(ImportMode.REPLACE)
-                    }
-                ) {
-                    Text("确认替换", color = MaterialTheme.colorScheme.error)
-                }
+    if (vm.showReplaceConfirm) {
+        TingBiliCenteredDialog(
+            title = "替换导入？",
+            onDismiss = vm::dismissReplaceConfirm,
+            content = {
+                Text(
+                    text = "将先清空本地收藏夹、BV 收藏、播放历史和当前播放队列，再写入备份内容；设置与登录信息按备份覆盖。此操作不可撤销。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { showReplaceConfirm = false }) { Text("取消") }
+            actions = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(onClick = vm::dismissReplaceConfirm) { Text("取消") }
+                    TextButton(
+                        onClick = vm::confirmReplaceImport,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) { Text("确认替换") }
+                }
             },
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImportPreviewDialog(
     preview: BackupPreview,
@@ -233,10 +239,10 @@ private fun ImportPreviewDialog(
     onReplace: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("确认导入") },
-        text = {
+    TingBiliCenteredDialog(
+        title = "确认导入",
+        onDismiss = onDismiss,
+        content = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     "导出时间：${formatExportTime(preview.exportedAt)}",
@@ -281,14 +287,20 @@ private fun ImportPreviewDialog(
                 )
             }
         },
-        confirmButton = {
-            Row {
+        actions = {
+            FlowRow(
+                horizontalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = onDismiss) { Text("取消") }
                 TextButton(onClick = onMerge) { Text("合并导入") }
-                TextButton(onClick = onReplace) { Text("替换导入") }
+                TextButton(
+                    onClick = onReplace,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("替换导入") }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
         },
     )
 }
