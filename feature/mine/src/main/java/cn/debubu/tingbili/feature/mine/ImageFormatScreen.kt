@@ -35,6 +35,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,50 +76,10 @@ fun ImageFormatScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ImageFormatCard(
-                    title = "AVIF",
-                    suffix = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ".avif · 默认" else ".avif",
-                    tag = "体积最小",
-                    sizeLabel = "~80KB",
-                    skyTop = Color(0xFF14141E),
-                    skyBottom = Color(0xFF4A4A6E),
-                    ground = Color(0xFF0B0B13),
-                    sun = Color(0xFFFB7299),
-                    isSelected = current == ImageFormat.AVIF,
-                    onClick = { vm.setImageFormat(ImageFormat.AVIF) },
-                    modifier = Modifier.weight(1f),
-                )
-                ImageFormatCard(
-                    title = "WebP",
-                    suffix = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ".webp · 均衡" else ".webp · 默认",
-                    tag = "均衡省流",
-                    sizeLabel = "~120KB",
-                    skyTop = Color(0xFF1E3A5F),
-                    skyBottom = Color(0xFF7FB2E5),
-                    ground = Color(0xFF1C2F4A),
-                    sun = Color(0xFFFFE08A),
-                    isSelected = current == ImageFormat.WEBP,
-                    onClick = { vm.setImageFormat(ImageFormat.WEBP) },
-                    modifier = Modifier.weight(1f),
-                )
-                ImageFormatCard(
-                    title = "JPEG",
-                    suffix = ".jpg · 兜底",
-                    tag = "兼容最广",
-                    sizeLabel = "~210KB",
-                    skyTop = Color(0xFF55555E),
-                    skyBottom = Color(0xFFCFCFD6),
-                    ground = Color(0xFF62626B),
-                    sun = Color(0xFFFFF3C4),
-                    isSelected = current == ImageFormat.JPEG,
-                    onClick = { vm.setImageFormat(ImageFormat.JPEG) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            ImageFormatChooser(
+                current = current,
+                onSelect = { vm.setImageFormat(it) },
+            )
             ImageFormatDetail(format = current)
             Text(
                 "遇到图片无法显示时切换，切换后对后续请求生效，已缓存的不重下。",
@@ -127,6 +90,115 @@ fun ImageFormatScreen(
         }
     }
 }
+
+@Composable
+private fun ImageFormatChooser(
+    current: ImageFormat,
+    onSelect: (ImageFormat) -> Unit,
+) {
+    val s = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val specs = listOf(
+        ImageFormatSpec(
+            format = ImageFormat.AVIF,
+            title = "AVIF",
+            suffix = if (s) ".avif · 默认" else ".avif",
+            tag = "体积最小",
+            sizeLabel = "~80KB",
+            skyTop = Color(0xFF14141E),
+            skyBottom = Color(0xFF4A4A6E),
+            ground = Color(0xFF0B0B13),
+            sun = Color(0xFFFB7299),
+        ),
+        ImageFormatSpec(
+            format = ImageFormat.WEBP,
+            title = "WebP",
+            suffix = if (s) ".webp · 均衡" else ".webp · 默认",
+            tag = "均衡省流",
+            sizeLabel = "~120KB",
+            skyTop = Color(0xFF1E3A5F),
+            skyBottom = Color(0xFF7FB2E5),
+            ground = Color(0xFF1C2F4A),
+            sun = Color(0xFFFFE08A),
+        ),
+        ImageFormatSpec(
+            format = ImageFormat.JPEG,
+            title = "JPEG",
+            suffix = ".jpg · 兜底",
+            tag = "兼容最广",
+            sizeLabel = "~210KB",
+            skyTop = Color(0xFF55555E),
+            skyBottom = Color(0xFFCFCFD6),
+            ground = Color(0xFF62626B),
+            sun = Color(0xFFFFF3C4),
+        ),
+    )
+    // 大字体（≥1.5x）三列会把标题/后缀/标签挤爆：自适应改两列换行，高度随内容自然撑开
+    val largeFont = LocalDensity.current.fontScale >= 1.5f
+    if (largeFont) {
+        Column(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ImageFormatCardFor(specs[0], current, onSelect, Modifier.weight(1f))
+                ImageFormatCardFor(specs[1], current, onSelect, Modifier.weight(1f))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ImageFormatCardFor(specs[2], current, onSelect, Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            specs.forEach { spec ->
+                ImageFormatCardFor(spec, current, onSelect, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageFormatCardFor(
+    spec: ImageFormatSpec,
+    current: ImageFormat,
+    onSelect: (ImageFormat) -> Unit,
+    modifier: Modifier,
+) {
+    ImageFormatCard(
+        title = spec.title,
+        suffix = spec.suffix,
+        tag = spec.tag,
+        sizeLabel = spec.sizeLabel,
+        skyTop = spec.skyTop,
+        skyBottom = spec.skyBottom,
+        ground = spec.ground,
+        sun = spec.sun,
+        isSelected = current == spec.format,
+        onClick = { onSelect(spec.format) },
+        modifier = modifier,
+    )
+}
+
+private data class ImageFormatSpec(
+    val format: ImageFormat,
+    val title: String,
+    val suffix: String,
+    val tag: String,
+    val sizeLabel: String,
+    val skyTop: Color,
+    val skyBottom: Color,
+    val ground: Color,
+    val sun: Color,
+)
 
 @Composable
 private fun ImageFormatCard(
@@ -207,12 +279,18 @@ private fun ImageFormatCard(
             title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
         Text(
             suffix,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -220,6 +298,9 @@ private fun ImageFormatCard(
             style = MaterialTheme.typography.bodySmall,
             color = if (isSelected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(99.dp))
                 .background(

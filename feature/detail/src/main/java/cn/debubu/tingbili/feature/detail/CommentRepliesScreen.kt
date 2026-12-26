@@ -93,6 +93,8 @@ fun CommentRepliesScreen(
                         state = state,
                         onLoadMore = viewModel::loadMore,
                         onRetryLoadMore = viewModel::retryLoadMore,
+                        expandedIds = viewModel.expandedCommentIds,
+                        onToggleExpand = viewModel::toggleExpanded,
                     )
                 }
             }
@@ -105,6 +107,8 @@ private fun RepliesList(
     state: CommentRepliesUiState,
     onLoadMore: () -> Unit,
     onRetryLoadMore: () -> Unit,
+    expandedIds: Set<Long>,
+    onToggleExpand: (Long) -> Unit,
 ) {
     val root = state.root ?: return
     val listState = rememberLazyListState()
@@ -127,7 +131,13 @@ private fun RepliesList(
     ) {
         // 楼主头部：全文 + 点赞数，不挂预览盒（对 PiliPlus _header）
         item(key = "replies-root-${root.rpid}") {
-            CommentRow(comment = root, upMid = state.upMid, showPreview = false)
+            CommentRow(
+                comment = root,
+                upMid = state.upMid,
+                showPreview = false,
+                expanded = root.rpid in expandedIds,
+                onToggleExpand = onToggleExpand,
+            )
         }
         item(key = "replies-divider") {
             HorizontalDivider(
@@ -150,7 +160,13 @@ private fun RepliesList(
             }
         }
         items(items = state.replies, key = { "reply-${it.rpid}" }) { reply ->
-            CommentRow(comment = reply, upMid = state.upMid, showPreview = false)
+            CommentRow(
+                comment = reply,
+                upMid = state.upMid,
+                showPreview = false,
+                expanded = reply.rpid in expandedIds,
+                onToggleExpand = onToggleExpand,
+            )
             HorizontalDivider(
                 thickness = 0.6.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),

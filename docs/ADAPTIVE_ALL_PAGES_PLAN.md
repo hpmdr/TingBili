@@ -17,11 +17,11 @@
 
 | 状态 | 数量 | 页面 |
 |---|---:|---|
-| ✅ 已专项适配并真机验证 | 9 | 首页、播放页、收藏 Tab、历史 Tab + B1~B5 |
-| 🟡 基础适配（限宽 840 + 通用顶栏 + 可滚动） | 19 | 设置/我的/B 站列表/评论等（评论两页已含 A1 标题上下文） |
-| 🔴 有明确横竖屏/键盘/矮窗缺陷 | 0 | （B1~B5 已清零） |
+| ✅ 已专项适配并真机验证 | 28 | 全 28 页面面（4 主 Tab + A2~A4 通用组件 + B1~B5 + C1~C19） |
+| 🟡 基础适配（限宽 840 + 通用顶栏 + 可滚动） | 0 | — |
+| 🔴 有明确横竖屏/键盘/矮窗缺陷 | 0 | （B1~B5 与 C 阶段已清零） |
 
-说明：二期 A 已给约 21 个文件补 `centeredContentWidth()` 限宽，二期 C 已让 `TingBiliTopAppBar` 使用矮窗顶栏收起；但这不是逐页横屏体验适配。本计划逐页补齐。
+说明：二期 A 已给约 21 个文件补 `centeredContentWidth()` 限宽，二期 C 已让 `TingBiliTopAppBar` 使用矮窗顶栏收起；本计划已逐页完成横竖屏/矮窗/大字体专项适配。剩余壳层级收尾见阶段 D（D1 单一 NavHost、D2 大字体/平板增强与迷你条避让高度）。
 
 ## 全页面逐页清单
 
@@ -29,27 +29,27 @@
 |---:|---|---|---|---|---|
 | 1 | 首页 `feature/home/HomeScreen.kt` | ✅ 已适配 | 保持；随通用组件改动回归 | 搜索头部收缩、网格、旋转状态 | 回归 |
 | 2 | 播放页 `feature/player/PlayerScreen.kt` 等 | ✅ 已适配 | 保持；CreateFolderDialog 等共用弹窗后续统一 | 4 套模式、浮层、安全区 | 回归 |
-| 3 | 收藏 Tab `feature/favorites/FavoritesScreen.kt` | ✅ 已适配 | 弹窗状态改 `rememberSaveable`；共用弹窗升级后回归 | 40dp 顶栏、列表滚动、弹窗 | B/C |
+| 3 | 收藏 Tab `feature/favorites/FavoritesScreen.kt` | ✅ 已适配（C17 回归） | 弹层/草稿状态迁 VM；新建夹居中弹层；定位按钮对齐 840 列 | 40dp 顶栏、列表滚动、弹窗旋转保持 | B/C 完成 |
 | 4 | 历史 Tab `feature/history/HistoryScreen.kt` | ✅ 已适配 | 共用弹窗升级后回归；清空确认可达 | 40dp 顶栏、列表滚动 | 回归 |
-| 5 | 我的 `feature/mine/MeScreen.kt` | 🟡 基础 | 补 `MiniPlayerClearance`；补横向挖孔安全区；四宫格大字体不挤；退出确认态可保存 | 横屏滚动、底部不被 mini 盖、2x 字体 | C1 |
-| 6 | 播放设置 `feature/mine/SettingsScreen.kt` | 🟡 基础 | StepSheet 高度自适应；FilterChip 改 `FlowRow`；弹窗状态可保存 | 横屏开步长 sheet、2x 字体 | C2 |
-| 7 | 外观 `feature/mine/AppearanceScreen.kt` | 🟡 基础 | 取色浮层去嵌套滚动、高度自适应；取色板响应式高度；草稿可保存 | 横屏取色、滚动不冲突 | C3 |
-| 8 | 存储 `feature/mine/StorageSettingsScreen.kt` | 🟡 基础 | 用量/清理行权重与行数约束；弹窗状态可保存 | 横屏/2x 不挤压、确认框可达 | C4 |
-| 9 | 其他设置 `feature/mine/GeneralSettingsScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚、点击正常 | C5 |
-| 10 | 图片格式 `feature/mine/ImageFormatScreen.kt` | 🟡 基础 | 三列卡片改自适应换行，大字体不炸高 | 2x 字体不溢出 | C6 |
-| 11 | 关于 `feature/mine/AboutScreen.kt` | 🟡 基础 | 依赖 UpdateAvailableDialog 升级后回归 | 横屏页面 + 更新弹窗 | C7 |
-| 12 | 默认音质 `feature/mine/QualityScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚、选项可点 | C8 |
-| 13 | 播放封面 `feature/mine/CoverSettingsScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚、开关正常 | C9 |
-| 14 | 字幕设置 `feature/mine/SubtitleSettingsScreen.kt` | 🟡 基础 | 分段控件大字体处理（共用）+ 回归 | 横屏滑杆/分段不截断 | C10 |
-| 15 | 随机与循环 `feature/mine/ShuffleRepeatSettingsScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚 | C11 |
-| 16 | 解码器 `feature/mine/AudioDecodersScreen.kt` | 🟡 基础 | 补 `MiniPlayerClearance`；改 `LazyColumn`；右侧 tag 约束 | 横屏滚动、底部不被盖 | C12 |
-| 17 | B 站收藏 `feature/favorites/BiliFavoritesScreen.kt` | 🟡 基础 | 共用 Bili 列表/顶栏升级后回归 | 横屏列表、空态/错误态 | C13 |
-| 18 | B 站收藏详情 `feature/favorites/BiliFavDetailScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表、定位按钮 | C14 |
-| 19 | B 站历史 `feature/mine/BiliHistoryScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表、未登录门禁 | C15 |
-| 20 | 稍后再看 `feature/favorites/BiliToviewScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表 | C16 |
-| 21 | 收藏夹详情 `feature/favorites/FavoriteFolderScreen.kt` | 🟡 基础 | 弹窗状态可保存；共用弹窗升级后回归 | 横屏列表、重命名/删除弹窗 | C17 |
-| 22 | 评论 `feature/detail/CommentScreen.kt` | 🟡 基础（A1 已补标题/排序栏） | 排序栏限宽对齐（已做）；矮窗保留视频标题上下文（已做）；长评折叠态 saveable 待 C18 | 横屏排序栏、标题可见 | C18 |
-| 23 | 评论详情 `feature/detail/CommentRepliesScreen.kt` | 🟡 基础（A1 已补标题） | 矮窗保留视频标题上下文（已做）；共用列表回归待 C19 | 横屏列表、标题可见 | C19 |
+| 5 | 我的 `feature/mine/MeScreen.kt` | ✅ 已适配（C1） | 补 `MiniPlayerClearance`、横向挖孔避让；四宫格 ≥1.5x 2x2；退出确认态迁 VM | 横屏滚动、cutout 避让、2x 2x2、旋转保持 | C1 完成 |
+| 6 | 播放设置 `feature/mine/SettingsScreen.kt` | ✅ 已适配（C2） | StepSheet 动态高度；快捷档位 `FlowRow`；弹层状态迁 VM | 横屏开步长 sheet、2x 字体、旋转保持 | C2 完成 |
+| 7 | 外观 `feature/mine/AppearanceScreen.kt` | ✅ 已适配（C3） | 取色浮层去嵌套滚动、取色板响应式高度；草稿/Hex 迁 VM | 横屏取色滚动不冲突、旋转保留 | C3 完成 |
+| 8 | 存储 `feature/mine/StorageSettingsScreen.kt` | ✅ 已适配（C4） | 用量/清理行权重与行数约束；弹窗状态迁 VM | 横屏/2x 不挤压、确认框旋转保持 | C4 完成 |
+| 9 | 其他设置 `feature/mine/GeneralSettingsScreen.kt` | ✅ 已适配（C5） | 回归验证 | 横屏可滚、点击正常 | C5 完成 |
+| 10 | 图片格式 `feature/mine/ImageFormatScreen.kt` | ✅ 已适配（C6） | fontScale≥1.5 三列改 2+1 两列自适应换行 | 2x 字体不溢出/不裁切 | C6 完成 |
+| 11 | 关于 `feature/mine/AboutScreen.kt` | ✅ 已适配（C7） | 依赖 UpdateAvailableDialog 升级后回归 | 横屏页面 + 更新弹窗 | C7 完成 |
+| 12 | 默认音质 `feature/mine/QualityScreen.kt` | ✅ 已适配（C8） | 回归验证 | 横屏可滚、选项可点 | C8 完成 |
+| 13 | 播放封面 `feature/mine/CoverSettingsScreen.kt` | ✅ 已适配（C9） | 回归验证 | 横屏可滚、开关正常 | C9 完成 |
+| 14 | 字幕设置 `feature/mine/SubtitleSettingsScreen.kt` | ✅ 已适配（C10） | 共用分段控件大字体处理（A4）+ 回归 | 横屏滑杆/分段不截断 | C10 完成 |
+| 15 | 随机与循环 `feature/mine/ShuffleRepeatSettingsScreen.kt` | ✅ 已适配（C11） | 回归验证 | 横屏可滚 | C11 完成 |
+| 16 | 解码器 `feature/mine/AudioDecodersScreen.kt` | ✅ 已适配（C12） | 改 `LazyColumn`；补 `MiniPlayerClearance`；右侧 tag ≤160dp 两行省略 | 横屏滚动、底部不被盖、tag 不压标题 | C12 完成 |
+| 17 | B 站收藏 `feature/favorites/BiliFavoritesScreen.kt` | ✅ 已适配（C13） | 共用 Bili 列表/顶栏升级后回归 | 横屏列表、空态/错误态 | C13 完成 |
+| 18 | B 站收藏详情 `feature/favorites/BiliFavDetailScreen.kt` | ✅ 已适配（C14） | 共用 BiliVideoList 升级后回归；定位按钮 840 对齐 | 横屏列表、定位按钮 | C14 完成 |
+| 19 | B 站历史 `feature/mine/BiliHistoryScreen.kt` | ✅ 已适配（C15） | 共用 BiliVideoList 升级后回归；未登录门禁 | 横屏列表、空态/门禁 | C15 完成 |
+| 20 | 稍后再看 `feature/favorites/BiliToviewScreen.kt` | ✅ 已适配（C16） | 共用 BiliVideoList 升级后回归 | 横屏列表 | C16 完成 |
+| 21 | 收藏夹详情 `feature/favorites/FavoriteFolderScreen.kt` | ✅ 已适配（C17） | 弹窗状态迁 VM；共用居中弹层升级；定位按钮 840 对齐 | 横屏列表、重命名/删除/BV 取消防弹层旋转保持 | C17 完成 |
+| 22 | 评论 `feature/detail/CommentScreen.kt` | ✅ 已适配（A1/C18） | 矮窗保留视频标题上下文、排序栏对齐 840；长评展开态迁 VM | 横屏排序栏、标题可见、展开态旋转保持 | C18 完成（跨 600dp 列表回首页待 D1） |
+| 23 | 评论详情 `feature/detail/CommentRepliesScreen.kt` | ✅ 已适配（A1/C19） | 矮窗保留视频标题上下文；共用 `CommentRow` 展开态迁 VM 后回归 | 横屏列表、标题可见 | C19 完成（长文样本与评论页共用） |
 | 24 | 首页推荐词 `feature/mine/HomeKeywordsScreen.kt` | ✅ 已适配（B1） | 已加 `adjustResize`、`imePadding`；草稿/输入词迁 VM；矮窗紧凑顶栏常驻 | 横屏键盘不挡输入/添加、旋转不丢草稿 | B1 完成 |
 | 25 | UP 主主页 `feature/space/SpaceScreen.kt` | ✅ 已适配（B2） | 已补 IME 避让/矮窗紧凑顶栏/搜索时隐藏排序行；按钮 48dp；统计与元信息 FlowRow；搜索状态迁 VM | 横屏搜索键盘、触摸目标、旋转保留 | B2 完成 |
 | 26 | 备份与恢复 `feature/mine/BackupScreen.kt` | ✅ 已适配（B3） | 已换居中可滚弹层（预览/替换确认）；按钮 FlowRow；开关与确认态迁 VM | 904×407 弹层正文/按钮全可达，旋转保持 | B3 完成 |
@@ -75,13 +75,23 @@
 - [x] **A4 共用组件**：`BiliNoAuthGate`/`BiliErrorBox` 居中限宽可滚；新增 `TingBiliLocateCurrentButtonOverlay` 让定位按钮贴 840dp 居中列右缘；分段控件 fontScale≥1.5 忽略固定段高、图标上下排、标题/副标题两行；`SettingRow`/`SettingSliderRow` 右侧长值 ≤160dp 两行省略；真机验证 2x 字体与横竖屏通过。
 
 ### 阶段 C：基础适配页面逐页加固
-- [ ] **C1 我的**、**C2 播放设置**、**C3 外观**、**C4 存储**、**C5 其他设置**、**C6 图片格式**、**C7 关于**、**C8 默认音质**、**C9 播放封面**、**C10 字幕**、**C11 随机与循环**、**C12 解码器**
-- [ ] **C13 B站收藏**、**C14 B站收藏详情**、**C15 B站历史**、**C16 稍后再看**、**C17 收藏夹详情**
-- [ ] **C18 评论**、**C19 评论详情**
+- [x] **C1 我的**：底部让出 `MiniPlayerClearance`、header/body 横向 displayCutout 避让；四宫格 fontScale≥1.5 改 2x2 且文字最多两行；退出登录确认态迁 `MeViewModel`。
+- [x] **C2 播放设置**：步长弹层显示/草稿迁 `SettingsViewModel`（受控 StepSheet）；快捷档位 `FlowRow` 自动换行；补 VM 单测。
+- [x] **C3 外观**：自定义取色浮层去嵌套滚动，取色板高度 `(maxHeight*0.45f).coerceIn(100,200)dp`；草稿/Hex/预览迁 `AppearanceViewModel`；补草稿/Hex 单测。
+- [x] **C4 存储**：用量顶行两段权重 + 上限文案 3 行省略；清理行右侧值 ≤120dp 两行省略；弹层/确认态迁 `StorageSettingsViewModel`。
+- [x] **C5 其他设置**：横屏打开并滚动到底回归通过。
+- [x] **C6 图片格式**：fontScale≥1.5 三列改 2+1 两列布局，标题/后缀/标签不裁切；1x 恢复三列。
+- [x] **C7 关于**、**C8 默认音质**、**C9 播放封面**、**C11 随机与循环**：横屏打开并滚动回归通过。
+- [x] **C10 字幕设置**：共用分段控件大字体适配（A4）+ 横屏滑杆/分段回归通过。
+- [x] **C12 解码器**：改 `LazyColumn`、补底部 `MiniPlayerClearance`、右侧 tag ≤160dp 两行省略。
+- [x] **C13 B站收藏**、**C14 B站收藏详情**、**C15 B站历史**、**C16 稍后再看**：共用 Bili 门禁/错误块/列表与定位按钮升级后回归通过（B站历史空态正常）。
+- [x] **C17 收藏夹详情**：重命名/删除/BV 取消收藏弹层状态迁各自 VM；新建/重命名弹层受控草稿、旋转保留；定位按钮改 840 对齐浮层；回归通过。
+- [x] **C18 评论**：长评展开态迁入 `CommentViewModel`（`expandedCommentIds`），横→竖保持展开；评论页与楼中楼共用该逻辑。
+- [x] **C19 评论详情**：共用 `CommentRow` 展开逻辑升级后回归；实测样本为短回复，无长文样本，展开路径与评论页共用。
 
 ### 阶段 D：壳层与最终回归
-- [ ] **D1 单一 NavHost 壳层**：去掉 `MainActivity` 按宽度分支两处 `AppRootNavHost`，统一壳层；修复跨 600dp 旋转丢 `rememberSaveable`；补宽屏分支安全区下发。
-- [ ] **D2 大字体/平板增强**：1.3x/2.0x 全页面回归；设置页/列表页扩展宽度体验（按需）。
+- [ ] **D1 单一 NavHost 壳层**：去掉 `MainActivity` 按宽度分支两处 `AppRootNavHost`，统一壳层；修复跨 600dp 旋转丢 `rememberSaveable`；补宽屏分支安全区下发；消除评论页跨 600dp 列表回首页并复测热门分页 `is_end` 行为。
+- [ ] **D2 大字体/平板增强**：1.3x/2.0x 全页面回归；设置页/列表页扩展宽度体验（按需）；迷你条避让高度随实际条高/字体比例自适应（当前固定 76dp 在 2x 下不足）。
 - [ ] **D3 全量真机回归与文档收尾**：28 页面验收矩阵、更新 `ADAPTIVE_PLAN.md` 状态记录、提交收尾。
 
 ## 问题与决策记录（只追加）
@@ -104,3 +114,12 @@
   1. 收藏 Tab → 更多 → 新建收藏夹：菜单关闭后弹层不出现。根因：`FavoritesScreen`/`MeScreen` 把弹层作为 `TingBiliScaffold` 旁的第二根节点挂在 Pager 页内，Pager 页只认单个根节点导致浮层被丢弃 → 两页外层改单一 `Box` 包住 Scaffold 与弹层；同时新建/重命名/删除/退出确认状态迁入各自 ViewModel。
   2. 2x 字体竖屏「存储与缓存」标题逐字竖排：15:11 测试包构建早于 `SettingGroup` 右侧值 `widthIn(max=160dp)` + 两行省略改动 → 15:52 包复验标题横排、值 ≤2 行且与标题/说明不重叠。
   - 其余 A2–A4 项首轮通过：步长/取色 BottomSheet 横屏标题/滑杆/快捷档/取消应用均在屏内（取色正文可滚且底部 Hex 可及）；存储「全部清空」确认框横屏按钮不重叠、取消不清缓存；2x 字幕/外观分段不裁切；2x 存储横屏行正常；收藏夹详情定位按钮右缘对齐 840 列（2572px），上滚出现/点击回 P36 后消失（`listAtHeader` 首项≥2 时隐藏符合预期）。
+- 2026-12-26 **A2–A4 复验 + C 阶段真机验收全部通过（15:52 构建，含 29 文件改动）**：
+  - A2–A4 复验：收藏 Tab 新建收藏夹弹层正常出现，横屏标题/输入框/取消/创建不重叠；输入 `a4test` 横→竖保留，取消后仍 1 个收藏夹；2x 竖屏「字幕缓存」标题 `[96,406][442,532]` 横排、说明 `[96,532][486,980]`、值 `[510,597][870,789]` ≤2 行无重叠，横屏同行正常。
+  - C1 我的：1x 横屏标题/正文卡片左缘 x=408~420 避开 cutout 0~120；2x 四宫格 2x2 不挤；退出确认框横→竖仍在、取消仍登录；1x 横屏「退出登录」卡片 `[408,806][2664,878]` 与迷你条 `[1704,938][2664,1172]` 不遮挡。
+  - C2/C3/C4：步长弹层点 30s 横→竖保留读数/选中、取消后页面仍 15s，2x 四档单行不溢出；取色浮层横屏点色板草稿 Hex `#934962`，横→竖保留、取消后主题仍 `#FF6699`；2x 深色三分段完整；存储「全部清空」确认框与缓存上限弹层横竖屏可达、取消不改缓存/上限。
+  - C6/C10/C12：2x 图片格式 2+1 两列（第三张半宽）不裁切，1x 恢复 3 列；2x 字幕/外观分段文字均在段内不裁切；解码器 35 项 tag 左缘 ≥2188 不压标题（标题右缘 ≤1154）、滚到底「重新读取」可见。
+  - C13–C17 回归：B站收藏/收藏夹详情/B站历史空态/稍后再看横屏滚动正常；收藏夹重命名弹层输入 `c17test` 横→竖保留、取消不保存；删除确认框/长按 BV 取消收藏确认框横屏可见、取消不删；无崩溃/错乱。
+  - C18/C19：评论长评折叠 h=407 → 展开 h=1067，横→竖后仍 h=1067；楼中楼详情横屏旋转正常（实测回复为短文，无长文可展开样本）。
+  - 观察项（P2，已纳入阶段 D）：① 评论页转横屏后因双 NavHost 壳分支重建回到首屏，连续上滑出现「没有更多评论了」而总数 486，长评所在页未加载（D1 单一 NavHost 后复测，必要时再看热门分页 `is_end`）；② 2x 横屏「我的」首屏悬浮迷你条 `[1704,807][2664,1172]` 覆盖四宫格右列上部，滚动可见；固定 `MiniPlayerClearance=76dp` 小于 2x 条高+边距约 138dp → D2 改自适应高度并复验末项。
+  - 设备恢复：`font_scale=1.0`、竖屏 1220×2712、自动旋转默认、桌面、IME 收起、crash buffer 空、无 ANR、播放已暂停/无活跃 media session；未新增/删除收藏夹、未收藏/清缓存/应用主题/改设置。测试副作用：搜索词与历史、播放进度为测试值（非仓库数据）。

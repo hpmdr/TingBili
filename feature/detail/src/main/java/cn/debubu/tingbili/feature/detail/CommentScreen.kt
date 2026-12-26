@@ -116,6 +116,8 @@ fun CommentScreen(
                         onOpenReplies = { root ->
                             onOpenReplies(state.aid, viewModel.videoTitle, state.upMid, root)
                         },
+                        expandedIds = viewModel.expandedCommentIds,
+                        onToggleExpand = viewModel::toggleExpanded,
                     )
                 }
             }
@@ -162,6 +164,8 @@ private fun CommentList(
     onLoadMore: () -> Unit,
     onRetryLoadMore: () -> Unit,
     onOpenReplies: (BiliComment) -> Unit,
+    expandedIds: Set<Long>,
+    onToggleExpand: (Long) -> Unit,
 ) {
     val listState = rememberLazyListState()
     // 触底前 3 个列表项就预取，滚动不会明显顿一下
@@ -186,6 +190,8 @@ private fun CommentList(
                 comment = comment,
                 upMid = state.upMid,
                 onOpenReplies = onOpenReplies,
+                expanded = comment.rpid in expandedIds,
+                onToggleExpand = onToggleExpand,
             )
             HorizontalDivider(
                 thickness = 0.6.dp,

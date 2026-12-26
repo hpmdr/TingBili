@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.detail
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -59,6 +62,17 @@ class CommentRepliesViewModel @Inject constructor(
     private var pageNum = 1
     private var generation = 0
     private var loadJob: Job? = null
+
+    /** 长评/长回复展开的 rpid 集合：放 VM 以跨 600dp 壳分支/转屏保留展开态 */
+    var expandedCommentIds by mutableStateOf<Set<Long>>(emptySet())
+
+    fun toggleExpanded(rpid: Long) {
+        expandedCommentIds = if (rpid in expandedCommentIds) {
+            expandedCommentIds - rpid
+        } else {
+            expandedCommentIds + rpid
+        }
+    }
 
     init {
         reload()

@@ -47,7 +47,7 @@ import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
-import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButtonOverlay
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -79,8 +79,8 @@ fun FavoritesScreen(
     val bvCount = entries.count { it.bv != null }
 
     var menuOpen by remember { mutableStateOf(false) }
-    var showCreate by remember { mutableStateOf(false) }
-    var cancelTarget by remember { mutableStateOf<BvFavoriteEntity?>(null) }
+    val showCreate = vm.showCreateFolder
+    val cancelTarget = vm.cancelBvTarget
 
     // 一次性提示走全局总线：发消息即可，显示位置/队列由壳层唯一宿主负责
     LaunchedEffect(message) {
@@ -126,6 +126,8 @@ fun FavoritesScreen(
         }
     }
 
+    // Pager 页只认单个根节点：页内浮层必须与页面 Scaffold 同根 Box，否则弹层不显示
+    Box(modifier = Modifier.fillMaxSize()) {
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
@@ -153,7 +155,8 @@ fun FavoritesScreen(
                                     text = { Text("新建收藏夹") },
                                     onClick = {
                                         menuOpen = false
-                                        showCreate = true
+                                        vm.newFolderName = ""
+                                        vm.showCreateFolder = true
                                     },
                                 )
                                 DropdownMenuItem(
@@ -268,7 +271,7 @@ fun FavoritesScreen(
                                 BvFavoriteCard(
                                     favorite = bv,
                                     onClick = { if (!sortMode) onBvClick(bv.bvid) },
-                                    onLongClick = { if (!sortMode) cancelTarget = bv },
+                                    onLongClick = { if (!sortMode) vm.cancelBvTarget = bv },
                                     tag = "BV",
                                     trailingSlot = dragHandle,
                                     modifier = accessibilityModifier,
@@ -283,15 +286,12 @@ fun FavoritesScreen(
             }
         }
         if (showLocateCurrent) {
-            TingBiliLocateCurrentButton(
+            TingBiliLocateCurrentButtonOverlay(
                 onClick = {
                     if (sourceTargetIndex >= 0) {
                         locateScope.launch { lazyListState.scrollToItemCentered(sourceTargetIndex) }
                     }
                 },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
             )
         }
         }
@@ -299,11 +299,13 @@ fun FavoritesScreen(
 
     if (showCreate) {
         CreateFolderDialog(
+            name = vm.newFolderName,
+            onNameChange = { vm.newFolderName = it },
             onConfirm = {
                 vm.createFolder(it)
-                showCreate = false
+                vm.showCreateFolder = false
             },
-            onDismiss = { showCreate = false },
+            onDismiss = { vm.showCreateFolder = false },
         )
     }
 
@@ -315,10 +317,11 @@ fun FavoritesScreen(
             destructive = true,
             onConfirm = {
                 vm.removeBvFavorite(favorite.bvid)
-                cancelTarget = null
+                vm.cancelBvTarget = null
             },
-            onDismiss = { cancelTarget = null },
+            onDismiss = { vm.cancelBvTarget = null },
         )
+    }
     }
 }
 

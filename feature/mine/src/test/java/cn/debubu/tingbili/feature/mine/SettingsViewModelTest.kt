@@ -157,6 +157,23 @@ class SettingsViewModelTest {
         assertEquals(SweepStyle.CLASSIC, prefs.sweepStyle.first())
     }
 
+    @Test fun `step sheet draft opens clamped and apply persists`() = runTest(dispatcher) {
+        val vm = SettingsViewModel(prefs)
+        vm.openStepSheet(99)
+        assertEquals(true, vm.showStepSheet)
+        assertEquals(60, vm.stepDraft)
+        vm.stepDraft = 25
+        vm.applyStepDraft()
+        advanceUntilIdle()
+        assertEquals(false, vm.showStepSheet)
+        assertEquals(25, prefs.stepSec.first())
+
+        vm.openStepSheet(1)
+        assertEquals(5, vm.stepDraft)
+        vm.closeStepSheet()
+        assertEquals(false, vm.showStepSheet)
+    }
+
     @Test fun `step coerced in range 5 to 60`() = runTest(dispatcher) {
         val vm = SettingsViewModel(prefs)
         vm.setStep(100)

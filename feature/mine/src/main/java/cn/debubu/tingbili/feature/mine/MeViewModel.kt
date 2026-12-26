@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.mine
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.datasource.cache.SimpleCache
@@ -36,7 +39,11 @@ class MeViewModel @Inject constructor(
 
     val session = auth.sessionFlow
 
+    /** 「退出登录」确认弹层显隐：放 VM 以跨 600dp 壳分支/转屏保留，避免误触草稿态丢失 */
+    var showLogoutConfirm by mutableStateOf(false)
+
     fun logout() {
+        showLogoutConfirm = false
         viewModelScope.launch { auth.logout() }
     }
 

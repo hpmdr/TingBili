@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.favorites
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.db.BvFavoriteEntity
@@ -101,6 +104,11 @@ class FavoritesViewModel @Inject constructor(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    // ── 弹窗状态放 VM：跨 600dp 壳分支/转屏保留弹层与草稿 ──
+    var showCreateFolder by mutableStateOf(false)
+    var newFolderName by mutableStateOf("")
+    var cancelBvTarget by mutableStateOf<BvFavoriteEntity?>(null)
 
     // ── 排序模式 ──────────────────────────────────────────
     private val _sortMode = MutableStateFlow(false)

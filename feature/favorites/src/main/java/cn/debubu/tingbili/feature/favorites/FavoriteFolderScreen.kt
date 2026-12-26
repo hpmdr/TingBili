@@ -61,7 +61,7 @@ import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
-import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButtonOverlay
 import cn.debubu.tingbili.core.ui.component.TingBiliPlayingEqBars
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
@@ -113,9 +113,9 @@ fun FavoriteFolderScreen(
         listAtHeader && !currentRowVisible
 
     var showMenu by remember { mutableStateOf(false) }
-    var showRename by remember { mutableStateOf(false) }
-    var showDelete by remember { mutableStateOf(false) }
-    var removeTarget by remember { mutableStateOf<FavoriteTrackEntity?>(null) }
+    val showRename = vm.showRename
+    val showDelete = vm.showDelete
+    val removeTarget = vm.removeTarget
 
     // 一次性提示走全局总线：发消息即可，显示位置/队列由壳层唯一宿主负责
     LaunchedEffect(message) {
@@ -146,7 +146,8 @@ fun FavoriteFolderScreen(
                                     text = { Text("重命名") },
                                     onClick = {
                                         showMenu = false
-                                        showRename = true
+                                        vm.renameDraft = folder?.name.orEmpty()
+                                        vm.showRename = true
                                     },
                                 )
                                 DropdownMenuItem(
@@ -158,7 +159,7 @@ fun FavoriteFolderScreen(
                                     },
                                     onClick = {
                                         showMenu = false
-                                        showDelete = true
+                                        vm.showDelete = true
                                     },
                                 )
                             }
@@ -288,22 +289,19 @@ fun FavoriteFolderScreen(
                                 historyPoint?.positionMs
                             } else null,
                             onClick = { vm.playAt(index); onPlayNavigate() },
-                            onDelete = { removeTarget = entity },
+                            onDelete = { vm.removeTarget = entity },
                         )
                     }
                 }
             }
         }
         if (showLocateCurrent) {
-            TingBiliLocateCurrentButton(
+            TingBiliLocateCurrentButtonOverlay(
                 onClick = {
-                    val idx = focusIndex ?: return@TingBiliLocateCurrentButton
+                    val idx = focusIndex ?: return@TingBiliLocateCurrentButtonOverlay
                     val header = (listState.layoutInfo.totalItemsCount - tracks.size).coerceAtLeast(0)
                     locateScope.launch { listState.scrollToItemCentered(header + idx) }
                 },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
             )
         }
         }
@@ -314,12 +312,14 @@ fun FavoriteFolderScreen(
             CreateFolderDialog(
                 title = "重命名收藏夹",
                 initialName = current.name,
+                name = vm.renameDraft,
+                onNameChange = { vm.renameDraft = it },
                 confirmLabel = "保存",
                 onConfirm = {
                     vm.rename(it)
-                    showRename = false
+                    vm.showRename = false
                 },
-                onDismiss = { showRename = false },
+                onDismiss = { vm.showRename = false },
             )
         }
         if (showDelete) {
@@ -329,10 +329,10 @@ fun FavoriteFolderScreen(
                 confirmLabel = "删除",
                 destructive = true,
                 onConfirm = {
-                    showDelete = false
+                    vm.showDelete = false
                     vm.deleteFolder(onBack)
                 },
-                onDismiss = { showDelete = false },
+                onDismiss = { vm.showDelete = false },
             )
         }
     }
@@ -345,9 +345,9 @@ fun FavoriteFolderScreen(
             destructive = true,
             onConfirm = {
                 vm.remove(entity)
-                removeTarget = null
+                vm.removeTarget = null
             },
-            onDismiss = { removeTarget = null },
+            onDismiss = { vm.removeTarget = null },
         )
     }
 }

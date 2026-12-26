@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.mine
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.cache.CacheManager
@@ -22,6 +25,10 @@ class StorageSettingsViewModel @Inject constructor(
     private val cacheManager: CacheManager,
     private val player: PlayerManager,
 ) : ViewModel() {
+
+    /** 缓存上限弹层 / 全部清空确认框显隐：放 VM 以跨 600dp 壳分支/转屏保留 */
+    var showLimitSheet by mutableStateOf(false)
+    var showClearAll by mutableStateOf(false)
 
     val cacheMaxMb: StateFlow<Int> = prefs.cacheMaxMb.stateIn(
         viewModelScope,

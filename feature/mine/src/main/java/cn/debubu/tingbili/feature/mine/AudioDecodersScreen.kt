@@ -2,15 +2,16 @@ package cn.debubu.tingbili.feature.mine
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,9 +24,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -52,39 +56,59 @@ fun AudioDecodersScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        // 最多 200 行：改 LazyColumn 避免长列表一次全量组合；底部让出悬浮 mini 播放条
+        LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
                 .padding(innerPadding)
-                .centeredContentWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .centeredContentWidth(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = 16.dp + MiniPlayerClearance,
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                "MediaCodec 实测的 audio/ 解码器，按硬解优先排序，仅供问题定位（厂商前缀只看不判）。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            if (loading) {
-                Text("正在读取本机解码器...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            } else if (decoders.isEmpty()) {
-                Text("暂无数据，点下方重读。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            } else {
+            item(key = "intro") {
                 Text(
-                    "共 ${decoders.size} 项（硬解优先排序）。",
+                    "MediaCodec 实测的 audio/ 解码器，按硬解优先排序，仅供问题定位（厂商前缀只看不判）。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
-                decoders.take(200).forEach { d ->
-                    DecoderRow(name = d.name, tag = d.kindLabel + " · " + d.vendorLabel, mime = d.mimeType)
+            }
+            if (loading) {
+                item(key = "loading") {
+                    Text("正在读取本机解码器...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            } else if (decoders.isEmpty()) {
+                item(key = "empty") {
+                    Text("暂无数据，点下方重读。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            } else {
+                item(key = "count") {
+                    Text(
+                        "共 ${decoders.size} 项（硬解优先排序）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                items(decoders.take(200)) { d ->
+                    DecoderRow(
+                        name = d.name,
+                        tag = d.kindLabel + " · " + d.vendorLabel,
+                        mime = d.mimeType,
+                    )
                 }
                 if (decoders.size > 200) {
-                    Text("仅显示前 200 项。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    item(key = "truncated") {
+                        Text("仅显示前 200 项。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { vm.refresh() }) { Text("重新读取") }
+            item(key = "refresh") {
+                TextButton(onClick = { vm.refresh() }) { Text("重新读取") }
+            }
         }
     }
 }
@@ -97,6 +121,14 @@ private fun DecoderRow(name: String, tag: String, mime: String) {
             Text(text = mime, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         }
         Spacer(Modifier.width(8.dp))
-        Text(text = tag, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(
+            text = tag,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(max = 160.dp),
+        )
     }
 }

@@ -1,5 +1,9 @@
 package cn.debubu.tingbili.feature.mine
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
@@ -31,6 +35,24 @@ class SettingsViewModel @Inject constructor(
     val stepSec: StateFlow<Int> = prefs.stepSec.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 15)
     fun setStep(v: Int) {
         viewModelScope.launch { prefs.setStep(v.coerceIn(5, 60)) }
+    }
+
+    /** 步长草稿弹层显隐与草稿值：放 VM 以跨 600dp 壳分支/转屏保留 */
+    var showStepSheet by mutableStateOf(false)
+    var stepDraft by mutableIntStateOf(15)
+
+    fun openStepSheet(currentStep: Int) {
+        stepDraft = currentStep.coerceIn(5, 60)
+        showStepSheet = true
+    }
+
+    fun closeStepSheet() {
+        showStepSheet = false
+    }
+
+    fun applyStepDraft() {
+        setStep(stepDraft)
+        showStepSheet = false
     }
 
     /** 随机播放方式（洗牌 / 纯随机；开关本身在播放列表里，不全局常开） */

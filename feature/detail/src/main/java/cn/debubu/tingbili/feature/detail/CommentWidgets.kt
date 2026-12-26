@@ -62,6 +62,8 @@ internal fun CommentRow(
     /** 详情页头部（楼主本身）不挂预览盒，PiliPlus 的 header 同样只有正文 */
     showPreview: Boolean = true,
     onOpenReplies: (BiliComment) -> Unit = {},
+    expanded: Boolean = false,
+    onToggleExpand: (Long) -> Unit = {},
 ) {
     val imageFormat = LocalImageFormat.current
     val avatar = remember(comment.avatar, imageFormat) {
@@ -129,7 +131,12 @@ internal fun CommentRow(
                 )
             }
             Spacer(Modifier.height(4.dp))
-            CommentMessage(text = comment.message, key = comment.rpid)
+            CommentMessage(
+                text = comment.message,
+                key = comment.rpid,
+                expanded = expanded,
+                onToggle = { onToggleExpand(comment.rpid) },
+            )
             if (comment.like > 0 || comment.replyCount > 0) {
                 Row(
                     modifier = Modifier.padding(top = 6.dp),
@@ -190,8 +197,12 @@ private fun ReplyCount(count: Int, onClick: () -> Unit) {
 
 /** 长评论默认折 8 行；实际溢出才允许点开，短评论点了没反应，避免误以为能交互 */
 @Composable
-internal fun CommentMessage(text: String, key: Long) {
-    var expanded by remember(key) { mutableStateOf(false) }
+internal fun CommentMessage(
+    text: String,
+    key: Long,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     var overflow by remember(key) { mutableStateOf(false) }
     Text(
         text = text,
@@ -201,7 +212,7 @@ internal fun CommentMessage(text: String, key: Long) {
         onTextLayout = { result ->
             if (!expanded && result.hasVisualOverflow != overflow) overflow = result.hasVisualOverflow
         },
-        modifier = Modifier.clickable(enabled = overflow) { expanded = !expanded },
+        modifier = Modifier.clickable(enabled = overflow) { onToggle() },
     )
 }
 

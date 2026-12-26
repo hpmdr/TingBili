@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.favorites
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -83,6 +86,12 @@ class FavoriteFolderViewModel @Inject constructor(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    // ── 弹窗状态放 VM：跨 600dp 壳分支/转屏保留弹层与草稿 ──
+    var showRename by mutableStateOf(false)
+    var renameDraft by mutableStateOf("")
+    var showDelete by mutableStateOf(false)
+    var removeTarget by mutableStateOf<FavoriteTrackEntity?>(null)
 
     private val _startingPlay = MutableStateFlow(false)
     private val _pendingIndex = MutableStateFlow<Int?>(null)

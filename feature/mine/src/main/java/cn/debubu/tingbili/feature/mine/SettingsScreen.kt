@@ -7,6 +7,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,7 +96,7 @@ fun SettingsScreen(
     val sleepFinishChapter by vm.sleepFinishChapter.collectAsStateWithLifecycle()
     // 本机 DSP 卸载能力（运行时实测，不预设机型）
     val offloadCaps by OffloadProbe.capability.collectAsStateWithLifecycle()
-    var showStepSheet by remember { mutableStateOf(false) }
+    val showStepSheet = vm.showStepSheet
 
     // 通知栏播放控制：媒体通知豁免 POST_NOTIFICATIONS，只有用户手动关闭系统通知才会失效。
     val context = LocalContext.current
@@ -139,7 +140,7 @@ fun SettingsScreen(
                         title = "前进 / 后退步长",
                         subtitle = "播放页快进或快退一次跳过的秒数",
                         value = "${step}s",
-                        onClick = { showStepSheet = true },
+                        onClick = { vm.openStepSheet(step) },
                     )
                     SettingDivider()
                     SettingRow(
@@ -288,12 +289,10 @@ fun SettingsScreen(
 
     if (showStepSheet) {
         StepSheet(
-            step = step,
-            onApply = {
-                vm.setStep(it)
-                showStepSheet = false
-            },
-            onDismiss = { showStepSheet = false },
+            draft = vm.stepDraft,
+            onDraftChange = { vm.stepDraft = it },
+            onApply = { vm.applyStepDraft() },
+            onDismiss = { vm.closeStepSheet() },
         )
     }
 }
@@ -313,20 +312,21 @@ internal fun randomModeShort(mode: RandomPlayMode): String = when (mode) {
  * 步长 BottomSheet：大号读数作锚点 + 细轨刻度滑轨，快捷档位兜底不滑动也能选。
  * 只改本地草稿，应用后才落盘；滑动关闭视为取消。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StepSheet(
-    step: Int,
-    onApply: (Int) -> Unit,
+    draft: Int,
+    onDraftChange: (Int) -> Unit,
+    onApply: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var draft by remember(step) { mutableIntStateOf(step.coerceIn(STEP_MIN, STEP_MAX)) }
     TingBiliBottomSheet(
         title = "前进 / 后退步长",
         subtitle = "播放页快进或快退一次跳过的秒数。",
         onDismissRequest = onDismiss,
         actions = {
             TextButton(onClick = onDismiss) { Text("取消") }
-            Button(onClick = { onApply(draft) }) { Text("应用") }
+            Button(onClick = onApply) { Text("应用") }
         },
     ) {
         Row(
@@ -348,20 +348,22 @@ private fun StepSheet(
         }
         TingBiliStepSlider(
             value = draft,
-            onValueChange = { draft = it },
+            onValueChange = onDraftChange,
             valueRange = STEP_MIN..STEP_MAX,
             step = STEP_INTERVAL,
         )
-        Row(
+        // 2x 字体下四枚快捷档位一行放不下：FlowRow 自动换行
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             STEP_PRESETS.forEach { value ->
                 FilterChip(
                     selected = draft == value,
-                    onClick = { draft = value },
+                    onClick = { onDraftChange(value) },
                     label = { Text("${value}s") },
                 )
             }

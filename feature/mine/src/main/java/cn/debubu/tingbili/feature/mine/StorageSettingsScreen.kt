@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,9 +29,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,8 +59,8 @@ fun StorageSettingsScreen(
     val stats by vm.cacheStats.collectAsStateWithLifecycle()
     val cacheMaxMb by vm.cacheMaxMb.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
-    var showClearAll by remember { mutableStateOf(false) }
-    var showLimitSheet by remember { mutableStateOf(false) }
+    val showClearAll = vm.showClearAll
+    val showLimitSheet = vm.showLimitSheet
 
     LaunchedEffect(Unit) { vm.refreshCacheStats() }
     // 一次性提示走全局总线：发消息即可，显示位置/队列由壳层唯一宿主负责
@@ -142,7 +140,7 @@ fun StorageSettingsScreen(
                         title = "共用上限",
                         subtitle = "图片按上限四分之一自动配给",
                         value = StorageSettingsViewModel.limitLabel(cacheMaxMb),
-                        onClick = { showLimitSheet = true },
+                        onClick = { vm.showLimitSheet = true },
                     )
                 }
             }
@@ -153,7 +151,7 @@ fun StorageSettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showClearAll = true }
+                            .clickable { vm.showClearAll = true }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -186,9 +184,9 @@ fun StorageSettingsScreen(
             currentMb = cacheMaxMb,
             onApply = {
                 vm.setCacheMaxMb(it)
-                showLimitSheet = false
+                vm.showLimitSheet = false
             },
-            onDismiss = { showLimitSheet = false },
+            onDismiss = { vm.showLimitSheet = false },
         )
     }
 
@@ -199,10 +197,10 @@ fun StorageSettingsScreen(
             confirmLabel = "确认清空",
             destructive = true,
             onConfirm = {
-                showClearAll = false
+                vm.showClearAll = false
                 vm.clearAllCaches()
             },
-            onDismiss = { showClearAll = false },
+            onDismiss = { vm.showClearAll = false },
         )
     }
 }
@@ -270,11 +268,17 @@ private fun CacheUsageCard(
                 "共占用约 ${formatCacheSize(total)}",
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(8.dp))
             Text(
                 "上限 音频 ${StorageSettingsViewModel.limitLabel(cacheMaxMb)} · 图片 ${StorageSettingsViewModel.limitLabel(PreferencesRepository.imageCacheMaxMb(cacheMaxMb))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                maxLines = 3,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -333,6 +337,10 @@ private fun CacheClearRow(
             value,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.widthIn(max = 120.dp),
         )
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = onClear) { Text("清理") }

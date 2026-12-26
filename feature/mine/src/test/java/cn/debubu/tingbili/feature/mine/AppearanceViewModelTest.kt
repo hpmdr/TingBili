@@ -56,6 +56,30 @@ class AppearanceViewModelTest {
         assertEquals(ThemeMode.CUSTOM, prefs.themeMode.first())
     }
 
+    @Test fun `custom color draft survives open sync and hex input`() {
+        val vm = AppearanceViewModel(prefs)
+        vm.openCustomColorSheet(0xFF00AEEC.toInt())
+        assertEquals(true, vm.showCustomSheet)
+        assertEquals("#00AEEC", vm.draftHexText)
+        vm.syncDraft(120f, 0.5f, 0.8f)
+        assertEquals(120f, vm.draftHue)
+        assertEquals(0.5f, vm.draftSaturation)
+        assertEquals(0.8f, vm.draftBrightness)
+        assertEquals(vm.previewColor(), hsvToArgb(120f, 0.5f, 0.8f))
+
+        vm.updateHexInput("5b8def") // 无 # 满 6 位也应解析
+        assertEquals("#5B8DEF", vm.draftHexText)
+        assertEquals(false, vm.draftHexError)
+
+        vm.updateHexInput("#12Z")
+        assertEquals(false, vm.draftHexError)
+        vm.updateHexInput("#12ZZZZ")
+        assertEquals(true, vm.draftHexError)
+
+        vm.closeCustomColorSheet()
+        assertEquals(false, vm.showCustomSheet)
+    }
+
     @Test fun `set custom theme color persists and selects custom mode`() = runTest(dispatcher) {
         val vm = AppearanceViewModel(prefs)
         val customColor = 0xFF00AEEC.toInt()
