@@ -1,0 +1,89 @@
+# 全页面横竖屏适配计划（活文档）
+
+> 2026-12-26 建立。覆盖全部 **28 个页面面**（4 个主 Tab + 24 个二级/三级/全屏页）。
+> 规则：每完成一步必须在本文件回写状态、问题、真机验证结论与提交号；未验证不算完成。
+> 冲突时以根 `AGENTS.md`、`docs/CONVENTIONS.md`、`docs/ADAPTIVE_PLAN.md` 为准。
+
+## 总原则
+
+- 按窗口尺寸类 / 容器约束适配，禁止按横竖屏方向或设备类型判断。
+- 壳层尺寸决策继续单点：`WindowLayout.kt`（`rememberMainNavigationSuiteType` / `rememberIsCompactHeight`）；叶子组件可用自身约束（`BoxWithConstraints`）做布局。
+- 不锁方向；浏览页状态栏保持可见；播放页维持现有沉浸策略。
+- 优先修「不可用/裁掉按钮/丢状态」，再做横屏布局重排，最后做大字体与平板体验。
+- 每个步骤完成口径：**定向构建 + 相关单测/lint + 真机验证**（竖屏、横屏、矮窗、必要时大字体），并在本文件记录。
+- 真机验证由 `android-device-tester` 子智能体执行；构建/门禁日志尽量交给 `android-gate-verifier`。适配一个页面/小批次后立即真机验证再提交，不攒大改。
+
+## 当前状态总览
+
+| 状态 | 数量 | 页面 |
+|---|---:|---|
+| ✅ 已专项适配并真机验证 | 4 | 首页、播放页、收藏 Tab、历史 Tab |
+| 🟡 基础适配（限宽 840 + 通用顶栏 + 可滚动） | 19 | 设置/我的/B 站列表/评论等 |
+| 🔴 有明确横竖屏/键盘/矮窗缺陷 | 5 | 视频详情、登录、备份恢复、首页推荐词、UP 主主页 |
+
+说明：二期 A 已给约 21 个文件补 `centeredContentWidth()` 限宽，二期 C 已让 `TingBiliTopAppBar` 使用矮窗顶栏收起；但这不是逐页横屏体验适配。本计划逐页补齐。
+
+## 全页面逐页清单
+
+| # | 页面 / 文件 | 当前状态 | 计划动作 | 验收要点 | 步骤 |
+|---:|---|---|---|---|---|
+| 1 | 首页 `feature/home/HomeScreen.kt` | ✅ 已适配 | 保持；随通用组件改动回归 | 搜索头部收缩、网格、旋转状态 | 回归 |
+| 2 | 播放页 `feature/player/PlayerScreen.kt` 等 | ✅ 已适配 | 保持；CreateFolderDialog 等共用弹窗后续统一 | 4 套模式、浮层、安全区 | 回归 |
+| 3 | 收藏 Tab `feature/favorites/FavoritesScreen.kt` | ✅ 已适配 | 弹窗状态改 `rememberSaveable`；共用弹窗升级后回归 | 40dp 顶栏、列表滚动、弹窗 | B/C |
+| 4 | 历史 Tab `feature/history/HistoryScreen.kt` | ✅ 已适配 | 共用弹窗升级后回归；清空确认可达 | 40dp 顶栏、列表滚动 | 回归 |
+| 5 | 我的 `feature/mine/MeScreen.kt` | 🟡 基础 | 补 `MiniPlayerClearance`；补横向挖孔安全区；四宫格大字体不挤；退出确认态可保存 | 横屏滚动、底部不被 mini 盖、2x 字体 | C1 |
+| 6 | 播放设置 `feature/mine/SettingsScreen.kt` | 🟡 基础 | StepSheet 高度自适应；FilterChip 改 `FlowRow`；弹窗状态可保存 | 横屏开步长 sheet、2x 字体 | C2 |
+| 7 | 外观 `feature/mine/AppearanceScreen.kt` | 🟡 基础 | 取色浮层去嵌套滚动、高度自适应；取色板响应式高度；草稿可保存 | 横屏取色、滚动不冲突 | C3 |
+| 8 | 存储 `feature/mine/StorageSettingsScreen.kt` | 🟡 基础 | 用量/清理行权重与行数约束；弹窗状态可保存 | 横屏/2x 不挤压、确认框可达 | C4 |
+| 9 | 其他设置 `feature/mine/GeneralSettingsScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚、点击正常 | C5 |
+| 10 | 图片格式 `feature/mine/ImageFormatScreen.kt` | 🟡 基础 | 三列卡片改自适应换行，大字体不炸高 | 2x 字体不溢出 | C6 |
+| 11 | 关于 `feature/mine/AboutScreen.kt` | 🟡 基础 | 依赖 UpdateAvailableDialog 升级后回归 | 横屏页面 + 更新弹窗 | C7 |
+| 12 | 默认音质 `feature/mine/QualityScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚、选项可点 | C8 |
+| 13 | 播放封面 `feature/mine/CoverSettingsScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚、开关正常 | C9 |
+| 14 | 字幕设置 `feature/mine/SubtitleSettingsScreen.kt` | 🟡 基础 | 分段控件大字体处理（共用）+ 回归 | 横屏滑杆/分段不截断 | C10 |
+| 15 | 随机与循环 `feature/mine/ShuffleRepeatSettingsScreen.kt` | 🟡 基础 | 仅回归验证 | 横屏可滚 | C11 |
+| 16 | 解码器 `feature/mine/AudioDecodersScreen.kt` | 🟡 基础 | 补 `MiniPlayerClearance`；改 `LazyColumn`；右侧 tag 约束 | 横屏滚动、底部不被盖 | C12 |
+| 17 | B 站收藏 `feature/favorites/BiliFavoritesScreen.kt` | 🟡 基础 | 共用 Bili 列表/顶栏升级后回归 | 横屏列表、空态/错误态 | C13 |
+| 18 | B 站收藏详情 `feature/favorites/BiliFavDetailScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表、定位按钮 | C14 |
+| 19 | B 站历史 `feature/mine/BiliHistoryScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表、未登录门禁 | C15 |
+| 20 | 稍后再看 `feature/favorites/BiliToviewScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表 | C16 |
+| 21 | 收藏夹详情 `feature/favorites/FavoriteFolderScreen.kt` | 🟡 基础 | 弹窗状态可保存；共用弹窗升级后回归 | 横屏列表、重命名/删除弹窗 | C17 |
+| 22 | 评论 `feature/detail/CommentScreen.kt` | 🟡 基础 | 排序栏限宽对齐；矮窗保留视频标题上下文；长评折叠态 saveable | 横屏排序栏、标题可见 | C18 |
+| 23 | 评论详情 `feature/detail/CommentRepliesScreen.kt` | 🟡 基础 | 矮窗保留视频标题上下文；共用列表回归 | 横屏列表、标题可见 | C19 |
+| 24 | 首页推荐词 `feature/mine/HomeKeywordsScreen.kt` | 🔴 缺陷 | 加 `imePadding`；草稿/输入词改 `rememberSaveable`；紧凑顶栏保存按钮适配 | 横屏键盘不挡输入/添加、旋转不丢草稿 | B1 |
+| 25 | UP 主主页 `feature/space/SpaceScreen.kt` | 🔴 缺陷 | 列表补 IME 避让；搜索/关闭按钮补 48dp；大字体统计行/StateBlock 约束；共享搜索状态修回归 | 横屏搜索键盘、触摸目标、滚动 | B2 |
+| 26 | 备份与恢复 `feature/mine/BackupScreen.kt` | 🔴 缺陷 | 导入预览/替换确认改可滚安全弹窗；按钮布局大字体适配；弹窗状态可保存 | 904×407 弹窗正文/按钮全可达 | B3 |
+| 27 | 登录 `feature/mine/LoginScreen.kt` + `GeetestDialog.kt` | 🔴 缺陷 | 矮窗压缩 Hero/二维码自适应；极验改可滚安全弹层；表单状态与转屏回归 | 横屏首屏二维码完整、极验可取消 | B4 |
+| 28 | 视频详情 `feature/detail/DetailScreen.kt` | 🔴 缺陷 | 矮窗封面高度封顶/紧凑间距；多选收藏夹弹层去嵌套滚动；定位按钮对齐；弹层状态可保存 | 首屏可见标题/操作、弹层可达 | B5 |
+
+## 分期步骤
+
+### 阶段 0：计划与基线
+- [x] 全页面静态审计完成，建立本计划。
+
+### 阶段 B：P0 页面缺陷（先修不可用项）
+- [ ] **B1 首页推荐词**：`imePadding` + 草稿/输入词可保存 + 真机横屏键盘验证。
+- [ ] **B2 UP 主主页**：IME 避让 + 48dp 触摸目标 + 大字体约束 + 真机验证。
+- [ ] **B3 备份与恢复**：安全弹窗（预览/替换） + 状态保存 + 真机验证。
+- [ ] **B4 登录 + 极验**：矮窗登录布局 + 极验安全弹层 + 真机验证。
+- [ ] **B5 视频详情**：矮窗封面/布局 + 收藏夹多选弹层 + 定位对齐 + 真机验证。
+
+### 阶段 A：通用组件与弹窗基建（跨页面）
+- [ ] **A1 顶栏**：`TingBiliTopAppBar` 2x 字体高度、CompactPinned 自适应高 + 挖孔横向安全区、评论/回复页矮窗保留视频标题。
+- [ ] **A2 弹层正文**：`TingBiliSheetContent` 动态高度预算（去掉 182/110 固定预留），解决嵌套滚动；评估浏览页 `ModalBottomSheet` 迁移策略。
+- [ ] **A3 通用弹窗**：`UpdateAvailableDialog` / `TingBiliConfirmDialog` / `CreateFolderDialog` / 收藏夹多选弹层统一安全高度与滚动；必要状态 saveable。
+- [ ] **A4 共用组件**：Bili 门禁/错误块居中限宽可滚；定位按钮随 840 居中列；分段控件 2x 字体；SettingRow 右侧长值约束。
+
+### 阶段 C：基础适配页面逐页加固
+- [ ] **C1 我的**、**C2 播放设置**、**C3 外观**、**C4 存储**、**C5 其他设置**、**C6 图片格式**、**C7 关于**、**C8 默认音质**、**C9 播放封面**、**C10 字幕**、**C11 随机与循环**、**C12 解码器**
+- [ ] **C13 B站收藏**、**C14 B站收藏详情**、**C15 B站历史**、**C16 稍后再看**、**C17 收藏夹详情**
+- [ ] **C18 评论**、**C19 评论详情**
+
+### 阶段 D：壳层与最终回归
+- [ ] **D1 单一 NavHost 壳层**：去掉 `MainActivity` 按宽度分支两处 `AppRootNavHost`，统一壳层；修复跨 600dp 旋转丢 `rememberSaveable`；补宽屏分支安全区下发。
+- [ ] **D2 大字体/平板增强**：1.3x/2.0x 全页面回归；设置页/列表页扩展宽度体验（按需）。
+- [ ] **D3 全量真机回归与文档收尾**：28 页面验收矩阵、更新 `ADAPTIVE_PLAN.md` 状态记录、提交收尾。
+
+## 问题与决策记录（只追加）
+
+- 2026-12-26：建立计划。静态审计确认 28 页面中仅 4 页做过专项横竖屏适配；其余多为通用限宽 + 矮窗顶栏，5 页存在明确缺陷。暂按 B → A → C → D 顺序执行：先修不可用项，再沉淀通用组件，最后处理壳层状态连续性（D1 改动面大，需单独真机回归）。
