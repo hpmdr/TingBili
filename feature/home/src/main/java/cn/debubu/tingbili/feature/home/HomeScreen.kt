@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -25,7 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -35,10 +35,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -78,8 +80,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,13 +130,10 @@ fun HomeScreen(
     val snapshotGridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
-    var input by rememberSaveable { mutableStateOf("") }
     var inputFocused by remember { mutableStateOf(false) }
+    val searchState = rememberHomeSearchState(keyword = keyword, inputFocused = inputFocused)
+    val input = searchState.text.toString()
     val searchFocus = remember { FocusRequester() }
-    // 不在编辑时，输入框显示当前列表的搜索词（列表就是这个词的结果）
-    LaunchedEffect(keyword, inputFocused) {
-        if (!inputFocused) input = keyword
-    }
     // 快捷搜索（历史/推荐词）只在“正在编辑且输入为空”时出现；其余时刻始终是同一个列表。
     // 点 × 会重新聚焦输入框，所以这里能覆盖“清空后继续编辑”的场景。
     var showSuggestions by remember { mutableStateOf(false) }
@@ -173,7 +170,7 @@ fun HomeScreen(
         // 空输入沿用当前词，与搜索框里的提示一致
         val query = raw.trim().ifEmpty { keyword.ifBlank { homeKeywords.firstOrNull().orEmpty() } }
         if (query.isEmpty()) return
-        input = query
+        searchState.setTextAndPlaceCursorAtEnd(query)
         focusManager.clearFocus()
         keyboard?.hide()
         vm.search(query)
@@ -181,11 +178,25 @@ fun HomeScreen(
         scope.launch { gridState.scrollToItem(0) }
     }
 
-    // 返回键：编辑中先退出编辑回列表；非编辑态保持默认（退出应用）
-    BackHandler(enabled = inputFocused) {
-        input = keyword
+    fun exitSearchEditing() {
+        searchState.setTextAndPlaceCursorAtEnd(keyword)
         focusManager.clearFocus()
         keyboard?.hide()
+    }
+
+    // 返回键：编辑中先退出编辑回列表；非编辑态保持默认（退出应用）
+    BackHandler(enabled = inputFocused) { exitSearchEditing() }
+
+    // IME 打开时系统会先消费返回键收起键盘，BackHandler 不会触发；
+    // 监听 IME 由可见变隐藏且仍处于编辑态时同步退出编辑（恢复关键词、收起建议区），
+    // 避免“第一次返回只关键盘、建议还留着，第二次返回才退出编辑”。
+    val imeVisible = WindowInsets.isImeVisible
+    var wasImeVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible, inputFocused) {
+        if (wasImeVisible && !imeVisible && inputFocused) {
+            exitSearchEditing()
+        }
+        wasImeVisible = imeVisible
     }
 
     // SWR：Paging 尚无数据但有快照时，先秒开快照，后台刷新到了再切到 Paging。
@@ -220,8 +231,7 @@ fun HomeScreen(
             countText = if (!showSuggestions && total != null && paging.itemCount > 0) {
                 "找到相关音频内容约 $total 条"
             } else null,
-            input = input,
-            onInputChange = { input = it },
+            textFieldState = searchState,
             onFocusChange = { inputFocused = it },
             placeholder = if (keyword.isBlank()) {
                 "搜索 B站视频 / 关键词"
@@ -231,7 +241,7 @@ fun HomeScreen(
             onSubmit = { doSearch(input) },
             // 清空只清输入框，不动列表；同时重新聚焦，直接进快捷搜索
             onClearInput = {
-                input = ""
+                searchState.setTextAndPlaceCursorAtEnd("")
                 searchFocus.requestFocus()
                 keyboard?.show()
             },
@@ -324,8 +334,7 @@ fun HomeScreen(
 private fun HomeTopHeader(
     collapseState: MutableFloatState,
     countText: String?,
-    input: String,
-    onInputChange: (String) -> Unit,
+    textFieldState: TextFieldState,
     onFocusChange: (Boolean) -> Unit,
     placeholder: String,
     onSubmit: () -> Unit,
@@ -336,8 +345,7 @@ private fun HomeTopHeader(
     val f = collapseState.floatValue
     Column {
         HomeSearchEntry(
-            input = input,
-            onInputChange = onInputChange,
+            state = textFieldState,
             onFocusChange = onFocusChange,
             placeholder = placeholder,
             onSubmit = onSubmit,
@@ -466,11 +474,27 @@ private fun SnapshotGrid(
     }
 }
 
+/**
+ * 首页搜索框唯一状态源：TextFieldState 自带状态恢复，输入值统一由 state 派生，
+ * 不再与外部 String 双向同步（旧实现会被首帧旧值反写，切 Tab/转屏后输入框变空）。
+ * 不在编辑时，输入框显示当前列表的搜索词（列表就是这个词的结果）；
+ * 恢复后若 state 与 keyword 不一致，这里兜底对齐（没有反向收集再把它覆盖回空）。
+ */
+@Composable
+internal fun rememberHomeSearchState(keyword: String, inputFocused: Boolean): TextFieldState {
+    val state = rememberTextFieldState()
+    LaunchedEffect(keyword, inputFocused) {
+        if (!inputFocused && state.text.toString() != keyword) {
+            state.setTextAndPlaceCursorAtEnd(keyword)
+        }
+    }
+    return state
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeSearchEntry(
-    input: String,
-    onInputChange: (String) -> Unit,
+    state: TextFieldState,
     onFocusChange: (Boolean) -> Unit,
     placeholder: String,
     onSubmit: () -> Unit,
@@ -480,18 +504,6 @@ private fun HomeSearchEntry(
     onTitleDoubleClick: () -> Unit = {},
     collapseFraction: Float = 0f
 ) {
-    // 新 TextFieldState API：本地持有输入缓冲，与外部提升的 input 双向同步。
-    val textFieldState = rememberTextFieldState(input)
-    LaunchedEffect(input) {
-        if (textFieldState.text.toString() != input) {
-            textFieldState.setTextAndPlaceCursorAtEnd(input)
-        }
-    }
-    LaunchedEffect(Unit) {
-        snapshotFlow { textFieldState.text.toString() }
-            .distinctUntilChanged()
-            .collect { onInputChange(it) }
-    }
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -517,7 +529,7 @@ private fun HomeSearchEntry(
         // 用 BasicTextField 自绘外壳：M3 TextField 自带 56dp 最小高度 + 大内边距，
         // 在首页顶栏显得过胖；这里高度完全由内容决定（约 34~36dp），贴合文字行高
         BasicTextField(
-            state = textFieldState,
+            state = state,
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focusRequester)
@@ -547,7 +559,7 @@ private fun HomeSearchEntry(
                     )
                     Spacer(Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
-                        if (textFieldState.text.isEmpty()) {
+                        if (state.text.isEmpty()) {
                             Text(
                                 text = placeholder,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -558,7 +570,7 @@ private fun HomeSearchEntry(
                         }
                         innerTextField()
                     }
-                    if (textFieldState.text.isNotEmpty()) {
+                    if (state.text.isNotEmpty()) {
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Default.Clear,
