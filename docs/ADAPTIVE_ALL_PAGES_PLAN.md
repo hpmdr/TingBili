@@ -17,9 +17,9 @@
 
 | 状态 | 数量 | 页面 |
 |---|---:|---|
-| ✅ 已专项适配并真机验证 | 4 | 首页、播放页、收藏 Tab、历史 Tab |
-| 🟡 基础适配（限宽 840 + 通用顶栏 + 可滚动） | 19 | 设置/我的/B 站列表/评论等 |
-| 🔴 有明确横竖屏/键盘/矮窗缺陷 | 5 | 视频详情、登录、备份恢复、首页推荐词、UP 主主页 |
+| ✅ 已专项适配并真机验证 | 9 | 首页、播放页、收藏 Tab、历史 Tab + B1~B5 |
+| 🟡 基础适配（限宽 840 + 通用顶栏 + 可滚动） | 19 | 设置/我的/B 站列表/评论等（评论两页已含 A1 标题上下文） |
+| 🔴 有明确横竖屏/键盘/矮窗缺陷 | 0 | （B1~B5 已清零） |
 
 说明：二期 A 已给约 21 个文件补 `centeredContentWidth()` 限宽，二期 C 已让 `TingBiliTopAppBar` 使用矮窗顶栏收起；但这不是逐页横屏体验适配。本计划逐页补齐。
 
@@ -48,8 +48,8 @@
 | 19 | B 站历史 `feature/mine/BiliHistoryScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表、未登录门禁 | C15 |
 | 20 | 稍后再看 `feature/favorites/BiliToviewScreen.kt` | 🟡 基础 | 共用 BiliVideoList 升级后回归 | 横屏列表 | C16 |
 | 21 | 收藏夹详情 `feature/favorites/FavoriteFolderScreen.kt` | 🟡 基础 | 弹窗状态可保存；共用弹窗升级后回归 | 横屏列表、重命名/删除弹窗 | C17 |
-| 22 | 评论 `feature/detail/CommentScreen.kt` | 🟡 基础 | 排序栏限宽对齐；矮窗保留视频标题上下文；长评折叠态 saveable | 横屏排序栏、标题可见 | C18 |
-| 23 | 评论详情 `feature/detail/CommentRepliesScreen.kt` | 🟡 基础 | 矮窗保留视频标题上下文；共用列表回归 | 横屏列表、标题可见 | C19 |
+| 22 | 评论 `feature/detail/CommentScreen.kt` | 🟡 基础（A1 已补标题/排序栏） | 排序栏限宽对齐（已做）；矮窗保留视频标题上下文（已做）；长评折叠态 saveable 待 C18 | 横屏排序栏、标题可见 | C18 |
+| 23 | 评论详情 `feature/detail/CommentRepliesScreen.kt` | 🟡 基础（A1 已补标题） | 矮窗保留视频标题上下文（已做）；共用列表回归待 C19 | 横屏列表、标题可见 | C19 |
 | 24 | 首页推荐词 `feature/mine/HomeKeywordsScreen.kt` | ✅ 已适配（B1） | 已加 `adjustResize`、`imePadding`；草稿/输入词迁 VM；矮窗紧凑顶栏常驻 | 横屏键盘不挡输入/添加、旋转不丢草稿 | B1 完成 |
 | 25 | UP 主主页 `feature/space/SpaceScreen.kt` | ✅ 已适配（B2） | 已补 IME 避让/矮窗紧凑顶栏/搜索时隐藏排序行；按钮 48dp；统计与元信息 FlowRow；搜索状态迁 VM | 横屏搜索键盘、触摸目标、旋转保留 | B2 完成 |
 | 26 | 备份与恢复 `feature/mine/BackupScreen.kt` | ✅ 已适配（B3） | 已换居中可滚弹层（预览/替换确认）；按钮 FlowRow；开关与确认态迁 VM | 904×407 弹层正文/按钮全可达，旋转保持 | B3 完成 |
@@ -69,7 +69,7 @@
 - [x] **B5 视频详情**：矮窗封面封顶 124dp + 紧凑顶栏；Tab/弹层状态迁 VM；收藏夹多选改页内单 LazyColumn 并保留选择/新建名；新建收藏夹矮窗紧凑输入；定位按钮对齐 840 列；竖屏浮层让出 mini 高度；真机验证通过。
 
 ### 阶段 A：通用组件与弹窗基建（跨页面）
-- [ ] **A1 顶栏**：`TingBiliTopAppBar` 2x 字体高度、CompactPinned 自适应高 + 挖孔横向安全区、评论/回复页矮窗保留视频标题。
+- [x] **A1 顶栏**：`TingBiliTopAppBar` 按 fontScale 撑高（2x 下 108dp 不裁切 title/subtitle）、标准顶栏与 CompactPinned 均避让横向 displayCutout、CompactPinned 改 `heightIn(min=40)` 自适应高；评论/回复页矮窗正文顶部补视频标题、排序栏对齐 840 居中列；真机验证通过。
 - [ ] **A2 弹层正文**：`TingBiliSheetContent` 动态高度预算（去掉 182/110 固定预留），解决嵌套滚动；评估浏览页 `ModalBottomSheet` 迁移策略。
 - [ ] **A3 通用弹窗**：`UpdateAvailableDialog` / `TingBiliConfirmDialog` / `CreateFolderDialog` / 收藏夹多选弹层统一安全高度与滚动；必要状态 saveable。
 - [ ] **A4 共用组件**：Bili 门禁/错误块居中限宽可滚；定位按钮随 840 居中列；分段控件 2x 字体；SettingRow 右侧长值约束。
@@ -99,3 +99,4 @@
 - 2026-12-26 **B4 登录 + 极验真机验证通过（临时测试入口已还原）**：因测试机已登录，临时构建仅将启动页改为 Login 并跳过 session 自动返回，验证后已还原源码并重建正式包；未触碰登录凭证。实测横屏二维码白卡 148dp 完整在首屏、Hero 隐藏、卡片无溢出、倒计时持续；短信/密码/Cookie 输入与显示密码开关跨横竖屏保留；极验居中弹层标题/WebView/提示/取消均完整在屏内、旋转保持、取消可返回（WebView 内极验页面报「验证码加载失败，请重试」，属网络/风控资源加载问题，弹层本体验证通过，待后续网络环境复测）。
 - 2026-12-26 **B5 视频详情首轮真机通过 4/5，新建收藏夹弹层失败并记录**：① `TingBiliCenteredDialog` actions 用 Box 未自动横排，导致新建收藏夹「取消」被「创建」叠住 → 改 `FlowRow` 自动换行（B3 备份预览因调用方已有 FlowRow 未暴露）；② 横屏 IME 弹出后 `SheetOverlayHost` 可用高度仅约 107dp，居中弹层标题+输入框+按钮被压没 → 新建收藏夹在矮窗改用无拖拽柄的紧凑单行布局；③ 复验发现新建收藏夹输入名跨 600dp 转屏两方向各保留旧值 → 名称状态上提至 `DetailViewModel`，`CreateFolderDialog` 支持受控 `name/onNameChange`；④ 竖屏收藏夹多选弹层底部操作区被壳层悬浮 mini 条遮挡（既有问题）→ 详情页竖屏给浮层底部让出 `MiniPlayerClearance`（矮窗无 mini 不留白）。
 - 2026-12-26 **B5 复验通过**：横屏首屏封面/标题/播放收藏按钮齐全；相关推荐 Tab 旋转保持、吸顶正常；收藏夹多选弹层单一滚动列表可达、勾选跨转屏保留；新建收藏夹横屏无键盘/有键盘/竖屏转横屏输入名（`b5test`→`ptest`）均保留，取消/创建不再重叠；竖屏收藏夹弹层按钮底边 2412px 位于 mini 条顶 2478px 之上；无崩溃/ANR，未产生收藏/新建数据。
+- 2026-12-26 **A1 真机验证通过**：横屏评论页顶栏「评论」+ 正文视频标题（底 372 < 排序栏顶 396 不重叠）；排序栏热/新按钮与列表左右留白对称（内容 x144..2568，列表 840dp 居中）；评论详情横屏同样保留视频标题上下文且可滚；本机横屏 displayCutout insets `Rect(120,0-0,0)`（LEFT），标准顶栏与紧凑顶栏返回按钮左缘均从 12 右移到 132 避让；2x 字体（`font_scale=2.0`）竖屏评论页标准顶栏撑高约 108dp、标题/副标题完整不裁切，横屏详情紧凑顶栏自适应高 48dp 标题完整；无崩溃/ANR，字体比例已恢复 1.0。备注：评论副标题 2x 下超长横向省略属既有 `maxLines=1` 设计。

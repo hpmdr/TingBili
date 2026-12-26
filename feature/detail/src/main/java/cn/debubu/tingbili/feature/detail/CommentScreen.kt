@@ -25,12 +25,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.data.bilibili.model.BiliComment
@@ -60,17 +62,33 @@ fun CommentScreen(
     viewModel: CommentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.ui.collectAsStateWithLifecycle()
+    val compactHeight = LocalCompactHeight.current
+    val videoTitle = viewModel.videoTitle.takeIf { it.isNotBlank() }
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
                 title = "评论",
                 // 评论接口不带视频标题：详情页带过来，长标题靠 TopAppBar 自己省略
-                subtitle = viewModel.videoTitle.takeIf { it.isNotBlank() },
+                subtitle = videoTitle,
                 navigationIcon = { BackNavIcon(onBack = onBack) },
             )
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // 矮窗顶栏会隐藏 subtitle：正文顶部补一行视频标题，避免丢失「这条评论属于哪个视频」上下文
+            if (compactHeight && videoTitle != null) {
+                Text(
+                    text = videoTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .centeredContentWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             CommentSortBar(
                 sort = state.sort,
                 total = state.total,
@@ -114,6 +132,7 @@ private fun CommentSortBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .centeredContentWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -1,6 +1,7 @@
 package cn.debubu.tingbili.feature.detail
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,12 +22,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,36 +47,54 @@ fun CommentRepliesScreen(
     viewModel: CommentRepliesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.ui.collectAsStateWithLifecycle()
+    val compactHeight = LocalCompactHeight.current
+    val videoTitle = viewModel.videoTitle.takeIf { it.isNotBlank() }
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(
                 title = "评论详情",
-                subtitle = viewModel.videoTitle.takeIf { it.isNotBlank() },
+                subtitle = videoTitle,
                 navigationIcon = { BackNavIcon(onBack = onBack) },
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            val error = state.error
-            val root = state.root
-            when {
-                state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                error != null -> CommentErrorBlock(
-                    message = error,
-                    onRetry = viewModel::reload,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                root == null -> Text(
-                    text = "评论可能已被删除",
-                    style = MaterialTheme.typography.bodyMedium,
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // 矮窗顶栏隐藏 subtitle 时，正文顶部补视频标题上下文
+            if (compactHeight && videoTitle != null) {
+                Text(
+                    text = videoTitle,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .centeredContentWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                else -> RepliesList(
-                    state = state,
-                    onLoadMore = viewModel::loadMore,
-                    onRetryLoadMore = viewModel::retryLoadMore,
-                )
+            }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val error = state.error
+                val root = state.root
+                when {
+                    state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    error != null -> CommentErrorBlock(
+                        message = error,
+                        onRetry = viewModel::reload,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    root == null -> Text(
+                        text = "评论可能已被删除",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    else -> RepliesList(
+                        state = state,
+                        onLoadMore = viewModel::loadMore,
+                        onRetryLoadMore = viewModel::retryLoadMore,
+                    )
+                }
             }
         }
     }

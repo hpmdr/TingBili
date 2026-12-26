@@ -6,12 +6,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +29,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,8 +82,20 @@ fun TingBiliTopAppBar(
     // 矮窗顶栏单行化：subtitle 在 Compact 时不进顶栏（计数类由列表头部行承接；
     // 视频标题类页面内容本身已有标题），避免两行标题再吃掉 18dp 级别的高度。
     val effectiveSubtitle = subtitle.takeUnless { compactHeight }
+    // 大字体时按实际行高撑高顶栏，避免 2x 字体下 title/subtitle 被 64dp 固定高度裁切
+    val fontScale = LocalDensity.current.fontScale
+    val expandedHeight = if (fontScale > 1.05f) {
+        val linesHeightSp = 28f + if (!effectiveSubtitle.isNullOrBlank()) 16f else 0f
+        (linesHeightSp * fontScale + 20f).coerceAtLeast(64f).dp
+    } else {
+        TopAppBarDefaults.TopAppBarExpandedHeight
+    }
     TopAppBar(
         scrollBehavior = scrollBehavior,
+        expandedHeight = expandedHeight,
+        windowInsets = TopAppBarDefaults.windowInsets.union(
+            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+        ),
         title = {
             Column {
                 Text(
@@ -125,7 +144,8 @@ private fun CompactPinnedTopAppBar(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .height(40.dp)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .heightIn(min = 40.dp)
             .padding(start = if (navigationIcon == null) 16.dp else 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
