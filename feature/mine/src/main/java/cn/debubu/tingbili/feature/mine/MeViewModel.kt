@@ -8,8 +8,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.datasource.cache.SimpleCache
 import cn.debubu.tingbili.core.data.repository.HistoryRepository
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
+import cn.debubu.tingbili.core.data.model.CoverDisplayMode
 import cn.debubu.tingbili.core.data.model.DarkMode
 import cn.debubu.tingbili.core.data.model.ImageFormat
+import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.data.model.ThemeMode
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import cn.debubu.tingbili.data.bilibili.auth.BiliSession
@@ -75,6 +77,16 @@ class MeViewModel @Inject constructor(
     )
     val themeMode: StateFlow<ThemeMode> = prefs.themeMode.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.DEFAULT
+    )
+    /** 宽窗概览「播放设置」摘要用：封面来源 / 随机方式 / 播完是否循环（只读偏好，不新增数据 key） */
+    val coverDisplayMode: StateFlow<CoverDisplayMode> = prefs.coverDisplayMode.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), CoverDisplayMode.BV_COVER
+    )
+    val randomPlayMode: StateFlow<RandomPlayMode> = prefs.randomPlayMode.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), RandomPlayMode.SHUFFLE
+    )
+    val loopAfterListEnd: StateFlow<Boolean> = prefs.loopAfterListEnd.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), false
     )
 
     /** 头部明暗快捷切换：当前为暗（含跟随系统且系统暗）则切浅色，否则切深色 */

@@ -96,6 +96,16 @@ val MediaScrimMedium = Color(0x99000000)
 /** ≈35% 黑：封面进度轨道衬底。 */
 val MediaScrimSoft = Color(0x59000000)
 
+// ---- 白名单例外 Token：HSV 取色器覆盖层与选环（UI_DESIGN_SYSTEM §2.4）----
+// 仅用于外观页自定义取色浮层的饱和度/明度白黑覆盖层、色相条与选环描边，
+// 以及明暗示意；属取色工具专属色，不随主题/动态取色变化，集中在此管理，不得外溢到普通界面。
+/** 取色器白色覆盖层 / 选环白色描边。 */
+val PickerOverlayWhite = Color(0xFFFFFFFF)
+/** 取色器黑色阴影覆盖层。 */
+val PickerOverlayBlack = Color(0xFF000000)
+/** 取色器选环深色反差描边（白环外再套一圈，保证浅色底上可见）。 */
+val PickerOverlayRing = Color(0xFF333333)
+
 private const val SELECTION_BRUSH_START_ALPHA = 0.16f
 private const val SELECTION_BRUSH_END_ALPHA = 0.05f
 private const val SELECTION_BORDER_ALPHA = 0.30f

@@ -1,29 +1,34 @@
 package cn.debubu.tingbili.feature.mine
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,12 +37,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.debubu.tingbili.core.data.cache.CacheStats
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
+import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
-import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
@@ -45,15 +56,19 @@ import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliChoiceOption
 import cn.debubu.tingbili.core.ui.component.TingBiliChoiceSheet
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
-import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
-import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
+import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
+import cn.debubu.tingbili.core.ui.theme.TingBiliElevation
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
+import cn.debubu.tingbili.core.ui.theme.TingBiliType
 
 /** 二级页：存储与缓存（用量总览 / 分别清理 / 音频上限 / 全部清空，单页）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StorageSettingsScreen(
     onBack: () -> Unit,
+    onOpenSection: (SettingsSection) -> Unit = {},
     vm: StorageSettingsViewModel = hiltViewModel(),
 ) {
     val stats by vm.cacheStats.collectAsStateWithLifecycle()
@@ -71,111 +86,123 @@ fun StorageSettingsScreen(
         }
     }
 
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "存储与缓存",
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-            )
-        },
+    SettingsSubpageScaffold(
+        currentSection = SettingsSection.STORAGE,
+        title = "存储与缓存",
+        onBack = onBack,
+        onOpenSection = onOpenSection,
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .centeredContentWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(innerPadding),
         ) {
-            Column {
-                SettingSectionLabel("用量")
-                SettingsGroup {
-                    CacheUsageCard(
-                        audioBytes = stats.audioBytes,
-                        imageBytes = stats.imageBytes,
-                        subtitleBytes = stats.subtitleBytes,
-                        cacheMaxMb = cacheMaxMb,
-                    )
-                }
-            }
-
-            Column {
-                SettingSectionLabel("分别清理")
-                SettingsGroup {
-                    CacheClearRow(
-                        title = "音频缓存",
-                        desc = "上次播放的音频本地缓存，二次播放秒开且省流量",
-                        value = "${formatCacheSize(stats.audioBytes)} / ${cacheMaxMb}MB",
-                        onClear = { vm.clearAudioCache() },
-                    )
-                    SettingDivider()
-                    CacheClearRow(
-                        title = "图片缓存",
-                        desc = "看过的内容封面都在本地，离线秒显且省流量",
-                        value = formatCacheSize(stats.imageBytes),
-                        onClear = { vm.clearImageCache() },
-                    )
-                    SettingDivider()
-                    CacheClearRow(
-                        title = "字幕缓存",
-                        desc = "只留最近 50 集，看过的字幕秒显",
-                        value = "${formatCacheSize(stats.subtitleBytes)}（约 ${stats.subtitleCount} 集）",
-                        onClear = { vm.clearSubtitleCache() },
-                    )
-                }
-            }
-
-            Column {
-                SettingSectionLabel("缓存上限（调整后重启生效）")
-                SettingsGroup {
-                    SettingRow(
-                        icon = Icons.Filled.Storage,
-                        accent = SettingAccent.BLUE,
-                        title = "共用上限",
-                        subtitle = "图片按上限四分之一自动配给",
-                        value = StorageSettingsViewModel.limitLabel(cacheMaxMb),
-                        onClick = { vm.showLimitSheet = true },
-                    )
-                }
-            }
-
-            Column {
-                SettingSectionLabel("危险区")
-                SettingsGroup {
-                    Row(
+            val fontScale = LocalWindowLayout.current.fontScale
+            val wide = isWideSettingsContent(maxWidth, fontScale)
+            val onRefresh: () -> Unit = { vm.refreshCacheStats() }
+            if (wide) {
+                // 总览 + 操作（容器 ≥720dp）：左 38% 粘性用量总览卡，右 62% 清理/上限/危险区滚动。
+                val contentWidth = maxWidth.coerceAtMost(SettingsWideContentMaxWidth)
+                val widths = resolvePreviewControlWidths(contentWidth, previewFraction = 0.38f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .centeredContentWidth(SettingsWideContentMaxWidth)
+                        .padding(
+                            horizontal = SettingsContentHorizontalPadding,
+                            vertical = 16.dp,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsTwoColumnGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { vm.showClearAll = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .width(widths.previewWidth)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = MiniPlayerClearance),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "全部清空",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                "清除音频 + 图片 + 字幕全部缓存，该操作不可撤销",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        StorageUsageCard(
+                            audioBytes = stats.audioBytes,
+                            imageBytes = stats.imageBytes,
+                            subtitleBytes = stats.subtitleBytes,
+                            cacheMaxMb = cacheMaxMb,
+                            onRefresh = onRefresh,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .width(widths.controlsWidth)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = MiniPlayerClearance),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        StorageClearSection(
+                            stats = stats,
+                            cacheMaxMb = cacheMaxMb,
+                            onClearAudio = { vm.clearAudioCache() },
+                            onClearImage = { vm.clearImageCache() },
+                            onClearSubtitle = { vm.clearSubtitleCache() },
+                        )
+                        StorageLimitSection(
+                            cacheMaxMb = cacheMaxMb,
+                            onOpenLimit = { vm.showLimitSheet = true },
+                        )
+                        StorageDangerSection(
+                            onRequestClearAll = { vm.showClearAll = true },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Text(
+                            text = "清理只删除本地缓存，不影响收藏、历史与账号；缓存上限在重启后生效。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
                     }
                 }
-            }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .centeredContentWidth(TingBiliDimens.readingMaxWidth)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = MiniPlayerClearance)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column {
+                        SettingSectionLabel("用量")
+                        StorageUsageCard(
+                            audioBytes = stats.audioBytes,
+                            imageBytes = stats.imageBytes,
+                            subtitleBytes = stats.subtitleBytes,
+                            cacheMaxMb = cacheMaxMb,
+                            onRefresh = onRefresh,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
 
-            TextButton(
-                onClick = { vm.refreshCacheStats() },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) { Text("刷新统计") }
+                    StorageClearSection(
+                        stats = stats,
+                        cacheMaxMb = cacheMaxMb,
+                        onClearAudio = { vm.clearAudioCache() },
+                        onClearImage = { vm.clearImageCache() },
+                        onClearSubtitle = { vm.clearSubtitleCache() },
+                    )
+
+                    StorageLimitSection(
+                        cacheMaxMb = cacheMaxMb,
+                        onOpenLimit = { vm.showLimitSheet = true },
+                    )
+
+                    StorageDangerSection(
+                        onRequestClearAll = { vm.showClearAll = true },
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
         }
     }
 
@@ -202,6 +229,97 @@ fun StorageSettingsScreen(
             },
             onDismiss = { vm.showClearAll = false },
         )
+    }
+}
+
+@Composable
+private fun StorageClearSection(
+    stats: CacheStats,
+    cacheMaxMb: Int,
+    onClearAudio: () -> Unit,
+    onClearImage: () -> Unit,
+    onClearSubtitle: () -> Unit,
+) {
+    Column {
+        SettingSectionLabel("分别清理")
+        SettingsGroup {
+            CacheClearRow(
+                title = "音频缓存",
+                desc = "上次播放的音频本地缓存，二次播放秒开且省流量",
+                value = "${formatCacheSize(stats.audioBytes)} / ${cacheMaxMb}MB",
+                onClear = onClearAudio,
+            )
+            SettingDivider()
+            CacheClearRow(
+                title = "图片缓存",
+                desc = "看过的内容封面都在本地，离线秒显且省流量",
+                value = formatCacheSize(stats.imageBytes),
+                onClear = onClearImage,
+            )
+            SettingDivider()
+            CacheClearRow(
+                title = "字幕缓存",
+                desc = "只留最近 50 集，看过的字幕秒显",
+                value = "${formatCacheSize(stats.subtitleBytes)}（约 ${stats.subtitleCount} 集）",
+                onClear = onClearSubtitle,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StorageLimitSection(
+    cacheMaxMb: Int,
+    onOpenLimit: () -> Unit,
+) {
+    Column {
+        SettingSectionLabel("缓存上限（调整后重启生效）")
+        SettingsGroup {
+            SettingRow(
+                icon = Icons.Filled.Storage,
+                accent = SettingAccent.BLUE,
+                title = "共用上限",
+                subtitle = "图片按上限四分之一自动配给",
+                value = StorageSettingsViewModel.limitLabel(cacheMaxMb),
+                onClick = onOpenLimit,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StorageDangerSection(
+    onRequestClearAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = TingBiliShapes.large
+    Column(modifier = modifier) {
+        SettingSectionLabel("危险区")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
+                .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f), shape)
+                .clickable(onClick = onRequestClearAll)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "全部清空",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(
+                    "清除音频 + 图片 + 字幕全部缓存，该操作不可撤销",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -246,67 +364,149 @@ internal fun cacheUsageRatio(
     return (used.toFloat() / capBytes.toFloat()).coerceIn(0f, 1f)
 }
 
+/**
+ * 用量总览卡（窄内容置顶 / 宽内容左侧粘性）：总占用大数字（tabular）、三段用量条、
+ * 图例（primary/secondary/tertiary 及 *Container 角色）、上限与刷新统计按钮（48dp）。
+ */
 @Composable
-private fun CacheUsageCard(
+private fun StorageUsageCard(
     audioBytes: Long,
     imageBytes: Long,
     subtitleBytes: Long,
     cacheMaxMb: Int,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val total = audioBytes + imageBytes + subtitleBytes
-    // 三段跟随自定义主题（primary/secondary/tertiary 均由 seed 派生），仍保持三种颜色可区分。
-    val audioColor = MaterialTheme.colorScheme.primary
-    val imageColor = MaterialTheme.colorScheme.secondary
-    val subtitleColor = MaterialTheme.colorScheme.tertiary
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    val scheme = MaterialTheme.colorScheme
+    val ratio = cacheUsageRatio(audioBytes, imageBytes, subtitleBytes, cacheMaxMb)
+    val imageMaxMb = PreferencesRepository.imageCacheMaxMb(cacheMaxMb)
+    Card(
+        modifier = modifier,
+        shape = TingBiliShapes.xLarge,
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = TingBiliElevation.card),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                "共占用约 ${formatCacheSize(total)}",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "上限 音频 ${StorageSettingsViewModel.limitLabel(cacheMaxMb)} · 图片 ${StorageSettingsViewModel.limitLabel(PreferencesRepository.imageCacheMaxMb(cacheMaxMb))}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                maxLines = 3,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(99.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        ) {
-            // 外层只占「用量 / 上限」这一段；内层再按三类字节数分色，不能用 weight 直接铺满整条。
-            Row(modifier = Modifier.fillMaxWidth(cacheUsageRatio(audioBytes, imageBytes, subtitleBytes, cacheMaxMb))) {
-                if (audioBytes > 0L) {
-                    Box(Modifier.weight(audioBytes.toFloat()).height(8.dp).background(audioColor))
+            Row(verticalAlignment = Alignment.Top) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "共占用",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Text(
+                        formatCacheSize(total),
+                        style = TingBiliType.numericOf(MaterialTheme.typography.headlineSmall),
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface,
+                    )
                 }
-                if (imageBytes > 0L) {
-                    Box(Modifier.weight(imageBytes.toFloat()).height(8.dp).background(imageColor))
-                }
-                if (subtitleBytes > 0L) {
-                    Box(Modifier.weight(subtitleBytes.toFloat()).height(8.dp).background(subtitleColor))
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "刷新统计",
+                        tint = scheme.onSurfaceVariant,
+                    )
                 }
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(TingBiliShapes.full)
+                    .background(scheme.surfaceContainerHighest),
+            ) {
+                // 外层只占「用量 / 上限」这一段；内层再按三类字节数分色，不能用 weight 直接铺满整条。
+                if (ratio > 0f) {
+                    Row(modifier = Modifier.fillMaxWidth(ratio).fillMaxHeight()) {
+                        if (audioBytes > 0L) {
+                            Box(Modifier.weight(audioBytes.toFloat()).fillMaxHeight().background(scheme.primary))
+                        }
+                        if (imageBytes > 0L) {
+                            Box(Modifier.weight(imageBytes.toFloat()).fillMaxHeight().background(scheme.secondary))
+                        }
+                        if (subtitleBytes > 0L) {
+                            Box(Modifier.weight(subtitleBytes.toFloat()).fillMaxHeight().background(scheme.tertiary))
+                        }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                UsageLegendRow(
+                    label = "音频",
+                    value = formatCacheSize(audioBytes),
+                    dotColor = scheme.primary,
+                    containerColor = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                )
+                UsageLegendRow(
+                    label = "图片",
+                    value = formatCacheSize(imageBytes),
+                    dotColor = scheme.secondary,
+                    containerColor = scheme.secondaryContainer,
+                    contentColor = scheme.onSecondaryContainer,
+                )
+                UsageLegendRow(
+                    label = "字幕",
+                    value = formatCacheSize(subtitleBytes),
+                    dotColor = scheme.tertiary,
+                    containerColor = scheme.tertiaryContainer,
+                    contentColor = scheme.onTertiaryContainer,
+                )
+            }
+            Text(
+                "上限 音频 ${StorageSettingsViewModel.limitLabel(cacheMaxMb)} / 图片 ${StorageSettingsViewModel.limitLabel(imageMaxMb)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
         }
-        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun UsageLegendRow(
+    label: String,
+    value: String,
+    dotColor: Color,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(TingBiliShapes.medium)
+            .background(containerColor)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(TingBiliShapes.full)
+                .background(dotColor),
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
-            "音频 ${formatCacheSize(audioBytes)} · 图片 ${formatCacheSize(imageBytes)} · 字幕 ${formatCacheSize(subtitleBytes)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = value,
+            style = TingBiliType.numericOf(MaterialTheme.typography.bodySmall),
+            color = contentColor,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -338,8 +538,8 @@ private fun CacheClearRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
             modifier = Modifier.widthIn(max = 120.dp),
         )
         Spacer(Modifier.width(8.dp))

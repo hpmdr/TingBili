@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cn.debubu.tingbili.core.data.model.Track
+import cn.debubu.tingbili.feature.mine.SettingsSection
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertTrue
@@ -509,6 +510,38 @@ class NavigationTest {
         composeTestRule.runOnIdle { navController.navigateToPlayer() }
         composeTestRule.onNodeWithText("player").assertIsDisplayed()
         assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+    }
+
+    @Test
+    fun `openSettingsSection replaces current workspace page and returns to origin`() {
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<SettingsRoute> { Text("settings") }
+                composable<AppearanceRoute> { Text("appearance") }
+                composable<QualityRoute> { Text("quality") }
+            }
+        }
+        // 从主页进入设置工作区
+        composeTestRule.runOnIdle { navController.navigate(SettingsRoute) }
+        composeTestRule.onNodeWithText("settings").assertIsDisplayed()
+        // 左栏切到外观：替换当前页（回退栈不堆叠）
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.APPEARANCE) }
+        composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
+        // 三级页（Quality）高亮父分类，左栏点「播放设置」回到一级播放设置页
+        composeTestRule.runOnIdle { navController.navigate(QualityRoute) }
+        composeTestRule.onNodeWithText("quality").assertIsDisplayed()
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.SETTINGS) }
+        composeTestRule.onNodeWithText("settings").assertIsDisplayed()
+        // 当前页就是该分类：no-op
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.SETTINGS) }
+        composeTestRule.onNodeWithText("settings").assertIsDisplayed()
+        // 返回一次直接回进入工作区前的页面
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
     }
 
     @Test

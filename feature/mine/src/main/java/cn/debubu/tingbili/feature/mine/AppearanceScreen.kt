@@ -2,155 +2,83 @@ package cn.debubu.tingbili.feature.mine
 
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.filled.Check
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.DarkMode
 import cn.debubu.tingbili.core.data.model.DarkThemeStyle
 import cn.debubu.tingbili.core.data.model.ThemeMode
+import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
-import cn.debubu.tingbili.core.ui.component.centeredContentWidth
-import cn.debubu.tingbili.core.ui.component.TingBiliBottomSheet
-import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
+import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
 import cn.debubu.tingbili.core.ui.component.TingBiliSlidingSegmentedRow
-import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
-import cn.debubu.tingbili.core.ui.theme.LocalDarkAmoled
+import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
+import cn.debubu.tingbili.core.ui.theme.TingBiliMotion
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.core.ui.theme.brandedColorScheme
 
 /** 二级页：外观设置（深色模式 / 深色风格 / 主题色）。 */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceScreen(
     onBack: () -> Unit,
+    onOpenSection: (SettingsSection) -> Unit = {},
     vm: AppearanceViewModel = hiltViewModel(),
 ) {
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val darkMode by vm.darkMode.collectAsStateWithLifecycle()
     val darkThemeStyle by vm.darkThemeStyle.collectAsStateWithLifecycle()
     val customThemeColor by vm.customThemeColor.collectAsStateWithLifecycle()
+    val showCustomSheet = vm.showCustomSheet
 
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "外观",
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .centeredContentWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = cn.debubu.tingbili.core.ui.MiniPlayerClearance)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column {
-                SettingSectionLabel("深色模式")
-                DarkModeSegmentedRow(
-                    selected = darkMode,
-                    onSelect = vm::setDarkMode,
-                )
-            }
-
-            // 深色风格常驻显示：浅色生效（含跟随系统且系统为浅色）时整组置灰不可选，页面不跳动
-            Column {
-                SettingSectionLabel("深色风格")
-                DarkStyleCards(
-                    selected = darkThemeStyle,
-                    onSelect = vm::setDarkThemeStyle,
-                    enabled = LocalDarkTheme.current,
-                )
-            }
-
-            ThemeColorSettings(
-                themeMode = themeMode,
-                customThemeColor = customThemeColor,
-                onThemeModeChange = vm::setThemeMode,
-                onCustomColorChange = vm::setCustomThemeColor,
-                vm = vm,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThemeColorSettings(
-    themeMode: ThemeMode,
-    customThemeColor: Int,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onCustomColorChange: (Int) -> Unit,
-    vm: AppearanceViewModel,
-) {
     val context = LocalContext.current
     val darkTheme = LocalDarkTheme.current
     // 动态取色需 API 31+；低版本「跟随系统」卡片置灰不可选，预览色回退品牌色
@@ -163,8 +91,140 @@ private fun ThemeColorSettings(
             brandedColorScheme(Color(PreferencesRepository.DEFAULT_THEME_COLOR), darkTheme).primary
         }
     }
-    val showCustomSheet = vm.showCustomSheet
+    val onDynamicUnavailableClick: () -> Unit = {
+        Toast.makeText(context, "跟随系统取色需要 Android 12 及以上系统版本", Toast.LENGTH_SHORT).show()
+    }
 
+    SettingsSubpageScaffold(
+        currentSection = SettingsSection.APPEARANCE,
+        title = "外观",
+        onBack = onBack,
+        onOpenSection = onOpenSection,
+    ) { innerPadding ->
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            val fontScale = LocalWindowLayout.current.fontScale
+            val wide = isWideSettingsContent(maxWidth, fontScale)
+            val sections: @Composable ColumnScope.() -> Unit = {
+                AppearanceDarkModeSection(
+                    selected = darkMode,
+                    onSelect = vm::setDarkMode,
+                )
+                // 深色风格常驻显示：浅色生效（含跟随系统且系统为浅色）时整组置灰不可选，页面不跳动
+                AppearanceDarkStyleSection(
+                    selected = darkThemeStyle,
+                    enabled = darkTheme,
+                    onSelect = vm::setDarkThemeStyle,
+                )
+                AppearanceThemeColorSection(
+                    themeMode = themeMode,
+                    customThemeColor = customThemeColor,
+                    systemColor = systemColor,
+                    dynamicSupported = dynamicSupported,
+                    onThemeModeChange = vm::setThemeMode,
+                    onCustomClick = { vm.openCustomColorSheet(customThemeColor) },
+                    onDynamicUnavailableClick = onDynamicUnavailableClick,
+                )
+            }
+            if (wide) {
+                // 预览 + 控件（容器 ≥720dp）：左 38% 粘性实时主题预览，右 62% 控件列滚动。
+                val contentWidth = maxWidth.coerceAtMost(SettingsWideContentMaxWidth)
+                val widths = resolvePreviewControlWidths(contentWidth, previewFraction = 0.38f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .centeredContentWidth(SettingsWideContentMaxWidth)
+                        .padding(
+                            horizontal = SettingsContentHorizontalPadding,
+                            vertical = 16.dp,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsTwoColumnGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(widths.previewWidth)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = MiniPlayerClearance),
+                    ) {
+                        ThemePreviewCard(modifier = Modifier.fillMaxWidth())
+                    }
+                    Column(
+                        modifier = Modifier
+                            .width(widths.controlsWidth)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = MiniPlayerClearance),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                        content = sections,
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .centeredContentWidth(TingBiliDimens.readingMaxWidth)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = MiniPlayerClearance)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                    content = sections,
+                )
+            }
+        }
+    }
+
+    if (showCustomSheet) {
+        CustomColorSheet(
+            vm = vm,
+            onApply = {
+                vm.setCustomThemeColor(it)
+                vm.closeCustomColorSheet()
+            },
+            onDismiss = { vm.closeCustomColorSheet() },
+        )
+    }
+}
+
+@Composable
+private fun AppearanceDarkModeSection(
+    selected: DarkMode,
+    onSelect: (DarkMode) -> Unit,
+) {
+    Column {
+        SettingSectionLabel("深色模式")
+        SettingsGroup {
+            DarkModeSegmentedRow(selected = selected, onSelect = onSelect)
+        }
+    }
+}
+
+@Composable
+private fun AppearanceDarkStyleSection(
+    selected: DarkThemeStyle,
+    enabled: Boolean,
+    onSelect: (DarkThemeStyle) -> Unit,
+) {
+    Column {
+        SettingSectionLabel("深色风格")
+        DarkStyleCards(selected = selected, onSelect = onSelect, enabled = enabled)
+    }
+}
+
+@Composable
+private fun AppearanceThemeColorSection(
+    themeMode: ThemeMode,
+    customThemeColor: Int,
+    systemColor: Color,
+    dynamicSupported: Boolean,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onCustomClick: () -> Unit,
+    onDynamicUnavailableClick: () -> Unit,
+) {
     Column {
         SettingSectionLabel("主题色")
         ThemeColorCards(
@@ -173,30 +233,15 @@ private fun ThemeColorSettings(
             systemColor = systemColor,
             dynamicSupported = dynamicSupported,
             onThemeModeChange = onThemeModeChange,
-            onCustomClick = { vm.openCustomColorSheet(customThemeColor) },
-            onDynamicUnavailableClick = {
-                Toast.makeText(context, "跟随系统取色需要 Android 12 及以上系统版本", Toast.LENGTH_SHORT).show()
-            },
-        )
-    }
-
-    if (showCustomSheet) {
-        CustomColorSheet(
-            vm = vm,
-            onApply = {
-                onCustomColorChange(it)
-                vm.closeCustomColorSheet()
-            },
-            onDismiss = { vm.closeCustomColorSheet() },
+            onCustomClick = onCustomClick,
+            onDynamicUnavailableClick = onDynamicUnavailableClick,
         )
     }
 }
 
-
 /**
  * 深色模式三段胶囊，横排。弹性滑动与配色走全局 TingBiliSlidingSegmentedRow
- * （主色款，与字幕页等设置页分段统一用主题色）：药丸点击当帧乐观起步，色板
- * 240ms 淡变到新主题色，页面其余部分保持瞬切（主题协调同组件约定）。
+ * （主色款，与字幕页等设置页分段统一几何：12dp 轨道圆角、无内边距、8dp 段距、14dp 纵向内边距）。
  */
 @Composable
 private fun DarkModeSegmentedRow(
@@ -211,17 +256,15 @@ private fun DarkModeSegmentedRow(
         ),
         selected = selected,
         onSelect = onSelect,
-        trackRadius = 20.dp,
-        internalPadding = 4.dp,
-        gap = 4.dp,
-        segmentVerticalPadding = 10.dp,
-        titleTextStyle = MaterialTheme.typography.bodyMedium.copy(
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        ),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        trackRadius = 12.dp,
+        internalPadding = 0.dp,
+        gap = 8.dp,
+        segmentVerticalPadding = 14.dp,
     )
 }
 
-/** A 方案：深色风格双卡，带 mini 界面示意，横排。浅色生效时 enabled=false 整组淡出不可选。 */
+/** 深色风格双卡，带 mini 界面示意，横排。浅色生效时 enabled=false 整组淡出不可选。 */
 @Composable
 private fun DarkStyleCards(
     selected: DarkThemeStyle,
@@ -230,7 +273,7 @@ private fun DarkStyleCards(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(TingBiliDimens.space3),
     ) {
         DarkStyleMini(
             title = "深灰",
@@ -260,48 +303,51 @@ private fun DarkStyleMini(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outlineVariant
+    val scheme = MaterialTheme.colorScheme
+    val shape = TingBiliShapes.xLarge
+    val borderColor = if (isSelected) scheme.primary else scheme.outlineVariant
     val alpha by animateFloatAsState(
-        if (enabled) 1f else 0.45f,
-        tween(220, easing = FastOutSlowInEasing),
+        targetValue = if (enabled) 1f else 0.38f,
+        animationSpec = tween(TingBiliMotion.STATE_CHANGE_MS, easing = TingBiliMotion.Easing),
         label = "styleAlpha",
     )
     Column(
         modifier = modifier
             .graphicsLayer { this.alpha = alpha }
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clip(shape)
+            .border(TingBiliDimens.selectionBorderWidth, borderColor, shape)
+            .background(scheme.surfaceContainerLow)
             .selectable(
                 selected = isSelected,
                 enabled = enabled,
-                role = androidx.compose.ui.semantics.Role.RadioButton,
+                role = Role.RadioButton,
                 onClick = onClick,
             ),
     ) {
+        // 深色风格小样统一走主题表面角色：纯黑 = surfaceContainerLowest（AMOLED 为纯黑），
+        // 深灰 = surfaceContainerHigh（相对更亮一档），随主题/AMOLED 自动变化，不写死 hex。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(86.dp)
-                .background(if (isBlack) Color.Black else Color(0xFF26262E))
+                .background(if (isBlack) scheme.surfaceContainerLowest else scheme.surfaceContainerHigh)
                 .padding(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Box(
                     Modifier.fillMaxWidth(0.55f).height(9.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(Color.White.copy(alpha = 0.9f)),
+                        .clip(TingBiliShapes.full)
+                        .background(scheme.onSurface.copy(alpha = 0.9f)),
                 )
                 Box(
                     Modifier.fillMaxWidth(0.8f).height(7.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(Color.White.copy(alpha = 0.28f)),
+                        .clip(TingBiliShapes.full)
+                        .background(scheme.onSurface.copy(alpha = 0.28f)),
                 )
                 Box(
                     Modifier.fillMaxWidth(0.65f).height(7.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(Color.White.copy(alpha = 0.28f)),
+                        .clip(TingBiliShapes.full)
+                        .background(scheme.onSurface.copy(alpha = 0.28f)),
                 )
             }
         }
@@ -309,18 +355,23 @@ private fun DarkStyleMini(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+            )
             Spacer(Modifier.weight(1f))
             if (isSelected) {
                 Box(
-                    modifier = Modifier.size(18.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.size(18.dp).clip(TingBiliShapes.full)
+                        .background(scheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        androidx.compose.material.icons.Icons.Filled.Check,
+                        Icons.Filled.Check,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = scheme.onPrimaryContainer,
                         modifier = Modifier.size(12.dp),
                     )
                 }
@@ -329,7 +380,7 @@ private fun DarkStyleMini(
     }
 }
 
-/** A 方案：主题色三药丸卡，横排。点自定义走原 BottomSheet 重选。 */
+/** 主题色三药丸卡，横排。点自定义走原 BottomSheet 重选。 */
 @Composable
 private fun ThemeColorCards(
     themeMode: ThemeMode,
@@ -342,7 +393,7 @@ private fun ThemeColorCards(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(TingBiliDimens.space3),
     ) {
         ThemeColorDot(
             title = "默认",
@@ -384,239 +435,57 @@ private fun ThemeColorDot(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outlineVariant
+    val scheme = MaterialTheme.colorScheme
+    val shape = TingBiliShapes.xLarge
+    val borderColor = if (isSelected) scheme.primary else scheme.outlineVariant
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
+            .clip(shape)
+            .border(TingBiliDimens.selectionBorderWidth, borderColor, shape)
             .background(
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                if (isSelected) scheme.primaryContainer.copy(alpha = 0.35f)
                 else Color.Transparent,
             )
-            .semantics { if (!enabled) disabled() }
+            // 低版本仍可点出 Toast 提示（见 onClick），但不进入选中态；不用 disabled() 以免无障碍语义与可点行为矛盾
             .selectable(
                 selected = isSelected,
-                role = androidx.compose.ui.semantics.Role.RadioButton,
+                role = Role.RadioButton,
                 onClick = onClick,
             )
             .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 选中外环 2dp primary + 5dp 间隔（内圆 34dp 位置不随选中跳动）
         Box(
-            modifier = Modifier.size(38.dp).clip(CircleShape)
+            modifier = Modifier
+                .size(44.dp)
+                .then(
+                    if (isSelected) Modifier.border(2.dp, scheme.primary, TingBiliShapes.full)
+                    else Modifier
+                )
+                .padding(5.dp)
+                .clip(TingBiliShapes.full)
                 .background(if (enabled) color else color.copy(alpha = 0.38f))
-                .border(3.dp, Color.White, CircleShape)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                .border(1.dp, scheme.outlineVariant, TingBiliShapes.full),
         )
         Spacer(Modifier.height(6.dp))
         Text(
             title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             hex,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.6f),
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            color = scheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.6f),
+            fontFamily = FontFamily.Monospace,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
-
-@Composable
-private fun ColorSwatch(color: Color) {
-
-    Box(
-        modifier = Modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(color)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-    )
-}
-
-@Composable
-private fun CustomColorSheet(
-    vm: AppearanceViewModel,
-    onApply: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val darkTheme = LocalDarkTheme.current
-    val darkAmoled = LocalDarkAmoled.current
-    // HSV 草稿在 VM：色相 0..360、饱和 0..1、明度钳在 0.15..1（过暗的 seed 整套 tonal 会崩，沿用旧下限）
-    val hue = vm.draftHue
-    val saturation = vm.draftSaturation
-    val brightness = vm.draftBrightness
-    val hexText = vm.draftHexText
-    val hexError = vm.draftHexError
-    val previewColor = remember(hue, saturation, brightness) {
-        Color(hsvToArgb(hue, saturation, brightness))
-    }
-    fun syncDraft(h: Float, sat: Float, v: Float) = vm.syncDraft(h, sat, v)
-    // 手势回调经 rememberUpdatedState 包一层：pointerInput(Unit) 常驻不重启，闭包永远读最新值
-    val onSvPoint by rememberUpdatedState { p: Offset, size: Size ->
-        syncDraft(
-            hue,
-            (p.x / size.width).coerceIn(0f, 1f),
-            (0.15f + (1f - p.y / size.height) * 0.85f).coerceIn(0.15f, 1f),
-        )
-    }
-    val onHuePoint by rememberUpdatedState { p: Offset, size: Size ->
-        syncDraft((p.x / size.width * 360f).coerceIn(0f, 360f), saturation, brightness)
-    }
-    // 预览直接用落库同一套生成逻辑：所见即生效后的主题
-    val scheme = remember(previewColor, darkTheme, darkAmoled) {
-        brandedColorScheme(previewColor, darkTheme, darkAmoled)
-    }
-    // 取色板叠加层与 hue 无关：remember 常驻，拖动时 Draw 期只读不分配
-    val svWhiteOverlay = remember { Brush.horizontalGradient(listOf(Color.White, Color.Transparent)) }
-    val svBlackOverlay = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black)) }
-    val hueRainbow = remember { Brush.horizontalGradient((0..6).map { Color(hsvToArgb(it * 60f, 1f, 1f)) }) }
-    val svBaseColor = remember(hue) { Color(hsvToArgb(hue, 1f, 1f)) }
-
-    TingBiliBottomSheet(
-        title = "自定义主题色",
-        subtitle = "拖动选色，下方实时预览整套主题；应用后更新整个界面。",
-        onDismissRequest = onDismiss,
-        contentScrollable = false,
-        actions = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-            Button(onClick = { onApply(previewColor.toArgb()) }) { Text("应用") }
-        },
-    ) {
-        // 单一滚动层（外层 TingBiliSheetContent 不再包 verticalScroll）：取色板高度按弹窗剩余高度自适应
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val paletteHeight = (maxHeight * 0.45f).coerceIn(100.dp, 200.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // 整套 tonal 预览：主色 / 容器 / 点缀
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TonalPill(label = "主色", bg = scheme.primary, fg = scheme.onPrimary, hex = scheme.primary.toHex(), modifier = Modifier.weight(1f))
-                    TonalPill(label = "容器", bg = scheme.secondaryContainer, fg = scheme.onSecondaryContainer, hex = scheme.secondaryContainer.toHex(), modifier = Modifier.weight(1f))
-                    TonalPill(label = "点缀", bg = scheme.tertiary, fg = scheme.onTertiary, hex = scheme.tertiary.toHex(), modifier = Modifier.weight(1f))
-                }
-                // 二维板：横轴饱和、纵轴明度，底色随色相走
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(paletteHeight)
-                        .clip(RoundedCornerShape(12.dp))
-                        .pickGesture(onPoint = onSvPoint)
-                        .semantics { contentDescription = "饱和度和明度二维取色板" },
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    drawRect(svBaseColor)
-                    drawRect(svWhiteOverlay)
-                    drawRect(svBlackOverlay)
-                    val cx = saturation * w
-                    val cy = (1f - (brightness - 0.15f) / 0.85f) * h
-                    val center = Offset(cx, cy)
-                    drawCircle(previewColor, radius = 10.dp.toPx(), center = center)
-                    drawCircle(Color.White, radius = 12.dp.toPx(), center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
-                    drawCircle(Color(0xFF333333), radius = 13.5.dp.toPx(), center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
-                }
-                // 色相彩虹条
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .pickGesture(onPoint = onHuePoint)
-                        .semantics { contentDescription = "色相取色条" },
-                ) {
-                    drawRect(hueRainbow)
-                    val cx = hue / 360f * size.width
-                    val center = Offset(cx, size.height / 2)
-                    drawCircle(Color.White, radius = 13.dp.toPx(), center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
-                    drawCircle(Color(0xFF333333), radius = 14.5.dp.toPx(), center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
-                }
-                // Hex 输入：输满 7 位才解析，避免输入过程中误报
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = hexText,
-                        onValueChange = { vm.updateHexInput(it) },
-                        label = { Text("Hex") },
-                        placeholder = { Text("#E91E63") },
-                        singleLine = true,
-                        isError = hexError,
-                        supportingText = if (hexError) {
-                            { Text("格式应为 #RRGGBB") }
-                        } else null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { contentDescription = "十六进制颜色值" },
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    ColorSwatch(previewColor)
-                }
-            }
-        }
-    }
-}
-
-/** 点按+拖拽通用手势：消费位移避免跟 BottomSheet 滚动打架。 */
-@Composable
-private fun Modifier.pickGesture(
-    onPoint: (Offset, Size) -> Unit,
-): Modifier {
-    // key 必须用 Unit 常驻：回调每帧都变，若拿回调当 key，拖动中 detector 会反复重启，
-    // 手势被取消、尾段丢失；用 rememberUpdatedState 在内部读最新值。
-    val latestPoint = rememberUpdatedState(onPoint)
-    return pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            latestPoint.value(down.position, size.toSize())
-            do {
-                val event = awaitPointerEvent()
-                event.changes.forEach { it.consume() }
-                event.changes.firstOrNull()?.position?.let { latestPoint.value(it, size.toSize()) }
-            } while (event.changes.any { it.pressed })
-        }
-    }
-}
-
-@Composable
-private fun TonalPill(
-    label: String,
-    bg: Color,
-    fg: Color,
-    hex: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
-        Text(hex, style = MaterialTheme.typography.labelSmall, color = fg)
-    }
-}
-
-internal fun hsvToArgb(h: Float, s: Float, v: Float): Int =
-    android.graphics.Color.HSVToColor(floatArrayOf(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), v.coerceIn(0.15f, 1f)))
-
-/** 解析 #RRGGBB（# 可省略），成功返回 HSV，失败返回 null。 */
-internal fun parseHexToHsv(input: String): FloatArray? {
-    val clean = input.trim().removePrefix("#")
-    if (!clean.matches(Regex("[0-9a-fA-F]{6}"))) return null
-    val argb = android.graphics.Color.parseColor("#$clean")
-    return FloatArray(3).also { android.graphics.Color.colorToHSV(argb, it) }
-        .also { it[2] = it[2].coerceAtLeast(0.15f) }
-}
-
-private fun Color.toHex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)
