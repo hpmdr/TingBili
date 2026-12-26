@@ -37,6 +37,22 @@ data class CommentUiState(
 )
 
 /**
+ * 宽窗 List-Detail 右栏线程状态（评论页内打开，不新增路由/返回栈）。
+ * 与主列表状态隔离：左栏排序/分页/展开不影响右栏，右栏加载也不阻塞左栏。
+ */
+data class CommentThreadUiState(
+    val root: BiliComment? = null,
+    val replies: List<BiliComment> = emptyList(),
+    val total: Int = 0,
+    val upMid: Long = 0,
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val end: Boolean = false,
+    val error: String? = null,
+    val appendError: String? = null,
+)
+
+/**
  * BV 评论列表：游标分页 + 热门/最新切换。
  *
  * aid 由详情页带进来（路由参数）；缺失时用 bvid 走一次 view 接口兜底——
@@ -65,6 +81,136 @@ class CommentViewModel @Inject constructor(
 
     /** 长评展开的 rpid 集合：放 VM 以跨 600dp 壳分支/转屏保留展开态 */
     var expandedCommentIds by mutableStateOf<Set<Long>>(emptySet())
+
+    // ---- 宽窗 List-Detail 右栏（选中评论的楼中楼线程），与主列表互不干扰 ----
+    private val _selectedRoot = MutableStateFlow<BiliComment?>(null)
+    val selectedRoot: StateFlow<BiliComment?> = _selectedRoot.asStateFlow()
+
+    private val _threadUi = MutableStateFlow(CommentThreadUiState())
+    val threadUi: StateFlow<CommentThreadUiState> = _threadUi.asStateFlow()
+
+    private var threadGeneration = 0
+    private var threadPageNum = 1
+    private var threadJob: Job? = null
+
+    /** 打开右栏线程：同一 root 幂等不重置；切换 root 取消旧请求并从头拉第一页 */
+    fun openThread(root: BiliComment) {
+        if (root.rpid <= 0L) return
+        if (_selectedRoot.value?.rpid == root.rpid) return
+        _selectedRoot.value = root
+        reloadThread()
+    }
+
+    /** 关闭右栏：清空选中与线程状态，在途请求靠 generation 丢弃 */
+    fun closeThread() {
+        if (_selectedRoot.value == null && _threadUi.value == CommentThreadUiState()) return
+        threadJob?.cancel()
+        threadGeneration++
+        _selectedRoot.value = null
+        _threadUi.value = CommentThreadUiState()
+    }
+
+    /** 右栏首屏失败重试：保持当前选中 root 重新拉第一页 */
+    fun retryThread() {
+        if (_selectedRoot.value == null) return
+        reloadThread()
+    }
+
+    private fun reloadThread() {
+        val root = _selectedRoot.value ?: return
+        threadJob?.cancel()
+        val gen = ++threadGeneration
+        threadPageNum = 1
+        _threadUi.value = CommentThreadUiState(root = root, loading = true)
+        threadJob = viewModelScope.launch {
+            val aid = resolveAidForThread()
+            if (aid <= 0L) {
+                if (gen == threadGeneration) {
+                    _threadUi.update { it.copy(loading = false, error = "评论不存在或已被删除") }
+                }
+                return@launch
+            }
+            when (val result = repo.getCommentReplies(aid, root.rpid, pn = 1)) {
+                is Result.Success -> if (gen == threadGeneration) {
+                    val page = result.data
+                    threadPageNum = page.pageNum
+                    _threadUi.update {
+                        it.copy(
+                            root = page.root,
+                            replies = page.replies,
+                            total = page.total,
+                            upMid = _ui.value.upMid.takeIf { mid -> mid > 0L }
+                                ?: routeUpMid.takeIf { mid -> mid > 0L }
+                                ?: page.upMid,
+                            loading = false,
+                            end = page.isEnd,
+                        )
+                    }
+                }
+                is Result.Error -> if (gen == threadGeneration) {
+                    _threadUi.update {
+                        it.copy(loading = false, error = result.msg.ifBlank { "评论加载失败" })
+                    }
+                }
+            }
+        }
+    }
+
+    /** 右栏上拉触底：同一时刻只允许一个追加请求，到底/首屏未完成时忽略 */
+    fun loadMoreThread() {
+        val state = _threadUi.value
+        val root = _selectedRoot.value ?: return
+        if (state.loading || state.loadingMore || state.end || state.appendError != null) return
+        val gen = threadGeneration
+        val next = threadPageNum + 1
+        _threadUi.update { it.copy(loadingMore = true) }
+        viewModelScope.launch {
+            val aid = resolveAidForThread()
+            if (aid <= 0L) {
+                if (gen == threadGeneration) {
+                    _threadUi.update {
+                        it.copy(loadingMore = false, appendError = "评论不存在或已被删除")
+                    }
+                }
+                return@launch
+            }
+            when (val result = repo.getCommentReplies(aid, root.rpid, pn = next)) {
+                is Result.Success -> if (gen == threadGeneration) {
+                    val page = result.data
+                    threadPageNum = page.pageNum
+                    _threadUi.update {
+                        // pn 翻页理论上不重复，按 rpid 去重兜底
+                        val merged = (it.replies + page.replies).distinctBy { c -> c.rpid }
+                        it.copy(
+                            replies = merged,
+                            total = page.total,
+                            loadingMore = false,
+                            end = page.isEnd,
+                        )
+                    }
+                }
+                is Result.Error -> if (gen == threadGeneration) {
+                    _threadUi.update {
+                        it.copy(
+                            loadingMore = false,
+                            appendError = result.msg.ifBlank { "评论加载失败" },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** 右栏加载更多失败后点重试：先清掉错误标记再复用同一入口 */
+    fun retryThreadLoadMore() {
+        val state = _threadUi.value
+        if (state.loading || state.loadingMore || state.appendError == null) return
+        _threadUi.update { it.copy(appendError = null) }
+        loadMoreThread()
+    }
+
+    private suspend fun resolveAidForThread(): Long =
+        _ui.value.aid.takeIf { it > 0L } ?: resolveAid()
 
     fun toggleExpanded(rpid: Long) {
         expandedCommentIds = if (rpid in expandedCommentIds) {

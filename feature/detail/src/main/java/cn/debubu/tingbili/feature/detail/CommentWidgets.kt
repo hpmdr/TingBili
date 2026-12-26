@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -30,8 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +43,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
+import cn.debubu.tingbili.core.ui.theme.tingBiliSelectionBrush
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import cn.debubu.tingbili.data.bilibili.model.BiliComment
@@ -64,6 +69,10 @@ internal fun CommentRow(
     onOpenReplies: (BiliComment) -> Unit = {},
     expanded: Boolean = false,
     onToggleExpand: (Long) -> Unit = {},
+    /** 宽窗 List-Detail 左栏当前选中行：浅主色渐变底 + 左侧 3dp primary 指示 */
+    selected: Boolean = false,
+    /** 宽窗左栏整行可点进右栏；窄窗保持 null（仍靠回复数/预览盒/展开文字自身交互） */
+    onRowClick: (() -> Unit)? = null,
 ) {
     val imageFormat = LocalImageFormat.current
     val avatar = remember(comment.avatar, imageFormat) {
@@ -71,103 +80,125 @@ internal fun CommentRow(
     }
     val isUp = upMid > 0L && comment.mid == upMid
     val timeText = remember(comment.ctimeSec) { formatCommentTime(comment.ctimeSec) }
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        AsyncImage(
-            placeholder = rememberCoverPlaceholderPainter(),
-            model = avatar,
-            contentDescription = null,
-            modifier = Modifier.size(36.dp).clip(CircleShape),
-            contentScale = ContentScale.Crop,
+    val selectionBrush = tingBiliSelectionBrush()
+    val primary = MaterialTheme.colorScheme.primary
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .then(if (selected) Modifier.background(selectionBrush) else Modifier)
+        .then(if (onRowClick != null) Modifier.clickable(onClick = onRowClick) else Modifier)
+        .then(
+            if (selected) {
+                Modifier
+                    .drawBehind {
+                        drawRect(
+                            color = primary,
+                            size = Size(3.dp.toPx(), size.height),
+                        )
+                    }
+                    .semantics { this.selected = true }
+            } else {
+                Modifier
+            }
         )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = comment.uname.ifBlank { "已注销用户" },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (comment.level > 0) {
-                        Spacer(Modifier.width(4.dp))
-                        CommentBadge(
-                            text = "Lv${comment.level}",
-                            container = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            content = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    if (isUp) {
-                        Spacer(Modifier.width(4.dp))
-                        CommentBadge(
-                            text = "UP",
-                            container = MaterialTheme.colorScheme.primary,
-                            content = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
-                    if (comment.isTop) {
-                        Spacer(Modifier.width(4.dp))
-                        CommentBadge(
-                            text = "置顶",
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = timeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            CommentMessage(
-                text = comment.message,
-                key = comment.rpid,
-                expanded = expanded,
-                onToggle = { onToggleExpand(comment.rpid) },
+    Box(modifier = rowModifier) {
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            AsyncImage(
+                placeholder = rememberCoverPlaceholderPainter(),
+                model = avatar,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop,
             )
-            if (comment.like > 0 || comment.replyCount > 0) {
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Row(
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (comment.like > 0) {
-                        Icon(
-                            imageVector = Icons.Outlined.ThumbUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Spacer(Modifier.width(3.dp))
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = formatCommentCount(comment.like.toLong()),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = comment.uname.ifBlank { "已注销用户" },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        Spacer(Modifier.width(14.dp))
+                        if (comment.level > 0) {
+                            Spacer(Modifier.width(4.dp))
+                            CommentBadge(
+                                text = "Lv${comment.level}",
+                                container = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                content = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (isUp) {
+                            Spacer(Modifier.width(4.dp))
+                            CommentBadge(
+                                text = "UP",
+                                container = MaterialTheme.colorScheme.primary,
+                                content = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        if (comment.isTop) {
+                            Spacer(Modifier.width(4.dp))
+                            CommentBadge(
+                                text = "置顶",
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                     }
-                    if (comment.replyCount > 0) {
-                        ReplyCount(
-                            count = comment.replyCount,
-                            onClick = { onOpenReplies(comment) },
-                        )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                CommentMessage(
+                    text = comment.message,
+                    key = comment.rpid,
+                    expanded = expanded,
+                    onToggle = { onToggleExpand(comment.rpid) },
+                )
+                if (comment.like > 0 || comment.replyCount > 0) {
+                    Row(
+                        modifier = Modifier.padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (comment.like > 0) {
+                            Icon(
+                                imageVector = Icons.Outlined.ThumbUp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = formatCommentCount(comment.like.toLong()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(14.dp))
+                        }
+                        if (comment.replyCount > 0) {
+                            ReplyCount(
+                                count = comment.replyCount,
+                                onClick = { onOpenReplies(comment) },
+                            )
+                        }
                     }
                 }
-            }
-            if (showPreview && comment.replies.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                NestedReplies(comment, onOpenReplies = onOpenReplies)
+                if (showPreview && comment.replies.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    NestedReplies(comment, onOpenReplies = onOpenReplies)
+                }
             }
         }
     }
@@ -232,10 +263,10 @@ internal fun NestedReplies(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f))
+            .clip(TingBiliShapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable { onOpenReplies(comment) }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         comment.replies.take(NESTED_PREVIEW_LIMIT).forEach { reply ->
@@ -275,7 +306,7 @@ internal fun CommentBadge(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(3.dp))
+            .clip(TingBiliShapes.extraSmall)
             .background(container)
             .padding(horizontal = 3.dp, vertical = 1.dp),
     ) {

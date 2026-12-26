@@ -1350,3 +1350,110 @@
   - 未覆盖/已知局限：L 1280×800 无真机可测（依赖 `AdaptiveLayoutPolicyTest` 与 62/38 实现/截图模拟）；H 无全屏歌词入口，返回链“弹层→全屏歌词→右栏收起→退页”仅分段验证；`TingBiliTabRow(compact)` 视觉 48dp（≥48dp 触控）；`PlayerMainPane` S 封面宽按容器估算忽略极端横向 cutout（横屏不触发单列）。
 - **副作用与设备恢复**：仅同签名 debug 覆盖安装（数据保留）；未起播，原 0:17 暂停不变；无收藏/历史/搜索词/设置变更；已恢复 `font_scale=1.0`、`user_rotation=0`、`accelerometer_rotation=1`、force-stop、回桌面；无 FATAL/ANR。
 - **遗留/风险/回滚**：R0 已满足提交条件；本次提交包含 `feature/player/**` + 审查修复涉及的 core/ui/app 小改 + docs 留痕；回滚可 revert 本 R0 提交（不影响已提交的 `a5b668e5` 基础设施）；后续 R1 视频详情/评论沿用 `LocalWindowLayout` 内容宽口径与 `resolvePanePolicy`。
+
+### [2026-12-26] [R1a 视频详情页重排：L/H Supporting 双栏 + S 优化 + Token 清理] 待提交
+- **执行**：compose-ui-dev（实现，未改 Gradle/路由/数据层/真机/未提交）；设计依据 UI Design Lead 的 `docs/design/UI_DESIGN_SYSTEM.md` §2/§3/§4/§5/§6/§7 与 `ADAPTIVE_REFLOW_PLAN.md` §3 页 28、§6.4 R1、§7-3、§10.28。
+- **文件**：
+  - `feature/detail/src/main/java/cn/debubu/tingbili/feature/detail/DetailScreen.kt`（入口：状态收集/顶栏菜单/确认框/收藏夹浮层；页面顶层不再 collect `playingTrack`/`progress`；`resolveDetailPanePolicy` 单点判定；三个 `rememberLazyListState`）
+  - `feature/detail/.../DetailContent.kt`（新增：单列/双栏分发、左右独立 LazyColumn、右栏吸顶 `TingBiliTabRow`、定位按钮、derivedStateOf 显隐判定）
+  - `feature/detail/.../DetailComponents.kt`（新增：`detailInfoItems` 信息块复用 + 封面/刷新错误卡/UP 行/操作按钮/收藏长按按钮）
+  - `feature/detail/.../DetailListItems.kt`（新增：分P行/相关推荐行/错误空加载态/格式化；分P行叶子订阅 `playingTrack`/`progress`）
+  - `feature/detail/.../DetailLayoutPolicy.kt`（新增：分栏判定/左右宽/封面高/统计隐藏/Tab 下标/定位显隐/按钮文案纯函数）
+  - `feature/detail/src/test/.../DetailLayoutPolicyTest.kt`（新增 10 用例）；保留 `DetailViewModelTest`/`BvRefreshFailureTest`。
+- **改造前**：`DetailScreen.kt` 约 900 行（`DetailContent` ~430 行）：单列 `.centeredContentWidth()` 840，L/H 无重排仅缩封面；时长角标写死 `Color(0x99000000)`/`Color.White` 4dp 圆角 + 散落 `RoundedCornerShape(8/10/12/20)`；标题 `titleMedium`；按钮默认 40dp；`playingTrack`/`progress` 在页面顶层 `collectAsStateWithLifecycle()`；H 904×407 / L 1280×800 大量留白。
+- **方案权衡**：
+  - 方案 A（不选）：保持单列 840 只在宽屏缩封面/间距；与 §0.2、§10.28“拒绝仅缩小”及 §3 页 28 冲突，无窗格重排。
+  - 方案 B（不选）：双栏内左右各放一条顶栏；违反 §5.2/§6.3“双栏不双份顶栏”，H 高度预算不够。
+  - 方案 C（最终选）：按 `resolvePanePolicy(window.widthDp, window.heightDp, window.fontScale, alwaysSplitInCompactHeight=true)` 分 Single / Split / CompactSplit；页级唯一顶栏跨两栏 + `AdaptiveSplitLayout` 1dp `outlineVariant 0.55` 分隔 + 左右独立滚动；单列/双栏共用信息块与列表 item builder；单列 M 封顶 720dp 居中。
+  - 方案 D（不选）：H 2x 按 §3 页 28 表回退单列；与 §7-3 用户确认“视频详情始终可双栏，2x 压缩次要信息”冲突，按用户要求以 §7-3 为准。
+- **决策与理由**：
+  - 断点只看 `LocalWindowLayout`（`widthDp` 已扣 Rail/安全区）+ 纯策略，不看方向/设备；常规高度下首帧壳层保守 `panePolicy=Single` 时跟随单列（`resolveDetailPanePolicy(window)`），测得内容宽后自动切双栏；矮窗始终按本页公式重算（2x 也 CompactSplit）。
+  - L 左 55%/右 45%（min 420/400，max 760/560，XL 整体居中封顶 1320）；H 42/58（min 320，空间不足对半防一侧压坏）。
+  - 封面：L 16:9 且高封顶 44% 内容区视口；H 固定 108dp 居中；S/M 单列 16:9 封顶 300dp（紧凑单列沿用 124dp）；圆角统一 `TingBiliShapes.large`(16dp)、无硬阴影。
+  - S 优化（§10.28）：标题 `titleLarge` ≤3 行；UP 头像 36dp + `UP: 名` `bodyMedium` + 分区/日期 `bodySmall onSurfaceVariant`；统计 `bodySmall`；播放/收藏按钮 ≥48dp 触控不裁切；简介标题 `titleSmall`/正文 `bodyMedium`；相关推荐封面 120×72 `medium`(12dp)；时长角标 `MediaScrimMedium` + `extraSmall`(4dp) + `labelSmall` + `Color.White`（§2.4 媒体覆盖文字白名单）；清除其余 `Color(0x...)`/圆角魔法数/散落字号。
+  - Tab：单列与右栏共用 `TingBiliTabRow`（primary 指示、`outlineVariant 0.55` 底分隔），单列保留吸顶与 `tabHeaderIndex` 定位脚本，右栏用 `compact=compactSplit`（H 40dp 视觉/48dp 触达）；右栏切换 Tab 仅回右栏顶部，不动左栏滚动。
+  - 刷新错误卡在信息块首位（双栏时在左栏顶部，不遮右栏）；刷新细条盖单列/左栏顶部不占布局。
+  - 高频隔离：分P行叶子 `DetailTrackItem` 内 `collectAsStateWithLifecycle` 订阅 `playingTrackFlow`/`progressFlow`，页面顶层不再订阅。
+  - 定位当前：单列贴 720 内容列右缘，右栏 `end=16dp`，两者 `bottom=MiniPlayerClearance+12dp`；两栏列表底部 `contentPadding` 含 `MiniPlayerClearance`。
+- **完成效果**：
+  - L 1280×800（扣 Rail 内容宽约 1200）：左 ≈659dp 信息块（封面 16:9 高封顶 44% 视口 + titleLarge 3 行 + UP/统计 + 48dp 双按钮 + 简介）+ 1dp 分隔 + 右 ≈540dp 吸顶 Tab（分P N/相关推荐）+ 独立列表 + 定位当前；页级唯一顶栏跨两栏。
+  - H 904×407（内容宽约 824，1x/2x）：左 ≈346dp（封面 108dp 居中 + 标题/UP/统计(2x 隐藏)/按钮/简介可滚）+ 右 ≈478dp（Compact Tab + 分P/相关独立列表 + 定位避让）；页级 40dp 紧凑顶栏；2x 保持双栏。
+  - S/M：单列 max 720 居中，封面 r=16dp、titleLarge、36dp 头像、48dp 按钮、120×72 相关封面 + `MediaScrimMedium` 角标；吸顶 Tab/定位/错误卡/长按收藏/收藏夹浮层行为保留；文件无 `Color(0x...)`/`fontSize`/`sp`/散落圆角。
+- **验证结果**：
+  - 编译：`./gradlew :feature:detail:compileDebugKotlin --no-daemon --console=plain` → PASS（无 warning）。
+  - 单测：`./gradlew :feature:detail:testDebugUnitTest --no-daemon --console=plain` → PASS；20 tests / 0 failures / 0 errors（新增 `DetailLayoutPolicyTest` 10：分档 412×904/720×1280/760×800/840×800/1200×800/824×367/824×407 2x/904×407 2x/599×407、壳层首帧保守 Single 与 H 2x、L/H 宽度与夹取、封面高、H 2x 隐藏统计、单列 Tab 下标、按钮文案、定位显隐、列宽封顶；既有 `DetailViewModelTest` 5 + `BvRefreshFailureTest` 5 全绿）。
+  - 未执行：`assembleDebug` / `lintDebug` / 全量单测 / `perfDebug`（交 gate-verifier）；真机验收（交 android-device-tester；L 1280×800 本机无真机）。
+- **副作用与设备恢复**：仅 `feature/detail/**` + 本文档；无数据/播放/路由/Gradle/依赖改动；未操作真机。
+- **遗留/风险/回滚**：
+  - 真机重点：H 904×407 rotation1/3 cutout 左右栏/Tab 不裁切、定位按钮不被 mini 遮；L 1280×800 无真机，仅单测+策略模拟，需视觉验收；H 2x 按 §7-3 保持双栏（隐藏统计+可滚），若产品改回单列需 UI Design Lead 重新裁决 §7-3 与 §3 页 28 冲突；S 2x 标题/按钮换行与收藏长按；跨断点 S↔L 滚动位置各自保留但不映射同一 index。
+  - 已知既有行为：`scrollFocusIntoView` 仍用 `headerOffsetOf`，“相关推荐 Tab → 播放全部”同帧跨 Tab 滚动可能不滚（与改前一致）；常规高度首帧按壳层保守单列，测得内容宽后切双栏（约一帧）；矮窗首帧按窗口宽估分栏，测量后微调宽度。
+  - 回滚：仅 `feature/detail/**` + docs，可 revert/丢弃，不影响 core/ui/app/路由/数据层。
+
+### [2026-12-26] [R1b 评论列表与楼中楼 List-Detail 重排 + S 优化 + Token 清理] 待提交
+- **执行**：compose-ui-dev（实现，未改路由/Gradle/数据层/真机/未提交）；设计依据 UI Design Lead 的 `docs/design/UI_DESIGN_SYSTEM.md` §2/§3/§4/§5/§6/§7 与 `ADAPTIVE_REFLOW_PLAN.md` §3 页 22/23、§6.4 R1、§7-3、§10.22/§10.23。
+- **文件**：
+  - `feature/detail/.../CommentLayoutPolicy.kt`（新增：`commentListDetailEnabled(window)` + `resolveCommentSplitWidths()` + `CommentSplitWidths` 纯函数；L/H `panePolicy != Single && fontScale<=1.3` 双栏；左 40% 夹 340–440dp、整体 ≤1200dp 居中、右 60%）。
+  - `feature/detail/.../CommentPanes.kt`（新增：共享 `CommentMasterPane`（排序栏+列表/分页/空错加载）、`CommentThreadContent`（楼主全文置顶卡+粗分隔+计数+回复+分页/首屏态）、`CommentThreadPlaceholder`、`CommentVideoTitleLine`、`CommentRepliesMasterHeader`）。
+  - `feature/detail/.../CommentRepliesSplit.kt`（新增：楼中楼页 L/H List-Detail 左栏复用评论列表 + 右栏楼中楼；左栏点击页内 `openRoot`，无导航/堆栈）。
+  - `feature/detail/.../CommentScreen.kt`（宽窗双栏/窄窗单列分发、页级顶栏跨两栏、H 左栏补视频标题、`BackHandler` 先收右栏；移出原私有 `CommentSortBar`/`CommentList` 到共享 panes）。
+  - `feature/detail/.../CommentRepliesScreen.kt`（窄窗保持原单列路由页/顶栏/返回；宽窗转 `CommentRepliesSplitScreen`；改用共享 `CommentThreadContent`；阅读列 720dp）。
+  - `feature/detail/.../CommentWidgets.kt`（`CommentRow` 新增 `selected`/`onRowClick`：`tingBiliSelectionBrush` 底 + 左侧 3dp primary 指示 + 选中语义；昵称 `labelLarge`/时间 `bodySmall`/行垂直 12dp；预览盒 `surfaceContainerLow` + `TingBiliShapes.medium`(12dp)、徽章 `extraSmall`(4dp)；分隔统一 `outlineVariant 0.55`）。
+  - `feature/detail/.../CommentViewModel.kt`（新增 `CommentThreadUiState`、`selectedRoot`/`threadUi` StateFlow、`openThread`/`closeThread`/`retryThread`/`loadMoreThread`/`retryThreadLoadMore`；独立 generation/job/pageNum；主列表公开状态与行为不变）。
+  - `feature/detail/.../CommentRepliesViewModel.kt`（`rootRpid` → 可变 `currentRootRpid`（mutableState，初值仍取路由 `root`）；新增 `openRoot(rootRpid)` 相同 no-op / 切换重置 reload，保留 route 参数与 `expandedCommentIds`）。
+  - `feature/detail/src/test/.../CommentLayoutPolicyTest.kt`（新增 5 用例：412×904、720×1280、1280×800 1.0/1.3/2.0、904×407 1.0/1.3/1.5/2.0、824×367 1.0/1.5、保守 Single、分栏宽夹取/封顶）。
+  - 未改：`app/.../Routes.kt`、`AppNavHost.kt`（仍为 `VideoCommentsRoute` → `VideoCommentRepliesRoute` 两条既有路由）、`NavigationTest`/`RouteCoverageTest`、`build.gradle.kts`、`data/**`。
+- **改造前证据**：`CommentScreen.kt`（205 行）与 `CommentRepliesScreen.kt`（181 行）均单列 `centeredContentWidth()` 默认 840dp；排序栏无背景/底分隔、评论行昵称 `bodySmall`/时间 `labelSmall`、预览盒 `RoundedCornerShape(6.dp)` + `surfaceContainer.copy(alpha=0.6f)`、徽章 `RoundedCornerShape(3.dp)`；`CommentRow` 无选中态/整行点击；点回复数/预览盒走 `onOpenReplies` 路由跳 `VideoCommentRepliesRoute`，宽屏无法左看评论右看线程；`CommentRepliesViewModel.rootRpid` 为路由只读常量，跨评论只能重新导航。
+- **方案权衡**：
+  - 方案 A（不选）：宽屏仍单列 840/仅缩字号 → 与 §0.2、§3 页 22/23、§10.22 决策（选 List-Detail 路由复用）冲突；
+  - 方案 B（不选）：新增三栏/单独评论详情路由并让楼中楼路由自带双栏 → 违反“优先不新增路由/路由复用”，返回栈与 `NavigationTest` 变更面大；
+  - 方案 C（不选）：宽窗给楼中楼独立全高顶栏 → 违反 §5.2/§6.3 双栏不双份顶栏，且 H 高度预算不足；
+  - 方案 D（最终选）：复用既有两条路由——宽窗 `CommentScreen` 页内左列表右线程（不导航）；`CommentRepliesScreen` 宽窗页内左列表（同路由 SavedStateHandle 另起 `CommentViewModel`）右线程（`CommentRepliesViewModel.openRoot` 页内换 root）；窄窗/2x 原单列路径与 `onOpenReplies` 导航完全保留。
+- **决策与理由**：
+  - 分栏只消费 `LocalWindowLayout` 的 `panePolicy`/`fontScale`（不看方向/设备）；L 1.0/1.3x 双栏、L 2.0 回退单列；H 由壳层 `panePolicy` 已控 1.3/2x（904×407/824×367 1x/1.3 双栏，1.5/2x 单列），符合 §7-3 文本双栏门控。
+  - 宽度：可用宽封顶 1200dp 居中（XL 左 440+右 ~760），左 = 40% 夹 340–440dp、右 = 剩余（824 内容宽 → 340/483，1200 → 440/759），1dp `outlineVariant 0.55` 由 `AdaptiveSplitLayout` 绘制。
+  - 左栏滚动状态提升 Screen：右栏开关/切 root 不重建左列表、位置保持；排序切换由屏幕调用 `scrollToItem(0)` 恢复原有“换排序回顶”语义。
+  - 右栏线程与左列表状态隔离：换排序不关/不清右栏（保持用户选择；若选中项不在新排序当前页则左栏无高亮，右栏仍保留）；右栏分页不因左栏排序丢失；左栏换 root 时右栏重置到第一页。
+  - 选中 root：`CommentScreen` 用 `CommentViewModel.selectedRoot/threadUi`；`CommentRepliesScreen` 用 `CommentRepliesViewModel.currentRootRpid`（mutableState 驱动高亮）并进入时在首页列表定位 root（找到才滚）。
+  - 展开态：评论页左右共用 `CommentViewModel.expandedCommentIds`；楼中楼页左右各自 VM 既有展开集合（与改前一致）。
+  - 返回：宽窗评论页 `BackHandler(enabled = split && selectedRoot != null)` 先 `closeThread()` 收右栏，再退页；楼中楼宽窗页头返回/X 调 `onBack` pop 回评论页；窄窗不拦截。
+  - 竖屏 S 优化（功能/文案不变）：阅读列 max `TingBiliDimens.readingMaxWidth`(720dp) 居中；排序栏固定列表上方（等效吸顶）`background` + 底分隔，FilterChip M3 默认（热门/最新），计数 `labelLarge onSurfaceVariant`；头像保持 36dp、正文保持 `bodyMedium`（2x/H 可读优先，不新增 `fontSize`）；回复预览盒 `surfaceContainerLow` + 12dp 圆角；楼主全文置顶卡 `surfaceContainerLow` + `TingBiliShapes.large`(16dp)，粗分隔/计数 `labelLarge` 保留；列方式实现未新增 `Color(0x)`/`Color.White/Black`/`fontSize=sp`/非规范圆角。
+- **完成效果**：
+  - L 1280×800（内容宽约 1200）：页级 `TingBiliTopAppBar("评论"+视频副标题)` 跨两栏；左 440dp 评论列表（排序栏+独立滚动+选中行浅主色渐变/3dp 主色条）+ 1dp 分隔 + 右 759dp（未选：primaryContainer 圆底气泡图标 + “选择一条评论查看回复”；选中：48dp `PaneHeader("评论详情", 关闭 X)` + 共享楼中楼正文/分页）；底部两侧 `MiniPlayerClearance`。
+  - H 904×407（内容宽 824，1x/1.3x）：左 340dp（含视频标题 1 行 + 排序 + 列表）+ 右 483dp（PaneHeader + 楼中楼），左右独立滚动；2x 因 `fontScale>1.3`（且 pane 策略回退）保持原单列 720dp 阅读列与既有路由。
+  - 楼中楼路由宽窗：无整页顶栏，状态栏下左右 48dp 页头（左：返回+“评论”+视频标题；右：“评论详情”+关闭 X）；左栏当前 root 行高亮并尽量初始定位；点击左栏其他评论右栏页内加载新线程、不堆栈；返回/X 回评论页。
+  - 窄窗 S/M：原单列布局、顶栏/副标题/矮窗补标题、全部文案、长评折 8 行/展开、回复数/预览盒入口、排序/分页/空错加载、`MiniPlayerClearance` 避让全部保留；仅视觉 Token/字阶/圆角按设计系统收敛。
+- **验证结果**：
+  - 编译与单测（同步执行，`--no-daemon --console=plain`）：`./gradlew :feature:detail:testDebugUnitTest :feature:detail:compileDebugKotlin --no-daemon --console=plain` → **PASS**（BUILD SUCCESSFUL in 50s，无 Kotlin warning）。
+  - 单测：25 tests / 0 failures / 0 errors，其中新增 `CommentLayoutPolicyTest` 5：`phone and tablet portrait stay single column`、`large window L splits at 1x and 1_3x but falls back at 2x`、`compact height H follows pane policy and 1_5x fallback`、`conservative single pane keeps single column even on large window`、`split widths keep left 40 percent clamped to 340-440 and cap total at 1200`；既有 `DetailLayoutPolicyTest` 10、`DetailViewModelTest` 5、`BvRefreshFailureTest` 5 全绿。
+  - 未执行：`assembleDebug`、`:app:lintDebug`、全量单测、`perfDebug`（交 gate-verifier）；真机验收（交 android-device-tester；本机无 L/XL 真机）；未新增 ViewModel 伪仓储单测（`BiliRepository` 为 OkHttp 直连网络，现有测试栈无 MockWebServer，按任务约定不强求）。
+- **副作用与设备恢复**：仅改 `feature/detail/**` 与本文档；未改路由/`app` 文件/Gradle/数据层/播放；未操作真机与设备状态；工作区中其他 R1a 未提交文件未触碰。
+- **遗留/风险/回滚**：
+  - 真机关重点：L 1280×800（左 440/右 759、选中高亮/位置保持/返回先收右栏/排序切换右栏保留）、H 904×407 rotation1/3（cutout 下页级顶栏与左右 pane/48dp 页头/2x 单列回退）、窄窗 S 2x 长评展开/预览盒/回复数/排序切换回顶、楼中楼宽窗左栏换评论不堆栈与返回 pop、底部 mini 避让；L/XL 仅单测+策略模拟，需视觉验收。
+  - 行为说明/风险：楼中楼宽窗左栏初始定位仅在首页列表含当前 root 时滚动（深页 root 未定位，高亮仍在其出现后生效）；换排序保留右栏但左栏高亮可能暂时消失；`CommentViewModel` 线程 `upMid` 取主列表/路由/page.upMid 兜底；`CommentRow` 选中态整行点击在双栏走 `openThread`，内层回复数/预览盒也指向同一打开动作；单列保持原有点击语义（行本身不整行可点）。
+  - 回滚：仅 `feature/detail/**` + 本文档追加条目，可丢弃/ revert，不影响路由、`core/ui`、`app`、数据层；旧单列路由与 `NavigationTest`/`RouteCoverageTest` 无需变动。
+
+### [2026-12-26] [R1 视频详情 + 评论/楼中楼：门禁、真机验收与 P2 收尾] 待提交
+- **执行**：compose-ui-dev（R1a/R1b 实现）、android-gate-verifier（门禁）、android-device-tester（真机 + 视觉验收两轮）、主智能体（P2 修复）
+- **文件**：`feature/detail/**`（R1a/R1b 新增/拆分文件与测试）；P2 修复：`CommentScreen.kt`、`CommentRepliesScreen.kt` 的 `TingBiliTopAppBar` 增加 `compactScrollAway = false`；docs 本条。
+- **改造前/真机发现证据**：
+  - 详情页/评论页原单列 840 限宽、无宽屏双栏（见 R1a/R1b 条目）；本机 S/H 真机基线 `font_scale=1.0`、`rotation=0/accel=1`、P36 0:17 暂停。
+  - 首轮真机 P2：H 904×407 评论页左栏上滑约 0.35 屏后顶部「返回/评论」顶栏随滚动隐藏（截图 `temp\r1_comments_h1_second.png` 顶部仅状态栏）；原因 `CommentScreen.kt:80-85` 未设 `compactScrollAway=false`（详情页 `DetailScreen.kt:186` 已设，评论两页遗漏），违反 H 非播放页 40dp 常驻顶栏规范。
+- **方案权衡**：将评论页/楼中楼单列顶栏统一设 `compactScrollAway=false`（与详情页一致，H 常驻；S/M/L 行为不变）→ 最终选；不改 `TingBiliTopAppBar` 全局默认（播放页/其他页面依赖现有滚动收起行为），不新增页面局部开关。
+- **决策与理由**：对齐 `UI_DESIGN_SYSTEM` §5.2 / `ADAPTIVE_REFLOW_PLAN` §2.4「H 非播放页紧凑常驻顶栏」；双栏滚左列表时返回/标题必须始终可点，且与视频详情一致。
+- **完成效果**：H 评论页左栏上滑 0.4 屏后「返回」`[168,156][240,228]`、「评论」`[276,156][374,228]` 常驻可见；打开右栏线程后「评论详情」`[1207,300][2556,372]` + 相关回复 18 条正常；返回→详情页（视频详情 `[276,156][471,228]`、分P83）正常；楼中楼宽窗左「共71条评论」+高亮 root、右「评论详情」`[1207,156][2556,228]`+18 条，顶栏常驻（截图 `temp\r1_comments_h1_scrolled_fix.png`、`r1_replies_h_fix.png`）。
+- **验证结果**：
+  - 门禁（android-gate-verifier，均 `--no-daemon --console=plain --stacktrace`）：
+    * `assembleDebug` → PASS（55s；APK 93,120,761B，2026-12-26 21:40:08）；
+    * `:feature:detail:testDebugUnitTest :core:ui:testDebugUnitTest :app:testDebugUnitTest` → PASS（1m08s；25 + 44 + 61 = 130 tests，0 failures/errors）；
+    * `:app:lintDebug` → PASS（0 error / 2 warnings，均为既有：`MiniPlayerBar.kt:98`、`mipmap-anydpi-v26`；新增 0）；
+    * P2 修复后复跑：`assembleDebug :feature:detail:testDebugUnitTest :app:lintDebug` → PASS（APK 93,120,761B，2026-12-26 22:05:31）；无新依赖未跑 perfDebug（R0 已覆盖 classpath 变更）。
+  - 真机（android-device-tester，S/H/2x/cutout）→ **PASS**（唯一 P2 已修并复验）：
+    * 详情 S 1.0：封面 16:9 圆角 16、标题 2 行、UP/按钮 ≥48dp、简介、吸顶 Tab「分P 83/相关推荐」、定位当前、滚动/切 Tab/收藏长按弹层取消/更多「查看 BV 评论」均 PASS（截图 `r1_detail_s.png`）；
+    * 详情 H rot1/rot3：页级顶栏跨两栏、左 `[120,264][1207,1220]` / 右 `[1210,264][2712,1220]`、1dp 分隔、左右独立滚动、分P/相关推荐切换、cutout 避让（更多 `[2472,156][2544,228]`）、H 2x 仍双栏隐藏统计不裁切（截图 `r1_detail_h1_parts_tab.png`、`r1_detail_h1_parts.png`、`r1_detail_h3.png`、`r1_detail_h2x.png`）；
+    * 评论 H 1.0/1.3x：占位「选择一条评论查看回复」、点回复数开右栏「评论详情」+关闭 X、左行浅主色+3dp 指示、页内换线程（18→3 条）、热门/最新左栏重载右栏保持、返回先收右栏再退页、左右独立滚动 PASS（截图 `r1_comments_h1_placeholder.png`、`r1_comments_h1_selected.png`、`r1_comments_h1_scrolled_fix.png`）；
+    * 评论 H 2x 自动回退单列；评论 S 1.0/2x 单列吸顶排序栏无裁切重叠（截图 `r1_comments_h2x.png`、`r1_comments_s.png`、`r1_comments_s2x.png`）；
+    * 楼中楼路由：S 点 18 进单列详情→H 变宽窗 List-Detail（左高亮当前 root + 右 18 条线程）→左栏换线程页内更新→关闭 X 回评论页；S↔H↔S 单列详情保态；长评展开 `[186,744][1172,1284]` 旋转保持、不提前「没有更多评论」；无 FATAL/ANR（截图 `r1_replies_s.png`、`r1_replies_h.png`、`r1_replies_h_second.png`、`r1_replies_h_fix.png`）；
+    * 视觉检查：AMOLED 深色 + M3 粉主色，层级/间距/分割线/选中高亮统一，无裁切重叠；截图目录 `C:\Users\hpmdr\AppData\Local\Temp\`。
+  - 未覆盖/已知局限：L 1280×800 / XL 无真机（仅策略单测 + H 真实双栏验证）；详情分P点击起播与右栏「定位当前」按钮未在真机触发（在播 BV 与详情 BV 不同，避免改动播放/历史）；楼中楼宽窗左栏仅首页含当前 root 时滚动定位；评论/楼中楼 List-Detail 宽窗 2x 按决策回退单列。
+- **副作用与设备恢复**：仅同签名 debug 覆盖安装（数据保留）；未起播/未收藏，P36「436. 够爱」0:17 暂停不变；无搜索词/历史/设置变更；已恢复 `font_scale=1.0`、`user_rotation=0`、`accelerometer_rotation=1`、force-stop、回桌面；logcat 无 FATAL/ANR。
+- **遗留/风险/回滚**：R1 已满足提交条件；提交范围 `feature/detail/**` + docs 留痕；可整体 revert 不影响 R0 `f918d030`/`a5b668e5`；后续 R2 设置页可复用本次共享 `AdaptiveSplitLayout`/`PaneHeader`/选中高亮配方与内容宽 `LocalWindowLayout` 口径。

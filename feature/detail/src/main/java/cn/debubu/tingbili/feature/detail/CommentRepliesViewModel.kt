@@ -49,7 +49,14 @@ class CommentRepliesViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val aid: Long = savedStateHandle["aid"] ?: 0L
-    private val rootRpid: Long = savedStateHandle["root"] ?: 0L
+    private val routeRootRpid: Long = savedStateHandle["root"] ?: 0L
+
+    /**
+     * 当前楼中楼 root：宽窗 List-Detail 左栏切换评论时页内替换（[openRoot]），不新增路由/返回栈。
+     * 初值取路由参数；用 mutableState 便于左栏高亮同步当前选中项。
+     */
+    var currentRootRpid: Long by mutableStateOf(routeRootRpid)
+        private set
 
     /** 副标题用：评论接口不带视频标题，从主列表带过来 */
     val videoTitle: String = savedStateHandle["title"] ?: ""
@@ -78,10 +85,21 @@ class CommentRepliesViewModel @Inject constructor(
         reload()
     }
 
+    /**
+     * 宽窗左栏点击其他评论：页内切换 root，清空旧线程并重拉第一页；相同 root 幂等 no-op。
+     * 在途请求由 [reload] 递增的 generation 丢弃。
+     */
+    fun openRoot(rootRpid: Long) {
+        if (rootRpid <= 0L || rootRpid == currentRootRpid) return
+        currentRootRpid = rootRpid
+        reload()
+    }
+
     /** 首屏 / 重试：pn=1 从头拉。in-flight 请求靠 [generation] 丢弃过期结果。 */
     fun reload() {
         loadJob?.cancel()
         val gen = ++generation
+        val rootRpid = currentRootRpid
         pageNum = 1
         _ui.update {
             it.copy(
@@ -126,6 +144,8 @@ class CommentRepliesViewModel @Inject constructor(
         val state = _ui.value
         if (state.loading || state.loadingMore || state.end || state.appendError != null) return
         val gen = generation
+        val rootRpid = currentRootRpid
+        if (rootRpid <= 0L) return
         val next = pageNum + 1
         _ui.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
