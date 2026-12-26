@@ -42,7 +42,9 @@ keystore.properties
 !.agents/skills/edge-to-edge/
 !.agents/skills/edge-to-edge/**
 !.agents/skills/LICENSE.txt
-.opencode/
+.opencode/*
+!.opencode/agents/
+!.opencode/agents/**
 .claude/
 .hermes/
 .qoder/
