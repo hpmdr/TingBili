@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,13 +42,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
-import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
+import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButtonOverlay
 import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
@@ -76,10 +80,25 @@ fun BiliNoAuthGate(title: String, onBack: () -> Unit = {}, onLogin: () -> Unit) 
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("未登录哔哩哔哩", style = MaterialTheme.typography.titleMedium)
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "未登录哔哩哔哩",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
                 Spacer(Modifier.height(6.dp))
-                Text("登录后查看你的B站数据", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "登录后查看你的B站数据",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = onLogin) { Text("去登录") }
             }
@@ -90,8 +109,19 @@ fun BiliNoAuthGate(title: String, onBack: () -> Unit = {}, onLogin: () -> Unit) 
 @Composable
 fun BiliErrorBox(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                message,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(8.dp))
             Button(onClick = onRetry) { Text("重试") }
         }
@@ -229,11 +259,8 @@ fun BiliVideoList(
         }
     }
     if (currentIndex >= 0 && !currentVisible) {
-        TingBiliLocateCurrentButton(
+        TingBiliLocateCurrentButtonOverlay(
             onClick = { scope.launch { listState.scrollToItemCentered(currentIndex) } },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
         )
     }
     }

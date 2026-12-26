@@ -48,6 +48,7 @@ import cn.debubu.tingbili.navigation.rememberIsCompactHeight
 import cn.debubu.tingbili.navigation.rememberMainNavigationSuiteType
 import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.LocalTopBarScrollBehavior
+import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -478,27 +479,18 @@ private fun OfflineBanner(modifier: Modifier = Modifier) {
 @Composable
 private fun NotificationDisabledDialog(onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("系统通知已关闭") },
-        text = {
-            Text(
-                "通知栏和锁屏不会显示播放控制，耳机线控也可能无响应。" +
-                    "播放本身不受影响，可在系统设置的「通知」里重新打开。",
-            )
+    TingBiliConfirmDialog(
+        title = "系统通知已关闭",
+        text = "通知栏和锁屏不会显示播放控制，耳机线控也可能无响应。" +
+            "播放本身不受影响，可在系统设置的「通知」里重新打开。",
+        confirmLabel = "去设置",
+        dismissLabel = "知道了",
+        onConfirm = {
+            val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+            runCatching { context.startActivity(intent) }
+            onDismiss()
         },
-        confirmButton = {
-            androidx.compose.material3.TextButton(
-                onClick = {
-                    val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    runCatching { context.startActivity(intent) }
-                    onDismiss()
-                },
-            ) { Text("去设置") }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("知道了") }
-        },
+        onDismiss = onDismiss,
     )
 }

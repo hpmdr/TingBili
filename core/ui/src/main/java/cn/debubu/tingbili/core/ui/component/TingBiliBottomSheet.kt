@@ -217,9 +217,10 @@ fun TingBiliSheetContent(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        // 预留：标题行+副标题+正文上下内边距约110dp，再含 actions 行高时另加约72dp
-        val reserved = if (actions != null) 182.dp else 110.dp
-        val contentMaxHeight = (maxHeight - reserved).coerceAtLeast(120.dp)
+        // 高度预算动态算：标题/副标题/actions 作为非 weight 子项先测量，
+        // 正文用 weight(1f, fill=false) 只吃剩余高度（不再写死 182/110dp 预留，
+        // 2x 字体或长副标题/多行按钮也不会把底部操作挤出面板）。
+        val boundedHeight = constraints.hasBoundedHeight
         Column(modifier = Modifier.fillMaxWidth().imePadding().heightIn(max = maxHeight)) {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text(
@@ -237,8 +238,8 @@ fun TingBiliSheetContent(
             }
             val contentModifier = Modifier
                 .fillMaxWidth()
+                .then(if (boundedHeight) Modifier.weight(1f, fill = false) else Modifier)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
-                .heightIn(max = contentMaxHeight)
                 .then(
                     if (contentScrollable) Modifier.verticalScroll(rememberScrollState())
                     else Modifier,

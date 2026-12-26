@@ -70,9 +70,9 @@
 
 ### 阶段 A：通用组件与弹窗基建（跨页面）
 - [x] **A1 顶栏**：`TingBiliTopAppBar` 按 fontScale 撑高（2x 下 108dp 不裁切 title/subtitle）、标准顶栏与 CompactPinned 均避让横向 displayCutout、CompactPinned 改 `heightIn(min=40)` 自适应高；评论/回复页矮窗正文顶部补视频标题、排序栏对齐 840 居中列；真机验证通过。
-- [ ] **A2 弹层正文**：`TingBiliSheetContent` 动态高度预算（去掉 182/110 固定预留），解决嵌套滚动；评估浏览页 `ModalBottomSheet` 迁移策略。
-- [ ] **A3 通用弹窗**：`UpdateAvailableDialog` / `TingBiliConfirmDialog` / `CreateFolderDialog` / 收藏夹多选弹层统一安全高度与滚动；必要状态 saveable。
-- [ ] **A4 共用组件**：Bili 门禁/错误块居中限宽可滚；定位按钮随 840 居中列；分段控件 2x 字体；SettingRow 右侧长值约束。
+- [x] **A2 弹层正文**：`TingBiliSheetContent` 改为标题/副标题/actions 先测量、正文 `weight(1f, fill=false)` 吃剩余高度，去掉 182/110dp 固定预留；真机验证步长/取色/缓存上限弹层横屏动作固定可见、正文可滚。浏览页弹层不强制迁移 `ModalBottomSheet`（现网浏览页弹层已复用本组件或页内浮层，避免扩大改动面）。
+- [x] **A3 通用弹窗**：`TingBiliConfirmDialog` / `UpdateAvailableDialog` / `MainActivity.NotificationDisabledDialog` 统一走 `TingBiliCenteredDialog`（同窗口居中、长正文滚动、actions `FlowRow` 换行）；新建收藏夹及收藏页/收藏夹页弹层草稿状态迁 ViewModel（C17 同步完成）；真机验证横竖屏弹层可达、旋转保持。
+- [x] **A4 共用组件**：`BiliNoAuthGate`/`BiliErrorBox` 居中限宽可滚；新增 `TingBiliLocateCurrentButtonOverlay` 让定位按钮贴 840dp 居中列右缘；分段控件 fontScale≥1.5 忽略固定段高、图标上下排、标题/副标题两行；`SettingRow`/`SettingSliderRow` 右侧长值 ≤160dp 两行省略；真机验证 2x 字体与横竖屏通过。
 
 ### 阶段 C：基础适配页面逐页加固
 - [ ] **C1 我的**、**C2 播放设置**、**C3 外观**、**C4 存储**、**C5 其他设置**、**C6 图片格式**、**C7 关于**、**C8 默认音质**、**C9 播放封面**、**C10 字幕**、**C11 随机与循环**、**C12 解码器**
@@ -100,3 +100,7 @@
 - 2026-12-26 **B5 视频详情首轮真机通过 4/5，新建收藏夹弹层失败并记录**：① `TingBiliCenteredDialog` actions 用 Box 未自动横排，导致新建收藏夹「取消」被「创建」叠住 → 改 `FlowRow` 自动换行（B3 备份预览因调用方已有 FlowRow 未暴露）；② 横屏 IME 弹出后 `SheetOverlayHost` 可用高度仅约 107dp，居中弹层标题+输入框+按钮被压没 → 新建收藏夹在矮窗改用无拖拽柄的紧凑单行布局；③ 复验发现新建收藏夹输入名跨 600dp 转屏两方向各保留旧值 → 名称状态上提至 `DetailViewModel`，`CreateFolderDialog` 支持受控 `name/onNameChange`；④ 竖屏收藏夹多选弹层底部操作区被壳层悬浮 mini 条遮挡（既有问题）→ 详情页竖屏给浮层底部让出 `MiniPlayerClearance`（矮窗无 mini 不留白）。
 - 2026-12-26 **B5 复验通过**：横屏首屏封面/标题/播放收藏按钮齐全；相关推荐 Tab 旋转保持、吸顶正常；收藏夹多选弹层单一滚动列表可达、勾选跨转屏保留；新建收藏夹横屏无键盘/有键盘/竖屏转横屏输入名（`b5test`→`ptest`）均保留，取消/创建不再重叠；竖屏收藏夹弹层按钮底边 2412px 位于 mini 条顶 2478px 之上；无崩溃/ANR，未产生收藏/新建数据。
 - 2026-12-26 **A1 真机验证通过**：横屏评论页顶栏「评论」+ 正文视频标题（底 372 < 排序栏顶 396 不重叠）；排序栏热/新按钮与列表左右留白对称（内容 x144..2568，列表 840dp 居中）；评论详情横屏同样保留视频标题上下文且可滚；本机横屏 displayCutout insets `Rect(120,0-0,0)`（LEFT），标准顶栏与紧凑顶栏返回按钮左缘均从 12 右移到 132 避让；2x 字体（`font_scale=2.0`）竖屏评论页标准顶栏撑高约 108dp、标题/副标题完整不裁切，横屏详情紧凑顶栏自适应高 48dp 标题完整；无崩溃/ANR，字体比例已恢复 1.0。备注：评论副标题 2x 下超长横向省略属既有 `maxLines=1` 设计。
+- 2026-12-26 **A2–A4 首轮真机验证 2 项失败并修复**：
+  1. 收藏 Tab → 更多 → 新建收藏夹：菜单关闭后弹层不出现。根因：`FavoritesScreen`/`MeScreen` 把弹层作为 `TingBiliScaffold` 旁的第二根节点挂在 Pager 页内，Pager 页只认单个根节点导致浮层被丢弃 → 两页外层改单一 `Box` 包住 Scaffold 与弹层；同时新建/重命名/删除/退出确认状态迁入各自 ViewModel。
+  2. 2x 字体竖屏「存储与缓存」标题逐字竖排：15:11 测试包构建早于 `SettingGroup` 右侧值 `widthIn(max=160dp)` + 两行省略改动 → 15:52 包复验标题横排、值 ≤2 行且与标题/说明不重叠。
+  - 其余 A2–A4 项首轮通过：步长/取色 BottomSheet 横屏标题/滑杆/快捷档/取消应用均在屏内（取色正文可滚且底部 Hex 可及）；存储「全部清空」确认框横屏按钮不重叠、取消不清缓存；2x 字幕/外观分段不裁切；2x 存储横屏行正常；收藏夹详情定位按钮右缘对齐 840 列（2572px），上滚出现/点击回 P36 后消失（`listAtHeader` 首项≥2 时隐藏符合预期）。

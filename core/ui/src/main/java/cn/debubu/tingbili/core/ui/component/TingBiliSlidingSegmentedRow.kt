@@ -215,6 +215,9 @@ fun <T> TingBiliSlidingSegmentedRow(
                 val coverage = (1f - abs(pillAnim.value - index)).coerceIn(0f, 1f)
                 val textColor = lerp(unselectedTextColor, selectedTextColor, coverage)
                 val subColor = lerp(unselectedSubtitleColor, selectedSubtitleColor, coverage)
+                // 大字体（≥1.5x）不再用固定段高，图标改上下排、标题/小字允许两行，避免 2x 下文字被裁
+                val largeFont = density.fontScale >= 1.5f
+                val fixedHeight = segmentHeight != null && !largeFont
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -229,44 +232,68 @@ fun <T> TingBiliSlidingSegmentedRow(
                             },
                         )
                         .then(
-                            if (segmentHeight != null) Modifier.height(segmentHeight)
-                            else Modifier.padding(vertical = segmentVerticalPadding),
+                            if (fixedHeight) Modifier.height(segmentHeight!!)
+                            else Modifier.padding(
+                                vertical = if (largeFont) segmentVerticalPadding.coerceAtMost(8.dp) else segmentVerticalPadding,
+                            ),
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = if (segmentHeight != null) {
+                    verticalArrangement = if (fixedHeight) {
                         Arrangement.Center
                     } else {
                         Arrangement.Top
                     },
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (option.icon != null) {
-                            Icon(
-                                imageVector = option.icon,
-                                contentDescription = null,
-                                tint = textColor,
-                                modifier = Modifier.size(16.dp),
+                    if (largeFont) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (option.icon != null) {
+                                Icon(
+                                    imageVector = option.icon,
+                                    contentDescription = null,
+                                    tint = textColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.height(2.dp))
+                            }
+                            Text(
+                                text = option.title,
+                                style = titleStyle,
+                                color = textColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                             )
-                            Spacer(Modifier.width(4.dp))
                         }
-                        Text(
-                            text = option.title,
-                            style = titleStyle,
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (option.icon != null) {
+                                Icon(
+                                    imageVector = option.icon,
+                                    contentDescription = null,
+                                    tint = textColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = option.title,
+                                style = titleStyle,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                     if (!option.subtitle.isNullOrEmpty()) {
                         Text(
                             text = option.subtitle,
                             style = subStyle,
                             color = subColor,
-                            maxLines = 1,
+                            maxLines = if (largeFont) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                         )
