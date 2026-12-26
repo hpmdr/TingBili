@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,10 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,10 +53,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import cn.debubu.tingbili.core.ui.LocalImageFormat
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.component.TingBiliPrimarySegmentColors
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -115,7 +116,13 @@ fun SpaceScreen(
     val paging = vm.pagingFlow.collectAsLazyPagingItems()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val searchOpen = vm.searchOpen
+    val compactHeight = LocalCompactHeight.current
+    val compactSearch = compactHeight && searchOpen
+    // 矮窗展开搜索时滚到吸顶搜索栏，避免资料头占位把输入框推到 IME 后面
+    LaunchedEffect(compactSearch) {
+        if (compactSearch) listState.scrollToItem(1)
+    }
 
     TingBiliScaffold(
         topBar = {
@@ -125,7 +132,9 @@ fun SpaceScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
-                }
+                },
+                // 矮窗（手机横屏）保持紧凑常驻，给搜索/列表留出足够高度
+                compactScrollAway = false,
             )
         }
     ) { innerPadding ->
@@ -133,10 +142,12 @@ fun SpaceScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding).centeredContentWidth(),
+                .padding(innerPadding)
+                .centeredContentWidth()
+                .imePadding(),
             // 底部叠加悬浮 mini 的高度，最后一项不会被盖住
             contentPadding = PaddingValues(
-                top = 8.dp,
+                top = if (compactSearch) 0.dp else 8.dp,
                 bottom = 24.dp + cn.debubu.tingbili.core.ui.MiniPlayerClearance
             )
         ) {
@@ -157,16 +168,18 @@ fun SpaceScreen(
                         scope.launch { listState.animateScrollToItem(1) }
                     },
                     searchOpen = searchOpen,
-                    onOpenSearch = { searchOpen = true },
+                    onOpenSearch = vm::openSearch,
                     onSearch = { query ->
                         vm.setSearchKeyword(query)
                         scope.launch { listState.animateScrollToItem(1) }
                     },
                     onCloseSearch = {
-                        searchOpen = false
-                        vm.setSearchKeyword("")
+                        vm.closeSearch()
                         scope.launch { listState.animateScrollToItem(1) }
-                    }
+                    },
+                    searchInput = vm.searchInput,
+                    onSearchInputChange = vm::updateSearchInput,
+                    compactSearch = compactSearch,
                 )
             }
 
@@ -247,6 +260,7 @@ fun SpaceScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpaceHeader(
     info: UpSpaceInfo?,
@@ -319,11 +333,12 @@ private fun SpaceHeader(
                 }
                 if (info != null) {
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         StatValue(value = formatCount(info.fans), label = "粉丝")
-                        StatDivider()
                         StatValue(value = formatCount(info.following), label = "关注")
-                        StatDivider()
                         StatValue(value = total.toString(), label = "投稿")
                     }
                 }
@@ -388,17 +403,6 @@ private fun StatValue(value: String, label: String) {
     }
 }
 
-@Composable
-private fun StatDivider() {
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .width(1.dp)
-            .height(12.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant)
-    )
-}
-
 /** 头像右下角的等级徽章：主题色胶囊 + 底色描边 */
 @Composable
 private fun LevelBadge(level: Int, modifier: Modifier = Modifier) {
@@ -427,51 +431,69 @@ private fun SortSection(
     onOpenSearch: () -> Unit,
     onSearch: (String) -> Unit,
     onCloseSearch: () -> Unit,
+    searchInput: String,
+    onSearchInputChange: (String) -> Unit,
+    compactSearch: Boolean,
 ) {
     Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // 轨道色与右侧搜索按钮同色（surfaceContainerHighest），药丸为主题色
-            TingBiliSlidingSegmentedRow(
-                options = SpaceOrder.entries.map { option ->
-                    TingBiliSegmentOption(option, option.label)
-                },
-                selected = current,
-                onSelect = onSelect,
-                modifier = Modifier.weight(1f),
-                colors = TingBiliPrimarySegmentColors().copy(
-                    track = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ),
-                trackRadius = 12.dp,
-                internalPadding = 4.dp,
-                gap = 0.dp,
-                segmentVerticalPadding = 6.dp,
-                titleTextStyle = MaterialTheme.typography.labelMedium,
-            )
-            Box(
+        // 矮窗展开搜索时让出排序行高度，确保输入框和关闭按钮能完整显示在 IME 上方
+        if (!compactSearch) {
+            Row(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable(onClick = onOpenSearch),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = "在 TA 的投稿里搜索",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                // 轨道色与右侧搜索按钮同色（surfaceContainerHighest），药丸为主题色
+                TingBiliSlidingSegmentedRow(
+                    options = SpaceOrder.entries.map { option ->
+                        TingBiliSegmentOption(option, option.label)
+                    },
+                    selected = current,
+                    onSelect = onSelect,
+                    modifier = Modifier.weight(1f),
+                    colors = TingBiliPrimarySegmentColors().copy(
+                        track = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ),
+                    trackRadius = 12.dp,
+                    internalPadding = 4.dp,
+                    gap = 0.dp,
+                    segmentVerticalPadding = 6.dp,
+                    titleTextStyle = MaterialTheme.typography.labelMedium,
                 )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenSearch),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "在 TA 的投稿里搜索",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 
         if (searchOpen) {
-            SpaceSearchField(onSearch = onSearch, onClose = onCloseSearch)
+            SpaceSearchField(
+                input = searchInput,
+                onInputChange = onSearchInputChange,
+                onSearch = onSearch,
+                onClose = onCloseSearch,
+            )
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -480,29 +502,33 @@ private fun SortSection(
 
 /** 展开的搜索框：灰底 12dp 圆角，左放大镜、右关闭 */
 @Composable
-private fun SpaceSearchField(onSearch: (String) -> Unit, onClose: () -> Unit) {
-    var input by rememberSaveable { mutableStateOf("") }
+private fun SpaceSearchField(
+    input: String,
+    onInputChange: (String) -> Unit,
+    onSearch: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    // 输入框只保留 TextFieldState 一个状态源，异步回写 ViewModel 仅用于跨分支恢复初始值
     val textFieldState = rememberTextFieldState(input)
-    LaunchedEffect(input) {
+    LaunchedEffect(textFieldState) {
+        // 跨 600dp 壳分支切换可能从旧分支恢复出过期文本；进入时以 ViewModel 值为准校正一次
         if (textFieldState.text.toString() != input) {
             textFieldState.setTextAndPlaceCursorAtEnd(input)
         }
-    }
-    LaunchedEffect(Unit) {
         snapshotFlow { textFieldState.text.toString() }
             .distinctUntilChanged()
-            .collect { input = it }
+            .collect(onInputChange)
     }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-            .height(36.dp)
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 10.dp),
+            .padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -541,22 +567,22 @@ private fun SpaceSearchField(onSearch: (String) -> Unit, onClose: () -> Unit) {
         )
         IconButton(
             onClick = {
-                input = ""
                 textFieldState.setTextAndPlaceCursorAtEnd("")
                 onClose()
             },
-            modifier = Modifier.size(28.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "关闭搜索",
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpVideoRow(video: UpVideo, onClick: () -> Unit) {
     val imageFormat = LocalImageFormat.current
@@ -612,9 +638,9 @@ private fun UpVideoRow(video: UpVideo, onClick: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 MetaItem(
                     icon = Icons.Outlined.PlayCircleOutline,
@@ -652,7 +678,8 @@ private fun StateBlock(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(260.dp),
+            .heightIn(min = 200.dp)
+            .padding(horizontal = 24.dp, vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }

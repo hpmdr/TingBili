@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -146,6 +147,23 @@ class SpaceViewModelTest {
         vm.setSearchKeyword("  原神  ")
         assertEquals("原神", vm.searchKeyword.value)
         vm.setSearchKeyword("")
+        assertEquals("", vm.searchKeyword.value)
+    }
+
+    @Test
+    fun `search open and input state reset on close`() = runTest(dispatcher) {
+        val vm = vm(42L)
+        advanceUntilIdle()
+
+        vm.openSearch()
+        vm.updateSearchInput("测试")
+        vm.setSearchKeyword("测试")
+        assertTrue(vm.searchOpen)
+        assertEquals("测试", vm.searchInput)
+
+        vm.closeSearch()
+        assertFalse(vm.searchOpen)
+        assertEquals("", vm.searchInput)
         assertEquals("", vm.searchKeyword.value)
     }
 }

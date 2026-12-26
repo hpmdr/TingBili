@@ -51,7 +51,7 @@
 | 22 | 评论 `feature/detail/CommentScreen.kt` | 🟡 基础 | 排序栏限宽对齐；矮窗保留视频标题上下文；长评折叠态 saveable | 横屏排序栏、标题可见 | C18 |
 | 23 | 评论详情 `feature/detail/CommentRepliesScreen.kt` | 🟡 基础 | 矮窗保留视频标题上下文；共用列表回归 | 横屏列表、标题可见 | C19 |
 | 24 | 首页推荐词 `feature/mine/HomeKeywordsScreen.kt` | ✅ 已适配（B1） | 已加 `adjustResize`、`imePadding`；草稿/输入词迁 VM；矮窗紧凑顶栏常驻 | 横屏键盘不挡输入/添加、旋转不丢草稿 | B1 完成 |
-| 25 | UP 主主页 `feature/space/SpaceScreen.kt` | 🔴 缺陷 | 列表补 IME 避让；搜索/关闭按钮补 48dp；大字体统计行/StateBlock 约束；共享搜索状态修回归 | 横屏搜索键盘、触摸目标、滚动 | B2 |
+| 25 | UP 主主页 `feature/space/SpaceScreen.kt` | ✅ 已适配（B2） | 已补 IME 避让/矮窗紧凑顶栏/搜索时隐藏排序行；按钮 48dp；统计与元信息 FlowRow；搜索状态迁 VM | 横屏搜索键盘、触摸目标、旋转保留 | B2 完成 |
 | 26 | 备份与恢复 `feature/mine/BackupScreen.kt` | 🔴 缺陷 | 导入预览/替换确认改可滚安全弹窗；按钮布局大字体适配；弹窗状态可保存 | 904×407 弹窗正文/按钮全可达 | B3 |
 | 27 | 登录 `feature/mine/LoginScreen.kt` + `GeetestDialog.kt` | 🔴 缺陷 | 矮窗压缩 Hero/二维码自适应；极验改可滚安全弹层；表单状态与转屏回归 | 横屏首屏二维码完整、极验可取消 | B4 |
 | 28 | 视频详情 `feature/detail/DetailScreen.kt` | 🔴 缺陷 | 矮窗封面高度封顶/紧凑间距；多选收藏夹弹层去嵌套滚动；定位按钮对齐；弹层状态可保存 | 首屏可见标题/操作、弹层可达 | B5 |
@@ -63,7 +63,7 @@
 
 ### 阶段 B：P0 页面缺陷（先修不可用项）
 - [x] **B1 首页推荐词**：`imePadding` + 草稿/输入词迁入 ViewModel + 紧凑顶栏常驻 + `adjustResize`；单测、构建、lint 与真机 5 项复验通过。
-- [ ] **B2 UP 主主页**：IME 避让 + 48dp 触摸目标 + 大字体约束 + 真机验证。
+- [x] **B2 UP 主主页**：IME 避让 + 48dp 触摸目标 + 大字体约束 + 搜索框/输入状态迁 VM + 真机验证通过。
 - [ ] **B3 备份与恢复**：安全弹窗（预览/替换） + 状态保存 + 真机验证。
 - [ ] **B4 登录 + 极验**：矮窗登录布局 + 极验安全弹层 + 真机验证。
 - [ ] **B5 视频详情**：矮窗封面/布局 + 收藏夹多选弹层 + 定位对齐 + 真机验证。
@@ -93,3 +93,5 @@
   3. 横屏 IME 拉起后共享 `enterAlways` 顶栏收起卡住，「保存」被状态栏半遮 → B1 顶栏改 `compactScrollAway = false`，矮窗用 40dp 紧凑常驻顶栏；全站其他矮窗页的顶栏收起/恢复问题继续在 A1 统一核查。
   - 修复后已通过 `:feature:mine:testDebugUnitTest`、`:app:assembleDebug`、`:app:lintDebug`；真机复验 5 项全部通过（横屏聚焦输入框/添加/保存均在 IME 上方、顶栏常驻；草稿跨 4 次横竖屏切换保持；未添加输入词跨转屏保留；无崩溃/ANR，设备已恢复）。
   - 备注：`adjustResize` 为全局 Window 配置，后续适配 Login/Space 等输入页直接受益，但需在整体回归时确认不影响播放页；D1 仍需实施，届时可移除各页对跨分支状态丢失的页面级规避。
+- 2026-12-26 **B2 首轮真机验证发现横屏 IME 遮挡搜索框（P1）**：UP 详情横屏 407dp 高，IME 弹出后列表可视区仅约 103px；普通 64dp 顶栏 + 排序行占满，`SpaceSearchField` 落到键盘后被完全遮挡。修复：矮窗顶栏改 `compactScrollAway = false`（40dp 紧凑常驻）；`LocalCompactHeight && searchOpen` 时隐藏排序行、去掉顶部 8dp 留白并收紧搜索栏下边距到 8dp，使 48dp 搜索框与关闭按钮完整落在 IME 上方。
+- 2026-12-26 **B2 复验残留两处并修复**：① 横屏列表在顶部首次展开搜索时，资料头未滚走导致输入框底边超出 IME 48px → 增加 `compactSearch` 时 `scrollToItem(1)` 吸顶；② 跨 600dp 壳分支时 `rememberTextFieldState` 恢复了旧分支文字（空输入转竖屏回显旧词）→ 进入搜索框时先以 ViewModel 输入值校正一次再开始同步。复验通过（输入框/关闭按钮 bounds 均在 IME 上方；旧词回显两轮测试消除；搜索/关闭/排序行恢复、无崩溃/ANR）。观察项：首次旋转进入立即展开搜索曾出现 1 次 12px 瞬时底部偏差，未能稳定复现，留待 A1/最终慢机回归观察。

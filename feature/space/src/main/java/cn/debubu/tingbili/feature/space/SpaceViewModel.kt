@@ -1,5 +1,8 @@
 package cn.debubu.tingbili.feature.space
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,6 +55,12 @@ class SpaceViewModel @Inject constructor(
     private val _searchKeyword = MutableStateFlow("")
     val searchKeyword: StateFlow<String> = _searchKeyword.asStateFlow()
 
+    // 搜索栏 UI 状态放 ViewModel：手机横竖屏跨 600dp 壳分支切换时 rememberSaveable 会丢
+    var searchOpen by mutableStateOf(false)
+        private set
+    var searchInput by mutableStateOf("")
+        private set
+
     // 切排序 / 改搜索词 = 重建 Pager，回到第一页；cachedIn 保证旋转/返回不重拉
     @OptIn(ExperimentalCoroutinesApi::class)
     val pagingFlow: StateFlow<PagingData<UpVideo>> = combine(_order, _searchKeyword) { o, kw -> o to kw }
@@ -87,6 +96,20 @@ class SpaceViewModel @Inject constructor(
         val q = raw.trim()
         if (q == _searchKeyword.value) return
         _searchKeyword.value = q
+    }
+
+    fun openSearch() {
+        searchOpen = true
+    }
+
+    fun updateSearchInput(value: String) {
+        searchInput = value
+    }
+
+    fun closeSearch() {
+        searchOpen = false
+        searchInput = ""
+        setSearchKeyword("")
     }
 
     fun retryInfo() = loadInfo()
