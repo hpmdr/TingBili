@@ -22,7 +22,7 @@
 ## 4. 导航（B 方案）
 
 Tab（`MainTabsRoute`：首页/听单/历史/设置，带底栏）与全屏页（搜索/播放/详情，无底栏）分离。
-路由唯一在 `Routes.kt`（全 `@Serializable`）；宿主唯一 `AppRootNavHost`；`isMainTabDestination()` 控制底栏（`isMainTabRoute`/`mainTabRouteOf` 已废弃）；手机 `BottomNavWithCenterPlayer`、平板 `MainTabsScaffold`（NavigationSuite）。旧 `AppNavHost(innerPadding)` 已废弃。导航形态按窗口尺寸类单点决策（`navigation/WindowLayout.kt` 的 `rememberMainNavigationSuiteType()`：Compact→底栏、Medium+→收起导航轨 80dp；只有 4 个一级目的地，不用 220dp 展开宽轨），不要在页面里再读尺寸类。Manifest 不锁方向（API 36+ 在 sw≥600dp 本就会忽略方向锁），横竖屏都走同一套自适应。
+路由唯一在 `Routes.kt`（全 `@Serializable`）；宿主唯一 `AppRootNavHost`（全进程唯一调用点位于 `MainTabsScaffold` 内容区）；`isMainTabDestination()` 控制底栏（`isMainTabRoute`/`mainTabRouteOf` 已废弃）；全设备统一 `MainTabsScaffold`（`NavigationSuiteScaffold`：Compact→底栏、Medium+→收起导航轨 80dp），`BottomNavWithCenterPlayer` 仅保留悬浮 `MiniPlayerOverlay`；壳层内容区统一下发横向+底部安全区（`systemBars ∪ displayCutout`），页面底部避让使用 `MiniPlayerClearance`（壳层按实测条高与 fontScale 动态下发）。旧 `AppNavHost(innerPadding)` 已废弃。导航形态按窗口尺寸类单点决策（`navigation/WindowLayout.kt` 的 `rememberMainNavigationSuiteType()`：Compact→底栏、Medium+→收起导航轨 80dp；只有 4 个一级目的地，不用 220dp 展开宽轨），不要在页面里再读尺寸类。Manifest 不锁方向（API 36+ 在 sw≥600dp 本就会忽略方向锁），横竖屏都走同一套自适应。
 
 ## 5. 播放 / 数据
 
