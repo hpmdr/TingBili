@@ -1,5 +1,9 @@
 package cn.debubu.tingbili.feature.mine
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
@@ -52,6 +56,16 @@ class LoginViewModel @Inject constructor(
 
     /** 测试可注入时钟，默认真时间 */
     internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    // 登录页标签与表单状态放 ViewModel：手机横竖屏跨 600dp 壳分支切换时 rememberSaveable 会丢
+    var tab by mutableIntStateOf(0)
+    var smsZone by mutableStateOf("86")
+    var smsTel by mutableStateOf("")
+    var smsCode by mutableStateOf("")
+    var username by mutableStateOf("")
+    var loginPassword by mutableStateOf("")
+    var loginPasswordVisible by mutableStateOf(false)
+    var cookieText by mutableStateOf("")
 
     fun startQr() {
         workJob?.cancel()

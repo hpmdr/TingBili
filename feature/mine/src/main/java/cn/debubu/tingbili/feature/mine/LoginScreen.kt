@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -74,13 +75,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,9 +99,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.TingBiliPrimarySegmentColors
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
@@ -114,6 +113,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * 登录页：扫码（默认/主路径）+ 短信 + 密码 + Cookie 导入（兜底）。
@@ -134,8 +134,9 @@ fun LoginScreen(
     LaunchedEffect(session) {
         if (session != null) onSuccess()
     }
-    // 转屏/折叠屏展开/进程重建后保留当前 tab（REVIEW_REPORT C-09）
-    var tab by rememberSaveable { mutableIntStateOf(QR_TAB) }
+    // 转屏/折叠屏展开/进程重建后保留当前 tab；跨壳分支由 VM 承担
+    val tab = vm.tab
+    val compactHeight = LocalCompactHeight.current
     DisposableEffect(Unit) {
         onDispose { vm.stopQr() }
     }
@@ -159,6 +160,7 @@ fun LoginScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
+                compactScrollAway = false,
             )
         },
     ) { innerPadding ->
@@ -179,14 +181,20 @@ fun LoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (compactHeight) 8.dp else 12.dp,
+                            bottom = if (compactHeight) 16.dp else 32.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
                 ) {
-                    LoginHero()
-                    LoginCard {
-                        LoginMethodSwitch(selected = tab, onSelect = { tab = it })
+                    // 矮窗（手机横屏）优先保证表单与二维码首屏完整，隐藏装饰性 Hero
+                    if (!compactHeight) LoginHero()
+                    LoginCard(compact = compactHeight) {
+                        LoginMethodSwitch(selected = tab, onSelect = { vm.tab = it })
                         when (tab) {
-                            QR_TAB -> QrContent(vm)
+                            QR_TAB -> QrContent(vm, compact = compactHeight)
                             SMS_TAB -> SmsContent(vm)
                             PASSWORD_TAB -> PasswordContent(vm)
                             else -> CookieContent(vm)
@@ -302,7 +310,10 @@ private fun LoginMethodSwitch(selected: Int, onSelect: (Int) -> Unit) {
 // ── 表单卡片骨架 ──────────────────────────────────────
 
 @Composable
-private fun LoginCard(content: @Composable ColumnScope.() -> Unit) {
+private fun LoginCard(
+    compact: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     Card(
         modifier = Modifier
@@ -316,8 +327,8 @@ private fun LoginCard(content: @Composable ColumnScope.() -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(if (compact) 12.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
             content = content,
         )
     }
@@ -373,7 +384,7 @@ private fun PrimaryActionButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp),
+            .heightIn(min = 52.dp),
         enabled = enabled && !loading,
         shape = RoundedCornerShape(14.dp),
     ) {
@@ -434,127 +445,160 @@ private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
 // ── 扫码 ────────────────────────────────────────────
 
 @Composable
-private fun QrContent(vm: LoginViewModel) {
+private fun QrContent(vm: LoginViewModel, compact: Boolean = false) {
     val qr by vm.qr.collectAsStateWithLifecycle()
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // 二维码永远黑码白底，所以这里固定白卡，不跟随深色
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFEAEAEA)),
-            modifier = Modifier.size(208.dp),
+    if (compact) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (val state = qr) {
-                    is QrUi.Ready -> {
-                        val bitmap = remember(state.url) { qrBitmap(state.url, 480) }
-                        if (bitmap != null) {
-                            Image(
-                                bitmap,
-                                contentDescription = "登录二维码",
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            // 中心品牌标记；生成时已用 H 级纠错，遮挡不影响识别
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Headphones,
-                                    contentDescription = null,
-                                    tint = scheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        } else {
-                            Text(
-                                "二维码渲染失败，请刷新",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFB3261E),
-                                textAlign = TextAlign.Center,
+            QrPanel(qr = qr, size = 148.dp)
+            QrInfo(vm = vm, qr = qr, compact = true, modifier = Modifier.weight(1f))
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            QrPanel(qr = qr, size = 208.dp)
+            QrInfo(vm = vm, qr = qr, compact = false)
+        }
+    }
+}
+
+/** 二维码白卡：永远黑码白底，所以不跟随深色。 */
+@Composable
+private fun QrPanel(qr: QrUi, size: Dp) {
+    val scheme = MaterialTheme.colorScheme
+    val compact = size <= 160.dp
+    Surface(
+        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFEAEAEA)),
+        modifier = Modifier.size(size),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(if (compact) 8.dp else 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (qr) {
+                is QrUi.Ready -> {
+                    val bitmap = remember(qr.url) { qrBitmap(qr.url, 480) }
+                    if (bitmap != null) {
+                        Image(
+                            bitmap,
+                            contentDescription = "登录二维码",
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        // 中心品牌标记；生成时已用 H 级纠错，遮挡不影响识别
+                        Box(
+                            modifier = Modifier
+                                .size(if (compact) 26.dp else 36.dp)
+                                .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
+                                .background(Color.White),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Headphones,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(if (compact) 15.dp else 20.dp),
                             )
                         }
-                    }
-
-                    is QrUi.Generating, is QrUi.Idle -> Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
-                            color = Color(0xFF9AA0A6),
-                        )
-                        Spacer(Modifier.height(10.dp))
+                    } else {
                         Text(
-                            "正在生成二维码…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF6B7280),
-                        )
-                    }
-
-                    is QrUi.Success -> Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = Color(0xFF1E8E3E),
-                            modifier = Modifier.size(34.dp),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "扫码成功",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1E8E3E),
-                        )
-                        Text(
-                            "正在进入…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF6B7280),
-                        )
-                    }
-
-                    is QrUi.Failed -> Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Filled.Schedule,
-                            contentDescription = null,
-                            tint = Color(0xFFB3261E),
-                            modifier = Modifier.size(28.dp),
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            state.message,
+                            "二维码渲染失败，请刷新",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFB3261E),
                             textAlign = TextAlign.Center,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+
+                is QrUi.Generating, is QrUi.Idle -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(if (compact) 20.dp else 24.dp),
+                        strokeWidth = 2.5.dp,
+                        color = Color(0xFF9AA0A6),
+                    )
+                    Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+                    Text(
+                        "正在生成二维码…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF6B7280),
+                    )
+                }
+
+                is QrUi.Success -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = Color(0xFF1E8E3E),
+                        modifier = Modifier.size(if (compact) 28.dp else 34.dp),
+                    )
+                    Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                    Text(
+                        "扫码成功",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF1E8E3E),
+                    )
+                    Text(
+                        "正在进入…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF6B7280),
+                    )
+                }
+
+                is QrUi.Failed -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        Icons.Filled.Schedule,
+                        contentDescription = null,
+                        tint = Color(0xFFB3261E),
+                        modifier = Modifier.size(if (compact) 22.dp else 28.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        qr.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFB3261E),
+                        textAlign = TextAlign.Center,
+                        maxLines = if (compact) 2 else 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
+    }
+}
 
-        when (val state = qr) {
+/** 二维码右侧/下方状态信息：横屏矮窗放在二维码右侧，竖屏放在下方。 */
+@Composable
+private fun QrInfo(
+    vm: LoginViewModel,
+    qr: QrUi,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (qr) {
             is QrUi.Ready -> {
-                Spacer(Modifier.height(12.dp))
+                if (!compact) Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(
-                    progress = { state.secondsLeft / LoginViewModel.QR_TTL_SEC.toFloat() },
+                    progress = { qr.secondsLeft / LoginViewModel.QR_TTL_SEC.toFloat() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
@@ -569,7 +613,7 @@ private fun QrContent(vm: LoginViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        "有效期剩余 ${state.secondsLeft}s",
+                        "有效期剩余 ${qr.secondsLeft}s",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
@@ -586,7 +630,7 @@ private fun QrContent(vm: LoginViewModel) {
                         Text("刷新", style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                state.notice?.let {
+                qr.notice?.let {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -610,7 +654,8 @@ private fun QrContent(vm: LoginViewModel) {
                     "使用哔哩哔哩 App 扫码登录",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = if (compact) 2.dp else 4.dp),
                 )
             }
 
@@ -619,12 +664,12 @@ private fun QrContent(vm: LoginViewModel) {
             is QrUi.Success -> Unit
 
             is QrUi.Failed -> {
-                Spacer(Modifier.height(12.dp))
+                if (!compact) Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = { vm.startQr() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Text("刷新二维码", style = MaterialTheme.typography.labelLarge)
@@ -643,10 +688,10 @@ private fun QrContent(vm: LoginViewModel) {
 @Composable
 private fun SmsContent(vm: LoginViewModel) {
     val sms by vm.sms.collectAsStateWithLifecycle()
-    // 已输入的手机号/验证码在转屏后不能丢（REVIEW_REPORT C-09）
-    var zone by rememberSaveable { mutableStateOf("86") }
-    var tel by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
+    // 已输入的手机号/验证码在转屏后不能丢；跨壳分支状态放 ViewModel
+    val zone = vm.smsZone
+    val tel = vm.smsTel
+    val code = vm.smsCode
     val codeFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     // 发送成功（手机号已过校验）→ 光标自动进验证码框
@@ -670,7 +715,7 @@ private fun SmsContent(vm: LoginViewModel) {
         ) {
             OutlinedTextField(
                 value = zone,
-                onValueChange = { zone = it.filter(Char::isDigit).take(4) },
+                onValueChange = { vm.smsZone = it.filter(Char::isDigit).take(4) },
                 modifier = Modifier.width(96.dp),
                 label = { Text("区号") },
                 prefix = { Text("+") },
@@ -685,7 +730,7 @@ private fun SmsContent(vm: LoginViewModel) {
             )
             OutlinedTextField(
                 value = tel,
-                onValueChange = { tel = it.filter(Char::isDigit).take(15) },
+                onValueChange = { vm.smsTel = it.filter(Char::isDigit).take(15) },
                 modifier = Modifier.weight(1f),
                 label = { Text("手机号") },
                 singleLine = true,
@@ -707,7 +752,7 @@ private fun SmsContent(vm: LoginViewModel) {
         ) {
             OutlinedTextField(
                 value = code,
-                onValueChange = { code = it.filter(Char::isDigit).take(6) },
+                onValueChange = { vm.smsCode = it.filter(Char::isDigit).take(6) },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -768,23 +813,21 @@ private fun SmsContent(vm: LoginViewModel) {
 @Composable
 private fun PasswordContent(vm: LoginViewModel) {
     val passwordUi by vm.password.collectAsStateWithLifecycle()
-    // 用户名/密码/明文开关在转屏后保留（REVIEW_REPORT C-09）
-    var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var visible by rememberSaveable { mutableStateOf(false) }
+    // 用户名/密码/明文开关在转屏后保留；跨壳分支状态放 ViewModel
+    val username = vm.username
+    val password = vm.loginPassword
+    val visible = vm.loginPasswordVisible
     val focusManager = LocalFocusManager.current
     val working = passwordUi is LoginViewModel.PasswordUi.Working
-    // 密码框迁移到新 TextFieldState：本地缓冲 + 与外部 saveable 状态双向同步，保留转屏恢复
     val passwordState = rememberTextFieldState(password)
-    LaunchedEffect(password) {
+    LaunchedEffect(passwordState) {
+        // 跨 600dp 壳分支可能恢复旧文本；进入时以 VM 值为准校正一次
         if (passwordState.text.toString() != password) {
             passwordState.setTextAndPlaceCursorAtEnd(password)
         }
-    }
-    LaunchedEffect(Unit) {
         snapshotFlow { passwordState.text.toString() }
             .distinctUntilChanged()
-            .collect { password = it }
+            .collect { vm.loginPassword = it }
     }
 
     Column(
@@ -793,7 +836,7 @@ private fun PasswordContent(vm: LoginViewModel) {
     ) {
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it.filter { c -> !c.isWhitespace() } },
+            onValueChange = { vm.username = it.filter { c -> !c.isWhitespace() } },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("手机号 / 邮箱") },
             singleLine = true,
@@ -822,7 +865,7 @@ private fun PasswordContent(vm: LoginViewModel) {
                 vm.submitPassword(username, password)
             },
             trailingIcon = {
-                IconButton(onClick = { visible = !visible }) {
+                IconButton(onClick = { vm.loginPasswordVisible = !visible }) {
                     Icon(
                         imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         contentDescription = if (visible) "隐藏密码" else "显示密码",
@@ -850,8 +893,8 @@ private fun PasswordContent(vm: LoginViewModel) {
 @Composable
 private fun CookieContent(vm: LoginViewModel) {
     val cookie by vm.cookie.collectAsStateWithLifecycle()
-    // 粘贴到一半的 Cookie 串在转屏后保留（REVIEW_REPORT C-09）
-    var text by rememberSaveable { mutableStateOf("") }
+    // 粘贴到一半的 Cookie 串在转屏后保留；跨壳分支状态放 ViewModel
+    val text = vm.cookieText
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     val clipboard = remember(context) {
@@ -879,7 +922,7 @@ private fun CookieContent(vm: LoginViewModel) {
                     clipboard?.primaryClip?.getItemAt(0)
                         ?.coerceToText(context)?.toString()
                         ?.takeIf { it.isNotBlank() }
-                        ?.let { text = it }
+                        ?.let { vm.cookieText = it }
                 },
                 contentPadding = PaddingValues(horizontal = 8.dp),
             ) {
@@ -894,7 +937,7 @@ private fun CookieContent(vm: LoginViewModel) {
         }
         OutlinedTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { vm.cookieText = it },
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = "Cookie 字符串" },
