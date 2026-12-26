@@ -1,7 +1,6 @@
 ---
 description: 代码改完后跑 Gradle 构建、模块单测、lintDebug、perfDebug 冒烟并提取失败摘要时使用；只回通过/失败、关键错误与报告路径，不改仓库，不提交 Git。
 mode: subagent
-model: magpie/opencode-go/hy4-flash
 color: "#ff9800"
 steps: 20
 permissions:

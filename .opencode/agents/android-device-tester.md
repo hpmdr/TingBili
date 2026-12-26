@@ -1,7 +1,6 @@
 ---
 description: 真机验收、回归、UI 视觉验收和复现 UI 问题时使用：安装 debug 或 perfDebug 包，用 android CLI 读控件树/操作页面，必要时截图做视觉检查；只回精简结论与关键证据；只读代码，不改仓库，不提交 Git。
 mode: subagent
-model: magpie/opencode-go/hy4-flash
 color: "#3ddc84"
 permissions:
   - action: edit
