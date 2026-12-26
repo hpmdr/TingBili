@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,7 +47,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,19 +71,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.LocalTime
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliTrackRow
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
 import cn.debubu.tingbili.core.ui.component.TingBiliSheetContent
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
+import cn.debubu.tingbili.core.ui.theme.TingBiliType
 import cn.debubu.tingbili.core.ui.trackMetaLabel
 
 /** 右上 ⋮ 动作表（A4 极简）：无图标细分割线，内容 / 播放两组；与底部 AuxBar 零重复。
@@ -222,7 +224,7 @@ private fun MoreBareRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(TingBiliShapes.small)
             .combinedClickable(
                 enabled = enabled,
                 onClick = onClick,
@@ -267,6 +269,8 @@ internal fun PlaybackInfoSheetContent(
     info: cn.debubu.tingbili.core.media.PipelineInfo,
     hasTrack: Boolean,
     statusText: String,
+    /** 页内辅助面板复用时不重复显示居中标题（外层已有 Tab/页头）。 */
+    showTitle: Boolean = true,
 ) {
     val stage = playbackInfoStage(hasTrack, info.hasParameters)
 
@@ -276,16 +280,18 @@ internal fun PlaybackInfoSheetContent(
             .padding(horizontal = 20.dp)
             .padding(bottom = 32.dp),
     ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "播放信息",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth(),
-                )
+            if (showTitle) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "播放信息",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth(),
+                    )
+                }
             }
             // 当前状态永远第一行：暂停/播完都是"当前这一曲"的状态，不是"没有信息"
             PlaybackInfoRow("当前状态", statusText)
@@ -474,7 +480,7 @@ internal fun AudioQualitySheet(
                     if (showLoginHint) {
                         Surface(
                             onClick = onLoginClick,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = TingBiliShapes.large,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                         ) {
@@ -542,9 +548,7 @@ internal fun SleepTimerSheet(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = validMin?.toString() ?: "—",
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = if (wide) 56.sp else 76.sp,
-                            ),
+                            style = TingBiliType.playerCountdown(large = wide),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -657,7 +661,7 @@ internal fun SleepTimerSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(TingBiliShapes.medium)
                         .clickable {
                             finish = !finish
                             if (remainSec != null) onToggleFinish(finish)
@@ -832,9 +836,10 @@ internal fun ChapterSheetContent(
     }
 }
 
-/** 章节队列内容：底部弹层与宽屏支撑窗格共用同一份（头部 + 正序/模式控制 + 列表 + 定位按钮）。 */
+/** 章节队列内容：底部弹层与宽屏/横屏辅助面板共用同一份（头部 + 正序/模式控制 + 列表 + 定位按钮）。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChapterQueueContent(
+internal fun ChapterQueueContent(
     queue: List<cn.debubu.tingbili.core.data.model.Track>,
     currentIndex: Int,
     isPlaying: Boolean,
@@ -847,6 +852,8 @@ private fun ChapterQueueContent(
     fillHeight: Boolean,
     modifier: Modifier = Modifier,
     listMaxHeight: androidx.compose.ui.unit.Dp = 420.dp,
+    /** 窄栏/横屏右栏紧凑模式（默认 false 保持底部弹层原样）：隐藏来源胶囊与「点击切换」，控制行可换行。 */
+    compact: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     // 当前项完整可见时不显示「定位当前」；滚出可视区后才出现
@@ -859,22 +866,119 @@ private fun ChapterQueueContent(
         }
     }
     val scope = rememberCoroutineScope()
-    // 打开时、切顺序、跳到新集都定位到当前项（上方留两条上下文）
-    LaunchedEffect(currentIndex, playOrder) {
+    // 打开时、切顺序、跳到新集都定位到当前项：常规视图上方留两条上下文；
+    // H 右栏（compact）视口较矮只留 1 条，2x 大字体视口更矮直接当前项置顶，避免当前行被底边裁切。
+    val fontScale = LocalDensity.current.fontScale
+    val initialContextRows = when {
+        fontScale >= 1.5f -> 0
+        compact -> 1
+        else -> 2
+    }
+    LaunchedEffect(currentIndex, playOrder, initialContextRows) {
         if (currentIndex in queue.indices) {
-            listState.scrollToItem((currentIndex - 2).coerceAtLeast(0))
+            listState.scrollToItem((currentIndex - initialContextRows).coerceAtLeast(0))
         }
     }
-    Box(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier) {
+        // compact（H 右栏）/ 窄栏（<360dp，如 840 窗 L 右栏）/ 2x 字体：头部收紧并用 FlowRow 换行，
+        // 避免 300dp 右栏 + 2x 时来源胶囊/「点击切换」把标题与控制条挤爆。
+        val dense = compact || maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.5f
+        @Composable
+        fun orderGroup(denseStyle: Boolean) {
+            Row(
+                modifier = Modifier
+                    .clip(TingBiliShapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(if (denseStyle) 3.dp else 4.dp),
+            ) {
+                OrderChip(
+                    label = "正序",
+                    icon = Icons.Filled.ArrowUpward,
+                    selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.FORWARD,
+                    dense = denseStyle,
+                    onClick = {
+                        onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.FORWARD)
+                        TingBiliMessageBus.show("列表已按正序排列")
+                    },
+                )
+                Spacer(Modifier.width(if (denseStyle) 2.dp else 4.dp))
+                OrderChip(
+                    label = "倒序",
+                    icon = Icons.Filled.ArrowDownward,
+                    selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.REVERSE,
+                    dense = denseStyle,
+                    onClick = {
+                        onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.REVERSE)
+                        TingBiliMessageBus.show("列表已按倒序排列")
+                    },
+                )
+            }
+        }
+        @Composable
+        fun modeButton(modifier: Modifier, denseStyle: Boolean) {
+            // 右：播放模式一键循环（顺序 → 随机 → 单曲循环）
+            Row(
+                modifier = modifier
+                    .clip(TingBiliShapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                        TingBiliShapes.medium,
+                    )
+                    .clickable {
+                        val next = when (playbackMode) {
+                            cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL ->
+                                cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE
+                            cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE ->
+                                cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE
+                            else -> cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL
+                        }
+                        onPlaybackModeChange(next)
+                        TingBiliMessageBus.show("已切换为：" + playbackModeLabel(next))
+                    }
+                    .padding(
+                        horizontal = if (denseStyle) 8.dp else 12.dp,
+                        vertical = if (denseStyle) 6.dp else 9.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = playbackModeIcon(playbackMode),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(if (denseStyle) 6.dp else 8.dp))
+                Text(
+                    text = playbackModeLabel(playbackMode),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!denseStyle) {
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "点击切换",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         Column {
             // 头部：标题 + 数量胶囊 + 来源胶囊 + 一行紧凑控制栏
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Column(modifier = Modifier.padding(horizontal = if (dense) 12.dp else 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "播放列表",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -882,113 +986,56 @@ private fun ChapterQueueContent(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(TingBiliShapes.full)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
-                    Spacer(Modifier.weight(1f))
-                    sourceTitle?.takeIf { it.isNotBlank() }?.let { src ->
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "来自「" + src + "」",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    if (!dense) {
+                        Spacer(Modifier.weight(1f))
+                        sourceTitle?.takeIf { it.isNotBlank() }?.let { src ->
+                            Row(
+                                modifier = Modifier
+                                    .clip(TingBiliShapes.full)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "来自「" + src + "」",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    // 左：正序 / 倒序紧凑胶囊
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(4.dp),
+                Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
+                if (dense) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        OrderChip(
-                            label = "正序",
-                            icon = Icons.Filled.ArrowUpward,
-                            selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.FORWARD,
-                            onClick = {
-                                onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.FORWARD)
-                                TingBiliMessageBus.show("列表已按正序排列")
-                            },
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        OrderChip(
-                            label = "倒序",
-                            icon = Icons.Filled.ArrowDownward,
-                            selected = playOrder == cn.debubu.tingbili.core.media.PlayOrder.REVERSE,
-                            onClick = {
-                                onPlayOrderChange(cn.debubu.tingbili.core.media.PlayOrder.REVERSE)
-                                TingBiliMessageBus.show("列表已按倒序排列")
-                            },
-                        )
+                        orderGroup(true)
+                        modeButton(Modifier, true)
                     }
-                    // 右：播放模式一键循环（顺序 → 随机 → 单曲循环）
+                } else {
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .border(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-                                RoundedCornerShape(12.dp),
-                            )
-                            .clickable {
-                                val next = when (playbackMode) {
-                                    cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL ->
-                                        cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE
-                                    cn.debubu.tingbili.core.media.PlaybackMode.SHUFFLE ->
-                                        cn.debubu.tingbili.core.media.PlaybackMode.REPEAT_ONE
-                                    else -> cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL
-                                }
-                                onPlaybackModeChange(next)
-                                TingBiliMessageBus.show("已切换为：" + playbackModeLabel(next))
-                            }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = playbackModeIcon(playbackMode),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = playbackModeLabel(playbackMode),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "点击切换",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        orderGroup(false)
+                        modeButton(Modifier.weight(1f), false)
                     }
                 }
             }
@@ -1035,13 +1082,18 @@ private fun OrderChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
+    dense: Boolean = false,
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .heightIn(min = 48.dp)
+            .clip(TingBiliShapes.small)
             .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(
+                horizontal = if (dense) 8.dp else 10.dp,
+                vertical = if (dense) 4.dp else 6.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1055,6 +1107,8 @@ private fun OrderChip(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -536,6 +536,27 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `side pane defaults to lyrics expanded and open tab expands panel`() = runTest(dispatcher) {
+        val vm = PlayerViewModel(
+            player,
+            SubtitleCache(repo, FakeSubtitleDiskDao()),
+            auth,
+            prefs,
+            repo,
+            FakeFavoritesRepository(),
+            dispatcher,
+        )
+        assertEquals(PlayerSidePaneTab.LYRICS, vm.sidePaneTab)
+        assertEquals(false, vm.sidePaneCollapsed)
+        vm.sidePaneTab = PlayerSidePaneTab.CHAPTERS
+        vm.sidePaneCollapsed = true
+        // 辅助栏入口：切 Tab 同时展开面板
+        vm.openSidePaneTab(PlayerSidePaneTab.INFO)
+        assertEquals(PlayerSidePaneTab.INFO, vm.sidePaneTab)
+        assertEquals(false, vm.sidePaneCollapsed)
+    }
+
+    @Test
     fun `switching episode runs subtitle pipeline once and remembers track`() = runTest(dispatcher) {
         // S1-3 M 回归：切集不再 (新轨, 旧idx) 跑两遍；回切记住上次选轨。
         // 全虚拟：轨列表走计数 stub，正文走 OkHttp 拦截器（无真网络），repo.io 走测试调度器。

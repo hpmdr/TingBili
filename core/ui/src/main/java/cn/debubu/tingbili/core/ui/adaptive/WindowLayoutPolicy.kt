@@ -30,6 +30,13 @@ enum class WindowWidthClass {
 /**
  * 壳层单点计算的窗口布局结果，经 [LocalWindowLayout] 下发。
  * 页面只消费它或容器约束，禁止自行按方向/设备类型判断。
+ *
+ * 字段口径（R0 审查修正）：
+ * - [widthDp]：**壳层实测内容区宽度**（`MainTabsScaffold` 内容 Box 上报，已扣掉 Rail/底栏与安全区）；
+ *   无壳场景（预览/独立容器）或首帧未测量时回落窗口/容器宽（首帧 `panePolicy` 保守为 Single）；
+ * - [heightDp]：窗口高度，与 [heightCompact]/顶栏行为同一口径，避免 480dp 边界分裂；
+ * - [widthClass]/[heightCompact]：仍来自 `WindowSizeClass`（窗口档），用于导航形态与紧凑高度行为，不被内容区变小改写；
+ * - [panePolicy]：按内容宽/窗口高/fontScale 走 [resolvePanePolicy]（避免 904dp 窗宽被误当内容宽）。
  */
 data class AppWindowLayout(
     val widthDp: Dp,
@@ -89,6 +96,9 @@ val LocalWindowLayout = staticCompositionLocalOf {
 /**
  * 壳层唯一尺寸读取点：窗口尺寸类（widthClass/heightCompact）+ 实际容器 dp 尺寸 + 字体缩放。
  * 页面用 `LocalWindowLayout.current` 做页面级分栏；pane 内部仍可用 BoxWithConstraints 处理容器级布局。
+ *
+ * 注意：本函数返回的是窗口/容器口径；有壳场景由 `MainActivity` 用 `MainTabsScaffold` 上报的内容区
+ * 实测尺寸重算 widthDp/heightDp/panePolicy 后再经 [LocalWindowLayout] 下发（无壳/首帧才回落这里的结果）。
  */
 @Composable
 fun rememberAppWindowLayout(alwaysSplitInCompactHeight: Boolean = false): AppWindowLayout {

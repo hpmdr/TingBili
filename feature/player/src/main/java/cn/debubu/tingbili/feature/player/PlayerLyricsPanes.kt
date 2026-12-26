@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -44,6 +43,7 @@ import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleStage
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 import cn.debubu.tingbili.core.ui.subtitle.TIGHT_LINE_HEIGHT
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.data.bilibili.model.LyricLine
 
 @Composable
@@ -70,7 +70,7 @@ internal fun MiniLyricCard(
     val progress by positionFlow.collectAsStateWithLifecycle()
     Surface(
         onClick = onCardClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = TingBiliShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = modifier.fillMaxWidth(),
@@ -96,7 +96,7 @@ internal fun MiniLyricCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = if (canSwitch) {
                         Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(TingBiliShapes.small)
                             .clickable(onClick = onSwitchTrack)
                             .padding(horizontal = 2.dp)
                     } else {
@@ -385,7 +385,7 @@ internal fun UndoJumpHint(
 ) {
     Surface(
         onClick = onUndo,
-        shape = RoundedCornerShape(50),
+        shape = TingBiliShapes.full,
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         shadowElevation = 6.dp,

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -54,7 +53,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
+import cn.debubu.tingbili.core.ui.theme.TingBiliType
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -156,7 +156,7 @@ internal fun SpeedSheet(
             )
             Surface(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(24.dp),
+                shape = TingBiliShapes.xLarge,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -192,7 +192,7 @@ private fun SpeedSheetHeader(draft: Float, onReset: () -> Unit, compact: Boolean
                 )
                 Spacer(Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = TingBiliShapes.small,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                 ) {
                     Text(
@@ -222,7 +222,7 @@ private fun SpeedSheetHeader(draft: Float, onReset: () -> Unit, compact: Boolean
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = formatSpeedDetailed(draft),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                    style = TingBiliType.numericOf(MaterialTheme.typography.headlineMedium),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -256,7 +256,7 @@ private fun SpeedPresetGrid(draft: Float, onSelect: (Float) -> Unit, compact: Bo
                 val selected = abs(preset - draft) < 0.001f
                 Surface(
                     onClick = { onSelect(preset) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = TingBiliShapes.large,
                     color = if (selected) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                     } else {
@@ -297,7 +297,7 @@ private fun SpeedFineTuneCard(
     val canDecrease = draft > SPEED_MIN + 0.001f
     val canIncrease = draft < SPEED_MAX - 0.001f
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = TingBiliShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
@@ -369,7 +369,7 @@ private fun SpeedFineTuneCard(
 private fun SpeedStepButton(increase: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = { if (enabled) onClick() },
-        shape = RoundedCornerShape(14.dp),
+        shape = TingBiliShapes.large,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier
@@ -387,8 +387,9 @@ private fun SpeedStepButton(increase: Boolean, enabled: Boolean, onClick: () -> 
             )
             Text(
                 text = "0.05",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
         }
     }

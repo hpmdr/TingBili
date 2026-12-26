@@ -34,6 +34,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.rememberAppWindowLayout
+import cn.debubu.tingbili.core.ui.adaptive.PanePolicy
+import cn.debubu.tingbili.core.ui.adaptive.resolvePanePolicy
 import cn.debubu.tingbili.navigation.navigationSuiteType
 import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
 import cn.debubu.tingbili.core.ui.component.LocalTopBarScrollBehavior
@@ -44,12 +46,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -226,6 +231,8 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         )
     ) { 4 }
     var startTabApplied by rememberSaveable { mutableStateOf(false) }
+    // 壳层内容区实测像素尺寸（MainTabsScaffold 内容 Box 上报）；首帧/旋转重建未测量时为 Zero，回落窗口尺寸。
+    var contentSizePx by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(startTab) {
         val tab = startTab ?: return@LaunchedEffect
         if (!startTabApplied) {
@@ -246,15 +253,32 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    // 尺寸类单点决策（core.ui.adaptive.rememberAppWindowLayout，一次读取）：窗口宽度档/高度档/双栏策略，
-    // 经 LocalWindowLayout 下发；Compact→底栏，Medium+→收起导航轨。
-    // 不用官方默认映射：实测本机横屏（约 904dp）默认仍返回 NavigationBar——横屏要的是左侧轨。
+    // 窗口档单点：导航形态（底栏/轨）与紧凑高度行为仍按 WindowSizeClass（窗口档）判定，不被内容区变小改写。
     val windowLayout = rememberAppWindowLayout()
     val layoutType = windowLayout.navigationSuiteType()
     // 二期 C 高度档：Compact 高（<480dp）时启用顶栏滚动收起；行为实例全壳共用，
     // 切目的地/切 Tab 时重置偏移（新页顶栏从展开开始）。滚动连接挂根 Box（见下），
     // 与手机壳既有的 mini 收起连接同链共存（两者 onPreScroll 都不消费事件）。
     val isCompactHeight = windowLayout.heightCompact
+    // 页面级分栏口径：只用壳层实测内容宽（扣掉 80dp Rail/安全区后）重算 widthDp/panePolicy；
+    // heightDp 仍沿用窗口高度，与 heightCompact/顶栏行为保持同一口径，避免 480dp 边界分裂。
+    val density = LocalDensity.current
+    val contentLayout = remember(windowLayout, contentSizePx, density) {
+        if (contentSizePx.width <= 0) {
+            // 首帧未测量：先保守不发分栏，避免窗宽足够但扣 Rail 后不足的窗口闪一帧错误双栏。
+            windowLayout.copy(panePolicy = PanePolicy.Single)
+        } else {
+            val contentWidth = with(density) { contentSizePx.width.toDp() }
+            windowLayout.copy(
+                widthDp = contentWidth,
+                panePolicy = resolvePanePolicy(
+                    widthDp = contentWidth,
+                    heightDp = windowLayout.heightDp,
+                    fontScale = windowLayout.fontScale,
+                ),
+            )
+        }
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val destination = navBackStackEntry?.destination
     // 播放页不渲染 TingBiliTopAppBar，矮窗下若仍挂壳层的 enterAlways 连接，会因无人设定
@@ -294,7 +318,7 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
         CompositionLocalProvider(
             LocalCompactHeight provides isCompactHeight,
             LocalTopBarScrollBehavior provides topBarScrollBehavior,
-            LocalWindowLayout provides windowLayout,
+            LocalWindowLayout provides contentLayout,
         ) {
             // 所有布局共用同一壳层（MainTabsScaffold）：导航形态随 layoutType 切换，
             // AppRootNavHost 调用点唯一，避免跨 600dp 时重建导航树丢页面状态。
@@ -303,6 +327,7 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
                 pagerState = pagerState,
                 layoutType = layoutType,
                 viewModel = mainViewModel,
+                onContentSizeChanged = { contentSizePx = it },
             )
             // 悬浮离线横幅：微信式顶部常驻提示，盖在内容上不占布局；statusBarsPadding 避开状态栏图标
             AnimatedVisibility(

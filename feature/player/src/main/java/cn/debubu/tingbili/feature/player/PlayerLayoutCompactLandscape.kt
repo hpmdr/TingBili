@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.SkipNext
@@ -62,6 +61,7 @@ import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.findActivity
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import coil3.compose.AsyncImage
 
 @Composable
@@ -78,6 +78,8 @@ internal fun PlayerCompactLandscapeLayout(
     actions: PlayerLayoutActions,
 ) {
     val context = LocalContext.current
+    // 2x 字体（fontScale≥1.5）：左栏隐藏 UP 主次要行，保住「章节标题+进度+5键」一屏可见。
+    val showAuthor = LocalDensity.current.fontScale < 1.5f
     // 矮窗横屏沉浸：隐藏状态栏（退出/缩窗自动恢复，上滑临时呼出）
     val activityWindow = remember(context) { findActivity(context)?.window }
     DisposableEffect(activityWindow) {
@@ -113,8 +115,13 @@ internal fun PlayerCompactLandscapeLayout(
             var measuredBottomHeightPx by remember { mutableIntStateOf(0) }
             val density = LocalDensity.current
             val estimatedChapterTextHeight = with(density) {
-                (MaterialTheme.typography.titleMedium.lineHeight.value * density.fontScale +
-                    MaterialTheme.typography.bodySmall.lineHeight.value * density.fontScale).dp + 4.dp
+                val titleDp = (MaterialTheme.typography.titleMedium.lineHeight.value * density.fontScale).dp
+                val authorDp = if (showAuthor) {
+                    (MaterialTheme.typography.bodySmall.lineHeight.value * density.fontScale).dp + 4.dp
+                } else {
+                    0.dp
+                }
+                titleDp + authorDp + 4.dp
             }
             val estimatedBottomControlsHeight =
                 maxOf(48.dp, estimatedChapterTextHeight) + 8.dp + 48.dp + 48.dp
@@ -125,11 +132,18 @@ internal fun PlayerCompactLandscapeLayout(
             }
             val coverHeight = (maxHeight - bottomControlsHeight).coerceAtLeast(0.dp)
             val coverByHeight = coverHeight * (16f / 9f)
-            // 右栏字幕至少留160dp宽；封面超宽时以宽封顶，高度按比例回缩（下方weight间隔吸收差额）
-            val maxLeftWidth = (maxWidth - 16.dp - 160.dp).coerceAtLeast(0.dp)
+            val sidePaneCollapsed = vm.sidePaneCollapsed
+            val gap = 16.dp
+            // 展开：右栏至少留 160dp；收起：右栏收为 48dp 展开条，左栏吃满剩余宽度、封面按剩余宽重新计算不溢出。
+            val rightReserve = if (sidePaneCollapsed) 48.dp else 160.dp
+            val maxLeftWidth = (maxWidth - gap - rightReserve).coerceAtLeast(0.dp)
             val coverWidth = minOf(coverByHeight, maxLeftWidth)
             // 播控行 4×IconButton + 紧凑播放钮 = 5×48dp，左栏至少留出其最小宽度防止窄栏重叠
-            val leftWidth = maxOf(coverWidth, 240.dp).coerceAtMost(maxLeftWidth)
+            val leftWidth = if (sidePaneCollapsed) {
+                maxLeftWidth
+            } else {
+                maxOf(coverWidth, 240.dp).coerceAtMost(maxLeftWidth)
+            }
             Row(modifier = Modifier.fillMaxSize()) {
                 // 左栏：封面 / P名+UP主 / 进度 / 播放按钮，常态列宽 = 封面宽；
                 // 矮窗大字体下为容纳 240dp 播控行会略宽于封面，封面居中保持 16:9 不拉伸。
@@ -139,11 +153,11 @@ internal fun PlayerCompactLandscapeLayout(
                             .align(Alignment.CenterHorizontally)
                             .width(coverWidth)
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(TingBiliShapes.large)
                             .border(
                                 1.dp,
                                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                RoundedCornerShape(16.dp),
+                                TingBiliShapes.large,
                             ),
                     ) {
                         AsyncImage(
@@ -162,7 +176,12 @@ internal fun PlayerCompactLandscapeLayout(
                             .onSizeChanged { measuredBottomHeightPx = it.height },
                     ) {
                         Spacer(Modifier.height(8.dp))
-                        CompactChapterRow(trackUi = trackUi, isFavorite = isFavorite, actions = actions)
+                        CompactChapterRow(
+                            trackUi = trackUi,
+                            isFavorite = isFavorite,
+                            actions = actions,
+                            showAuthor = showAuthor,
+                        )
                         ProgressBarSection(
                             vm = vm,
                             enabled = !trackUi.isLoading,
@@ -171,84 +190,41 @@ internal fun PlayerCompactLandscapeLayout(
                         CompactTransportRow(vm = vm, trackUi = trackUi, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Spacer(Modifier.width(16.dp))
-                // 右栏：字幕吃剩余横向空间，其他5个按钮齐平右栏宽，无边框
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (lyrUi.subtitleLoadState == SubtitleLoadState.Ready) {
-                    FullscreenLyricsList(
-                        state = lyrUi,
-                        title = playerChapterLabel(
-                            trackUi.track,
-                            trackUi.currentIndex,
-                            LocalShowQueueNumber.current,
-                        ),
-                        onSeekLyric = actions.onSeekLyricLine,
-                        onExit = {},
-                        isLoading = trackUi.isLoading,
-                        positionFlow = progressFlow,
-                        isPlaying = trackUi.isPlaying,
-                        speed = trackUi.speed,
+                Spacer(Modifier.width(gap))
+                // 右栏：Tab（歌词/章节/信息）+ 内容 + 底部 5 个辅助按钮；收起时收为 48dp 展开条
+                if (sidePaneCollapsed) {
+                    PlayerSidePaneCollapsedStrip(
+                        onExpand = { vm.sidePaneCollapsed = false },
+                        modifier = Modifier
+                            .width(48.dp)
+                            .fillMaxHeight(),
                     )
-                    undoJump?.let { undo ->
-                        UndoJumpHint(
-                            label = undo.toLabel,
-                            onUndo = actions.onUndoJump,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp),
+                } else {
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        PlayerSidePane(
+                            vm = vm,
+                            trackUi = trackUi,
+                            lyrUi = lyrUi,
+                            progressFlow = progressFlow,
+                            undoJump = undoJump,
+                            actions = actions,
+                            compact = true,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                        PlayerAuxBarSection(
+                            vm = vm,
+                            playbackMode = trackUi.playbackMode,
+                            speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
+                            qualityLabel = qualityLabel,
+                            onTimerClick = actions.onTimerClick,
+                            onChapterClick = actions.onChapterClick,
+                            onQualityClick = actions.onQualityClick,
+                            onSpeedClick = actions.onSpeedClick,
+                            onInfoClick = actions.onInfoClick,
+                            compact = true,
+                            showDivider = false,
                         )
                     }
-                } else {
-                    MiniLyricCard(
-                        lyrics = lyrUi.lyrics,
-                        currentIndex = lyrUi.currentLyricIndex,
-                        status = lyrUi.subtitleLoadState,
-                        label = lyrUi.subtitleLabel,
-                        trackCount = lyrUi.subtitleTracks.size,
-                        onSwitchTrack = actions.onSwitchSubtitle,
-                        fontScale = lyrUi.subtitleScale,
-                        navigationGeneration = lyrUi.navigationGeneration,
-                        lineSpacingDp = lyrUi.lineSpacingDp,
-                        sweepOffsetMs = lyrUi.sweepOffsetMs.toLong(),
-                        config = SubtitleFocusConfig(
-                            variant = SubtitleVariant.MINI,
-                            radiusPercent = lyrUi.focusRadius,
-                            edgeFade = lyrUi.edgeFade,
-                            sweep = lyrUi.karaokeSweep,
-                            sweepStyle = lyrUi.sweepStyle,
-                            miniGradient = lyrUi.miniGradient,
-                            staticMode = lyrUi.staticLyrics,
-                        ),
-                        positionFlow = progressFlow,
-                        isPlaying = trackUi.isPlaying,
-                        speed = trackUi.speed,
-                        modifier = Modifier.fillMaxSize(),
-                        onCardClick = {
-                            when (lyrUi.subtitleLoadState) {
-                                SubtitleLoadState.Ready -> Unit
-                                SubtitleLoadState.Empty -> TingBiliMessageBus.show("暂无字幕")
-                                SubtitleLoadState.NoAuth -> actions.onLoginClick()
-                                SubtitleLoadState.Error -> vm.retrySubtitles()
-                                SubtitleLoadState.Loading -> Unit
-                            }
-                        },
-                    )
-                }
-                    }
-                    PlayerAuxBarSection(
-                        vm = vm,
-                        playbackMode = trackUi.playbackMode,
-                        speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
-                        qualityLabel = qualityLabel,
-                        onTimerClick = actions.onTimerClick,
-                        onChapterClick = actions.onChapterClick,
-                        onQualityClick = actions.onQualityClick,
-                        onSpeedClick = actions.onSpeedClick,
-                        onInfoClick = actions.onInfoClick,
-                        compact = true,
-                        showDivider = false,
-                    )
                 }
             }
         }
@@ -287,7 +263,7 @@ private fun CompactTopBar(
                 Modifier
                     .heightIn(min = 48.dp)
                     .widthIn(min = 48.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(TingBiliShapes.small)
                     .clickable { actions.onSwitchSubtitle() }
                     .semantics { contentDescription = "切换字幕" }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -333,6 +309,7 @@ private fun CompactChapterRow(
     trackUi: PlayerViewModel.TrackUiState,
     isFavorite: Boolean,
     actions: PlayerLayoutActions,
+    showAuthor: Boolean = true,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
@@ -348,16 +325,18 @@ private fun CompactChapterRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable { actions.onChapterClick() },
             )
-            // UP主放P名（章节名）下
-            trackUi.track?.author?.takeIf { it.isNotBlank() }?.let { author ->
-                Text(
-                    text = "UP主 · $author",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+            // UP主放P名（章节名）下；矮窗 2x 字体时隐藏次要行，保住章节标题+进度+5键在屏内
+            if (showAuthor) {
+                trackUi.track?.author?.takeIf { it.isNotBlank() }?.let { author ->
+                    Text(
+                        text = "UP主 · $author",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
         }
         FavoriteHeartButton(
@@ -460,11 +439,11 @@ internal fun PlayerCompactNarrowLayout(
                 .align(Alignment.CenterHorizontally)
                 .heightIn(max = (paneMaxHeight * 0.22f).coerceAtLeast(0.dp))
                 .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(TingBiliShapes.medium)
                 .border(
                     1.dp,
                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    RoundedCornerShape(12.dp),
+                    TingBiliShapes.medium,
                 ),
         )
         Spacer(Modifier.height(8.dp))

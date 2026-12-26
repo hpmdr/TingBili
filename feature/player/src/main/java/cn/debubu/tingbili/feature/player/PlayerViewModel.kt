@@ -101,6 +101,34 @@ internal fun playbackInfoStatusText(hasTrack: Boolean, isLoading: Boolean, isPla
     else -> "已暂停"
 }
 
+/**
+ * 播放页右侧辅助面板 Tab（Supporting pane 2.0 / H media console 2.0，R0）：
+ * 歌词 / 章节 / 信息共用同一套内容与状态，收起/展开与当前 Tab 挂 ViewModel 跨旋转保持。
+ */
+enum class PlayerSidePaneTab(val label: String) {
+    LYRICS("歌词"),
+    CHAPTERS("章节"),
+    INFO("信息"),
+}
+
+/** 固定顺序，与 [cn.debubu.tingbili.core.ui.component.TingBiliTabRow] 下标一一对应。 */
+internal val PLAYER_SIDE_PANE_TABS: List<PlayerSidePaneTab> = PlayerSidePaneTab.entries
+
+/** Tab → TabRow 下标（纯映射，可单测；改枚举顺序/UI 顺序必须同步改这里）。 */
+internal fun sidePaneTabIndex(tab: PlayerSidePaneTab): Int = when (tab) {
+    PlayerSidePaneTab.LYRICS -> 0
+    PlayerSidePaneTab.CHAPTERS -> 1
+    PlayerSidePaneTab.INFO -> 2
+}
+
+/** TabRow 下标 → Tab（越界回退默认歌词，避免脏状态导致下标错位）。 */
+internal fun sidePaneTabAt(index: Int): PlayerSidePaneTab = when (index) {
+    0 -> PlayerSidePaneTab.LYRICS
+    1 -> PlayerSidePaneTab.CHAPTERS
+    2 -> PlayerSidePaneTab.INFO
+    else -> PlayerSidePaneTab.LYRICS
+}
+
 data class PlayerUiState(
     val isPlaying: Boolean = false,
     val isLoading: Boolean = false,
@@ -179,6 +207,16 @@ class PlayerViewModel @Inject constructor(
     var showQualitySheet by mutableStateOf(false)
     var showSpeedSheet by mutableStateOf(false)
     var showFavoriteSheet by mutableStateOf(false)
+
+    // 宽屏/横屏右栏辅助面板状态（R0）：当前 Tab 与收起态随 ViewModel 跨旋转/跨断点保持。
+    var sidePaneTab by mutableStateOf(PlayerSidePaneTab.LYRICS)
+    var sidePaneCollapsed by mutableStateOf(false)
+
+    /** 辅助栏「章节/信息」入口：切到对应 Tab；面板收起时先展开（定时/倍速/音质仍走居中浮层）。 */
+    fun openSidePaneTab(tab: PlayerSidePaneTab) {
+        sidePaneTab = tab
+        sidePaneCollapsed = false
+    }
 
     /** 点击瞬间的播放位置：直接读 StateFlow.value，不建立组合订阅（避免把 1Hz 进度拖进整页重组） */
     fun currentPositionMs(): Long = player.state.value.positionMs

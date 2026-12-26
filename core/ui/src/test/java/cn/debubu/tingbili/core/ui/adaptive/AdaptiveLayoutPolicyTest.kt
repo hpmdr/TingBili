@@ -68,6 +68,15 @@ class AdaptiveLayoutPolicyTest {
     }
 
     @Test
+    fun `content width after rail drives regular split policy`() {
+        // 904dp 窗宽 ≥840 时按窗口口径会 Split，但扣掉 80dp Rail 后内容宽约 824/760，
+        // 必须按内容区口径重算：904dp 内容宽仍 Split，760dp 内容宽不误判 Split。
+        assertEquals(PanePolicy.Split, policy(904, 800))
+        assertEquals(PanePolicy.Single, policy(760, 800))
+        assertEquals(PanePolicy.Single, policy(824, 800))
+    }
+
+    @Test
     fun `alwaysSplitInCompactHeight keeps compact split at 2x while still requiring 600dp width`() {
         assertEquals(PanePolicy.CompactSplit, policy(904, 407, fontScale = 2f, alwaysSplit = true))
         assertEquals(PanePolicy.CompactSplit, policy(824, 367, fontScale = 2f, alwaysSplit = true))

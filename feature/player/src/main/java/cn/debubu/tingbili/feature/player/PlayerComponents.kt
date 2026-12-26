@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -51,6 +50,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +98,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.debubu.tingbili.core.ui.theme.MediaScrimSoft
+import cn.debubu.tingbili.core.ui.theme.TingBiliElevation
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 
 /**
  * 播放页统一安全区：系统栏（状态栏/导航栏）+ 横屏挖孔/刘海；不含 IME。
@@ -136,7 +139,7 @@ internal fun SkipIcon(
 }
 
 /**
- * 播放/暂停按钮：固定 68dp 圆形容器，三态（播放/暂停/加载）只换内容不换尺寸，
+ * 播放/暂停按钮：固定 64dp 圆形容器（紧凑 48dp），三态（播放/暂停/加载）只换内容不换尺寸，
  * 上方字幕组件高度不会因加载或状态切换而跳动。
  */
 @Composable
@@ -144,7 +147,7 @@ internal fun PlayPauseButton(
     isPlaying: Boolean,
     isLoading: Boolean,
     onClick: () -> Unit,
-    // 矮窗横屏播控台紧凑钮：48dp（常态 68dp 在矮窗下把底栏顶高近一倍）
+    // 矮窗横屏播控台紧凑钮：48dp（常态 64dp 在矮窗下把底栏顶高近一倍）
     compact: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -183,9 +186,9 @@ internal fun PlayPauseButton(
 
     Box(
         modifier = Modifier
-            .size(if (compact) 48.dp else 68.dp)
+            .size(if (compact) 48.dp else 64.dp)
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .shadow(12.dp, CircleShape)
+            .shadow(TingBiliElevation.floating, CircleShape)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary)
             .clickable(
@@ -229,7 +232,7 @@ internal fun PlayPauseButton(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.35f)),
+                    .background(MediaScrimSoft),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(
@@ -330,7 +333,7 @@ internal fun PlayerChapterHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(TingBiliShapes.small)
                     .clickable(onClick = onChapterClick),
             )
             // UP 名可点：进 UP 主主页（Track 不带 mid，由 VM 走 view 接口解析）
@@ -339,7 +342,7 @@ internal fun PlayerChapterHeader(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(TingBiliShapes.small)
                         .clickable { onAuthorClick() }
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -503,6 +506,8 @@ internal fun PlayerAuxBarSection(
     // 窄栏（如矮窗三栏右栏）紧凑模式：缩小项内边距/图标，否则 5 项溢出
     compact: Boolean = false,
     showDivider: Boolean = true,
+    // 单列竖屏用 surfaceContainerLow 圆角 20dp 分组（UI_DESIGN_SYSTEM §10.2）；H 紧凑保持无卡片一屏
+    grouped: Boolean = false,
 ) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     PlayerAuxBar(
@@ -518,6 +523,7 @@ internal fun PlayerAuxBarSection(
         onInfoClick = onInfoClick,
         compact = compact,
         showDivider = showDivider,
+        grouped = grouped,
     )
 }
 
@@ -732,66 +738,87 @@ private fun PlayerAuxBar(
     onInfoClick: () -> Unit,
     compact: Boolean = false,
     showDivider: Boolean = true,
+    grouped: Boolean = false,
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (showDivider) {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
+    val barContent: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (!grouped && showDivider) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AuxItem(
+                    icon = Icons.Filled.Timer,
+                    label = sleepLabel,
+                    tint = if (sleepActive) activeColor else idleColor,
+                    contentDescription = "睡眠定时",
+                    onClick = onTimerClick,
+                    compact = compact,
+                    modifier = Modifier.weight(1f),
+                )
+                AuxItem(
+                    icon = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) {
+                        Icons.AutoMirrored.Filled.List
+                    } else {
+                        playbackModeIcon(playbackMode)
+                    },
+                    label = playbackModeShortLabel(playbackMode),
+                    tint = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) idleColor else activeColor,
+                    contentDescription = "章节目录",
+                    onClick = onChapterClick,
+                    compact = compact,
+                    modifier = Modifier.weight(1f),
+                )
+                AuxItem(
+                    icon = Icons.Filled.Speed,
+                    label = speedLabel,
+                    tint = if (speedLabel != "倍速") activeColor else idleColor,
+                    contentDescription = "倍速",
+                    onClick = onSpeedClick,
+                    compact = compact,
+                    modifier = Modifier.weight(1f),
+                )
+                AuxItem(
+                    icon = Icons.Filled.HighQuality,
+                    label = qualityLabel,
+                    tint = idleColor,
+                    contentDescription = "音质",
+                    onClick = onQualityClick,
+                    compact = compact,
+                    modifier = Modifier.weight(1f),
+                )
+                AuxItem(
+                    icon = Icons.Filled.Info,
+                    label = "信息",
+                    tint = idleColor,
+                    contentDescription = "播放信息",
+                    onClick = onInfoClick,
+                    compact = compact,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
-        Row(
+    }
+    if (grouped) {
+        Surface(
+            shape = TingBiliShapes.xLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AuxItem(
-                icon = Icons.Filled.Timer,
-                label = sleepLabel,
-                tint = if (sleepActive) activeColor else idleColor,
-                contentDescription = "睡眠定时",
-                onClick = onTimerClick,
-                compact = compact,
-            )
-            AuxItem(
-                icon = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) {
-                    Icons.AutoMirrored.Filled.List
-                } else {
-                    playbackModeIcon(playbackMode)
-                },
-                label = playbackModeShortLabel(playbackMode),
-                tint = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) idleColor else activeColor,
-                contentDescription = "章节目录",
-                onClick = onChapterClick,
-                compact = compact,
-            )
-            AuxItem(
-                icon = Icons.Filled.Speed,
-                label = speedLabel,
-                tint = if (speedLabel != "倍速") activeColor else idleColor,
-                contentDescription = "倍速",
-                onClick = onSpeedClick,
-                compact = compact,
-            )
-            AuxItem(
-                icon = Icons.Filled.HighQuality,
-                label = qualityLabel,
-                tint = idleColor,
-                contentDescription = "音质",
-                onClick = onQualityClick,
-                compact = compact,
-            )
-            AuxItem(
-                icon = Icons.Filled.Info,
-                label = "信息",
-                tint = idleColor,
-                contentDescription = "播放信息",
-                onClick = onInfoClick,
-                compact = compact,
-            )
+            Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                barContent()
+            }
         }
+    } else {
+        barContent()
     }
 }
 
@@ -803,20 +830,27 @@ private fun AuxItem(
     contentDescription: String,
     onClick: () -> Unit,
     compact: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(TingBiliShapes.medium)
             .clickable(onClick = onClick)
-            .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = 6.dp),
+            .padding(horizontal = if (compact) 2.dp else 4.dp, vertical = 6.dp),
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(if (compact) 18.dp else 22.dp))
         Spacer(Modifier.height(2.dp))
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

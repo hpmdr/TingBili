@@ -47,4 +47,29 @@ class PlayerLayoutPolicyTest {
         assertEquals(PlayerLayoutMode.SINGLE_PANE, mode(640, 360, fullscreen = true))
         assertEquals(PlayerLayoutMode.SINGLE_PANE, mode(568, 320, fullscreen = true))
     }
+
+    @Test
+    fun `compact landscape stays split independent of font scale`() {
+        // 播放页 H 设计例外：resolvePlayerLayoutMode 刻意不接 fontScale（区别于公共 resolvePanePolicy
+        // 的文本双栏 1.5x 回退）；2x 时仍靠左栏隐藏次要行 + 播放键 48dp、右栏滚动保持双栏。
+        assertEquals(PlayerLayoutMode.COMPACT_LANDSCAPE, mode(904, 407))
+        assertEquals(PlayerLayoutMode.COMPACT_LANDSCAPE, mode(824, 367))
+    }
+
+    @Test
+    fun `side pane tabs map to tab row indices in fixed order`() {
+        assertEquals(
+            listOf("歌词", "章节", "信息"),
+            PLAYER_SIDE_PANE_TABS.map { it.label },
+        )
+        assertEquals(0, sidePaneTabIndex(PlayerSidePaneTab.LYRICS))
+        assertEquals(1, sidePaneTabIndex(PlayerSidePaneTab.CHAPTERS))
+        assertEquals(2, sidePaneTabIndex(PlayerSidePaneTab.INFO))
+        assertEquals(PlayerSidePaneTab.LYRICS, sidePaneTabAt(0))
+        assertEquals(PlayerSidePaneTab.CHAPTERS, sidePaneTabAt(1))
+        assertEquals(PlayerSidePaneTab.INFO, sidePaneTabAt(2))
+        // 越界回退默认歌词，避免脏下标越界崩溃
+        assertEquals(PlayerSidePaneTab.LYRICS, sidePaneTabAt(-1))
+        assertEquals(PlayerSidePaneTab.LYRICS, sidePaneTabAt(3))
+    }
 }

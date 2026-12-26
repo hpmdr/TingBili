@@ -37,8 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +71,8 @@ fun MainTabsScaffold(
     // 尺寸类决策单点在壳根部（rememberAppWindowLayout），这里只接收结果不重算
     layoutType: NavigationSuiteType,
     viewModel: MainViewModel = hiltViewModel(),
+    /** 上报壳层内容区实测像素尺寸（扣掉导航轨/安全区后），用于按内容宽重算页面分栏策略。 */
+    onContentSizeChanged: (IntSize) -> Unit = {},
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val destination = navBackStackEntry?.destination
@@ -176,6 +180,7 @@ fun MainTabsScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(shellInsets)
+                .onSizeChanged(onContentSizeChanged)
         ) {
             AppRootNavHost(
                 navController = navController,
@@ -243,8 +248,8 @@ fun UpdatePromptSlot(viewModel: MainViewModel) {
 private fun TabletMiniPlayer(
     viewModel: MainViewModel,
     navController: NavHostController,
-    onBarHeightPxChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
+    onBarHeightPxChanged: (Int) -> Unit = {},
 ) {
     val playerManager = viewModel.playerManager
     val state by playerManager.state.collectAsStateWithLifecycle()

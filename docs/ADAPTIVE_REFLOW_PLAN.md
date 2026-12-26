@@ -1238,3 +1238,115 @@
   - 门禁（`assembleDebug` / 全量相关单测 / `lintDebug` / `perfDebug` / 真机）→ 待 R0 播放页完成后统一执行，届时回填。
 - **副作用与设备恢复**：无真机/数据改动。
 - **遗留/风险/回滚**：官方 material3-adaptive scaffold 接入评估保留到 R1 列表页真实需求再定；`core:ui` 新依赖需在 R0 门禁跑 `perfDebug` 冒烟；本提交可单独 `git revert` 回滚，不涉及数据/路由。
+
+### [2026-12-26] [R0 播放页重排：Supporting pane 2.0 / H media console 2.0 / 竖屏 S 优化] 待提交
+- **执行**：compose-ui-dev（实现）；设计依据来自 UI Design Lead 的 `UI_DESIGN_SYSTEM.md` 与 `ADAPTIVE_REFLOW_PLAN.md` §3/§10.2（本轮未改 `core/ui`、未操作真机、未提交）
+- **文件**（仅 `feature/player/**` + 本 docs）：
+  - `feature/player/.../PlayerViewModel.kt`：`PlayerSidePaneTab`（LYRICS/CHAPTERS/INFO）、`PLAYER_SIDE_PANE_TABS`、`sidePaneTabIndex`/`sidePaneTabAt` 纯映射、`sidePaneTab`/`sidePaneCollapsed`/`openSidePaneTab`
+  - `feature/player/.../PlayerSidePane.kt`（新增）：L/H 共用 `PlayerSidePane`（Tab 头 + 收起按钮 + 歌词/章节/信息内容 + `PlayerSidePaneCollapsedStrip`）
+  - `feature/player/.../PlayerLayoutSupportingPane.kt`：改用 `AdaptiveSplitLayout`（62/38 + 1dp 分隔，收起右栏 48dp）
+  - `feature/player/.../PlayerLayoutCompactLandscape.kt`：H 右栏接入共用 `PlayerSidePane(compact=true)` + 收起态重算左栏宽 + 2x 隐藏 UP 行
+  - `feature/player/.../PlayerLayoutSinglePane.kt`：`PlayerMainPane` 可传 modifier/约束、封面 72%≤300dp/large 去 18dp 阴影、单列辅助栏分组卡
+  - `feature/player/.../PlayerComponents.kt`：主播放 68→64dp、加载遮罩 `MediaScrimSoft`、辅助栏 `grouped` 卡片/surfaceContainerLow、图标形状 Token、AuxItem 等宽权重 + 48dp
+  - `feature/player/.../PlayerSheets.kt`：`ChapterQueueContent` 改 internal、`PlaybackInfoSheetContent(showTitle)`、倒计时改 `TingBiliType.playerCountdown(large)`、圆角 Token 化
+  - `feature/player/.../SpeedSheet.kt`：9sp 改 `labelSmall`、圆角 Token 化、读数 `TingBiliType.numericOf`
+  - `feature/player/.../PlayerLyricsPanes.kt`：圆角 Token 化
+  - `feature/player/src/test/.../PlayerLayoutPolicyTest.kt`（Tab 映射/越界回退）、`PlayerViewModelTest.kt`（右栏默认 LYRICS/展开，`openSidePaneTab` 展开并切 Tab）
+- **改造前**：
+  - `SUPPORTING_PANE`（L 1280×800 / ≥840×≥480）：`PlayerLayoutSupportingPane.kt:64-133` 右栏只有歌词/迷你卡；章节/信息/更多仍靠居中弹层；`PlayerMainPane` 内部写死 `.fillMaxHeight().fillMaxWidth(0.62f)`，右栏固定 38% 不可收起；
+  - `COMPACT_LANDSCAPE`（H 904×407 / 824×367）：`PlayerLayoutCompactLandscape.kt:176-252` 右栏只有歌词 + 底部 5 按钮；左栏按 16:9 高度反推宽；无 Tab/收起；
+  - S 竖屏：封面 `fillMaxWidth()` + `shadow(18.dp)`；辅助栏裸 Row 无分组；主播放 68dp；
+  - 硬编码：`PlayerSheets.kt:546` `displayLarge.copy(fontSize = if (wide) 56.sp else 76.sp)`；`PlayerComponents.kt:232` `Color.Black.copy(alpha=0.35f)`；`SpeedSheet.kt:390` `labelSmall.copy(fontSize=9.sp)`；多处 `RoundedCornerShape(6/14/24/50)` 不在 Shape Scale。
+- **方案权衡**：
+  - 方案 A：L/H 各自复制一份歌词/章节/信息内容 → 不选：两套列表与滚动逻辑易漂移，后续新增内容需改两处；
+  - 方案 B：把右栏 Tab 内容抽成共享 `PlayerSidePane`，章节直接复用 `ChapterQueueContent(fillHeight=true)`、信息复用 `PlaybackInfoSheetContent(showTitle=false)` → 最终选：满足"宽屏真实内容 + 不复制列表"，L/H 行为一致；
+  - 方案 C：面板收起时完全隐藏右栏，仅靠辅助栏/顶栏重新打开 → 不选：H 折叠后无稳定展开入口，且用户要求推荐 48dp 竖条；改用 48dp `PlayerSidePaneCollapsedStrip`（contentDescription "展开辅助面板"），展开按钮 48dp；
+  - 方案 D：`PlayerMainPane` 保留内部 62% 外层 Row 再套 weight → 不选：权重被内部 fillMaxWidth 覆盖；改为 `modifier` 外部传入 + `applySafeInsets` 开关，SinglePane 仍 `fillMaxSize + safeInsets`，L 由 `AdaptiveSplitLayout` 权重控制；
+  - 方案 E：安全区左右栏各加一次 padding（旧结构）→ 不选：L 改外层 `BoxWithConstraints` 一次 `playerSafeInsetsPadding()`，PlayerMainPane 传 `applySafeInsets=false`，避免重复/漏 cutout；H 维持根 Column 一次 padding。
+- **决策与理由**：
+  - 对齐 `ADAPTIVE_REFLOW_PLAN.md` §3 播放页、§10.2（支持 pane 2.0 / H media console / S 优化）与 `UI_DESIGN_SYSTEM.md` §2.3/§2.4/§3/§4/§5.5/§6.2/§7：右栏 Tab/收起状态入 `PlayerViewModel` 跨旋转；章节/信息复用原内容；歌词/章节/信息均走主题与现有组件；
+  - 右栏 Tab 用 `TingBiliTabRow`（L 非紧凑 / H `compact=true`），顶部 48dp 行内右接收起 `IconButton`（"收起辅助面板"）；未再叠第二个 PaneHeader，节省 H 高度；
+  - 信息 Tab 的 `pipelineInfo` 只在 `PlayerSidePaneInfo` 叶子 `collectAsStateWithLifecycle()` 订阅（仅在 INFO 且展开时组合），`PlayerScreen` 顶层仍不订阅 `progressUi`/`pipelineInfo`；
+  - 章节列表 `ChapterQueueContent` 改 internal 直接复用，`fillHeight=true` 由外层限高；列表自带 `contentPadding bottom=64dp` 与悬浮定位按钮，L/H 外层已避安全区与 mini 避让口径，不重复加底部 padding；
+  - 辅助栏「章节/信息」在 L/H 通过 `openSidePaneTab` 切 Tab 并自动展开；S（`SINGLE_PANE`）仍走原居中弹层，定时/倍速/音质在所有形态仍走 `SheetOverlayHost` 居中浮层，不改变弹层语义；
+  - 返回键优先级：`SheetOverlayHost`（后组合）→ 全屏歌词（顶层 `BackHandler`）→ 右栏展开时 `BackHandler` 收右栏（L/H）→ 退页，符合 §6.2 Supporting 返回规则；
+  - 与 §10.2 的一处显式偏差（按本轮任务单）：S 封面圆角用 `TingBiliShapes.large`(16dp) 而非 §10.2 的 24dp `xxLarge`；同时保留 S 双栏封面高度封顶逻辑（`heightIn(max = 48% 窗高) + aspectRatio(16:9, matchHeightConstraintsFirst)`）未被单列约束破坏；
+  - H 2x：`fontScale ≥1.5` 时 `CompactChapterRow` 隐藏 UP 次要行（标题仍 1 行省略 + 48dp 爱心），估算底部高同步扣掉 UP 行，保证"章节标题+进度+5键"一屏；右栏内容各 Tab 均可滚（歌词 SubtitleStage/Mini卡、章节 LazyColumn、信息 verticalScroll），底部 compact 辅助栏固定在右栏底部不挤出屏幕；
+  - H 收起态：右栏固定 48dp、左栏宽 `maxWidth - 16dp - 48dp`、封面宽 `min(coverByHeight, maxLeftWidth)` 居中不溢出；展开态 `rightReserve=160dp`，复用原 16:9 高度反推几何；
+  - 竖屏 S：封面宽按外层容器宽 `(paneMaxWidth - 40dp) * 0.72` 且封顶 300dp，去 18dp 阴影（仅留 1dp outlineVariant 0.4 描边）；辅助栏在 `PlayerMainPane`（SinglePane）传 `grouped=true`，`surfaceContainerLow` + `TingBiliShapes.xLarge` 卡片、无额外分隔线，`AuxItem` 等宽权重 + `heightIn(min=48dp)/widthIn(min=48dp)` 保 5 项 48dp 触控且 2x 文字 ellipsis 不溢出；主播放键常态 64dp、compact 48dp，其余 4 键仍为 48dp `IconButton`；章节标题原已 `titleLarge` 2 行省略、UP 原已 `bodyMedium`，仅将可点区域圆角改 `TingBiliShapes.small`；
+  - 硬编码清理：倒计时 `TingBiliType.playerCountdown(large = wide)`；加载遮罩 `MediaScrimSoft`；SpeedSheet 9sp → `labelSmall`；批量圆角改 `TingBiliShapes.{small,medium,large,xLarge,full}`；播放键阴影改 `TingBiliElevation.floating`（6dp）。**player 模块剩余例外**：`PlayerComponents.kt` 的 `TextAutoSize.StepBased(minFontSize=14.sp, maxFontSize=22.sp, stepSize=1.sp)` 为自动字号参数（合理例外，保留并注明）；`PlayerSheets.kt` 中 `Color.Transparent` 仅清背景（白名单允许）。
+- **改动摘要**：
+  - 状态：VM 新增 `sidePaneTab`/`sidePaneCollapsed` 与 `openSidePaneTab`；纯映射 `sidePaneTabIndex/sidePaneTabAt` 可单测；
+  - L：`AdaptiveSplitLayout(0.62f)` + 1dp `outlineVariant 0.55` 分隔；展开右栏 `PlayerSidePane`（Tab 歌词/章节/信息 + 收起按钮），收起右栏 `48dp` 条、左栏吃满；安全区外层单次消费；
+  - H：右栏 Tab(compact) + 内容 + 底部 5 按钮；收起 48dp 条、左栏宽/封面重算；2x 隐藏 UP；沉浸状态栏隐藏/恢复逻辑未动；cutout 仍由根 `playerSafeInsetsPadding()` 避让；
+  - S：封面 `width((容器宽-40dp)*0.72, max 300dp)` + `large` 圆角；辅助栏 `surfaceContainerLow` xLarge 卡片；播放键 64dp；其它语义/弹层/进度订阅不变；
+  - 竖屏同步改动已包含（封面、辅助栏卡片、主键尺寸、Aspect 逻辑保留），非只改横屏。
+- **完成效果**：
+  - S 407×904：封面约 264×148dp（72% 宽，上限 300dp）圆角 16dp 无重阴影；标题 titleLarge 2 行 + UP bodyMedium；辅助栏 20dp 圆角分组卡 5 项各 48dp+ 热区；主播放 64dp、其余 4 键 48dp；进度触摸区仍 48dp；
+  - L 1280×800：左 62% 主舞台（封面高度仍按窗高 48% 封顶）、右 38% 面板；Tab 三个；收起右栏为 48dp 展开条且左栏 100% 吃满；章节/信息独立滚动；
+  - H 904×407：顶栏 40+ 左封面 16:9 高度反推 + 章节/UP + 进度 + 5 键；右栏 Tab(compact 48dp 触控) + 内容(默认歌词) + 底部 compact 辅助栏；收起右栏 48dp、左栏封面按剩余宽重算；fontScale≥1.5 隐藏 UP，核心行/进度/5 键在屏；cutout 由根安全区统一避让，状态栏沉浸隐藏/恢复沿用原 DisposableEffect；
+  - 旋转/跨断点：Tab 与收起态存 VM 保持；切 Tab 用 `rememberSaveableStateHolder` 保留各 Tab 可保存状态（如章节列表滚动）；收起/展开保留当前 Tab 与收起态（VM，旋转保持）；不改播放进度/暂停/弹层语义。
+- **验证结果**：
+  - 编译：`./gradlew :feature:player:compileDebugKotlin --no-daemon --console=plain` → PASS（首轮暴露 `PlayerSidePaneTab` 为 internal 导致 public 属性暴露 internal 类型，改 public enum 后复验 PASS）；
+  - 单测：`./gradlew :feature:player:testDebugUnitTest --no-daemon --console=plain` → PASS（9 个测试类共 70 tests，0 failures/errors；其中 `PlayerLayoutPolicyTest` 6 tests 含 Tab 映射/越界，`PlayerViewModelTest` 13 tests 含右栏默认/展开行为）；
+  - 未执行（留给主智能体/gate-verifier）：`assembleDebug`、`:app:lintDebug`、全量相关模块单测、`perfDebug` 冒烟；真机/模拟验收（L/H/S、rotation1/3 cutout、2x、弹层/旋转保态、性能）未执行，见遗留；
+  - `core/ui` 未修改（仅消费既有 Token/组件）。
+- **副作用与设备恢复**：未操作真机/模拟器；未改数据、路由、Gradle 依赖/版本；无缓存/登录副作用。
+- **遗留/风险/回滚**：
+  - 需真机验证点：904×407 rotation1/3 cutout 下顶栏/Tab/内容不被挖孔遮；L/H 面板收起/展开与旋转保态；H 2x 字号左栏核心行+5 键全在屏、右栏可滚不裁切；L 1280×800 双栏比例与章节/信息 Tab 滚动；S 2x 封面/标题/辅助栏 5 项无溢出；切 Tab/点章节不重置播放、歌词跳转 4s 撤销提示仍可见；通过后按 §6.4 R0 用例补录并回填门禁结果；
+  - 风险：H `TingBiliTabRow(compact=true)` 使用 core 组件实际行高 48dp（Tab 自带 48dp 触控，视觉容器 40dp 仅缩小字阶），如验收要求严格 40dp 视觉需由 UI Design Lead 决定是否调 core 组件；章节列表头在极窄右栏/2x 的换行未做额外压缩；`PlayerMainPane` 单列封面宽按 `paneMaxWidth - 40dp` 估算（忽略横向 cutout 的极端情况，横屏不触发单列）；
+  - 回滚：本轮仅 `feature/player/**` + 本 docs 条目，可单独 `git revert` / 丢弃未提交改动回滚，不影响其他模块。
+
+### [2026-12-26] [R0 审查修复与门禁/真机状态] 待提交（真机待解锁复测）
+- **执行**：android-code-reviewer（两轮审查）、compose-ui-dev（修复）、android-gate-verifier（门禁）、android-device-tester（真机尝试）
+- **文件**：`core/ui/.../component/TingBiliTabRow.kt`、`core/ui/.../adaptive/WindowLayoutPolicy.kt`、`core/ui/src/test/.../adaptive/AdaptiveLayoutPolicyTest.kt`；`app/.../MainActivity.kt`、`app/.../navigation/MainTabsScaffold.kt`；`feature/player/.../{PlayerScreen.kt,PlayerSheets.kt,PlayerSidePane.kt,PlayerLayoutPolicyTest.kt}`。
+- **改造前/审查问题与证据**：
+  1. `TingBiliTabRow` 未显式传 indicator，选中色依赖 M3 默认 `contentColor` 风险（规范 §5.5 要求 `primary`）；
+  2. `AppWindowLayout` 用整窗 `containerDpSize` 判分栏，904dp 窗扣 80dp Rail 后内容约 824dp 会误判 Split；且首帧未测量会先发错误分栏；
+  3. `resolvePlayerLayoutMode` 与公共 `resolvePanePolicy` 的 H 高字体差异缺显式文档/测试；
+  4. H 窄右栏 2x 下 `ChapterQueueContent` 头部（来源胶囊/点击切换/模式行）易溢出；dense FlowRow 内 `Text.weight` 仍强制整行换行、`OrderChip` 触控高不足 48dp；
+  5. `MainActivity` 曾把内容高也代入 `panePolicy`，与窗口档 `heightCompact` 在 480dp 边界可能分裂；
+  6. `MainTabsScaffold` 既有 `TabletMiniPlayer` 的 modifier 非首个可选参数触发 lint 告警（行号随改动移动）；
+  7. 留痕滞后于修复（审查 P1），本条补齐并保留旧条目历史。
+- **方案权衡**：
+  - 内容宽度口径：只重算宽度（扣 Rail/安全区），高度继续用窗口高以与 `heightCompact`/顶栏同源；首帧未测量时统一保守 `PanePolicy.Single`，避免 R1–R4 页面闪一帧错误双栏（代价：首帧后一次重组）；
+  - 不把 `panePolicy` 下沉到页面各自 `BoxWithConstraints` 重复判定，仍由壳层单点下发；
+  - 章节头部：用 `compact` 参数 + 宽度<360dp 或 fontScale≥1.5 进入 dense，保留功能完整（正/倒序、模式循环、定位当前），隐藏来源胶囊/“点击切换”、`FlowRow` 换行、`OrderChip` 加 `heightIn(min=48.dp)`；`ChapterSheetContent` 默认 `compact=false` 原样不变。
+- **决策与理由**：
+  - `TingBiliTabRow` 显式 `TabRowDefaults.SecondaryIndicator(color = colorScheme.primary)` + `tabIndicatorOffset(selected)`，对齐 §5.5；
+  - 播放页 KDoc/测试明确“H 紧凑横屏不随 fontScale 回退单列”是设计例外（左栏隐藏次要行、播放键 ≥48dp），与公共文本双栏策略区分；
+  - 修复后与设计系统 Token/触控/排版规范一致，未新增硬编码颜色/字号。
+- **改动摘要**：Tab 指示器显式 primary；壳层 `onContentSizeChanged` 上报内容区，`MainActivity` 按内容宽重算 `panePolicy`（首帧 Single）；`resolvePlayerLayoutMode` 文档/测试；`ChapterQueueContent(compact)` dense 头部与 48dp OrderChip；`TabletMiniPlayer` modifier 顺序。前一条 R0 播放页留痕中“core/ui 未修改/未做紧凑”仅记录该子任务当时状态，后续修复以本条为准。
+- **完成效果**：窗口 840–920dp 带 Rail 时不再误分双栏；首帧不分栏；H 章节头部 1x 单行、2x 可换行且触控≥48dp；播放页自身仍保持 H 双栏例外。
+- **验证结果**：
+  - 定向单测/编译（修复后）：`./gradlew :feature:player:testDebugUnitTest :core:ui:testDebugUnitTest :app:compileDebugKotlin --no-daemon --console=plain` → PASS；
+  - 最终完整门禁（android-gate-verifier，均 `--no-daemon --console=plain --stacktrace`）：
+    * `assembleDebug` → PASS（54s；APK `app/build/outputs/apk/debug/app-debug.apk` 92,085,049B，2026-12-26 20:26:55）；
+    * `:core:ui:testDebugUnitTest :core:media:testDebugUnitTest :feature:player:testDebugUnitTest :app:testDebugUnitTest` → PASS（1m09s，含新增 904/760/824 内容宽断言与 H 例外测试）；
+    * `:app:lintDebug` → PASS（0 errors / 2 warnings，均为既有：`MiniPlayerBar.kt:98 ModifierParameter`、`mipmap-anydpi-v26 ObsoleteSdkInt`；`MainTabsScaffold` 告警已消除）；
+    * `assemblePerfDebug` → PASS（2m31s，R8 冒烟）；
+  - 真机（android-device-tester）：**BLOCKED**——设备 `192.168.66.146:41743` 在线但处于安全锁屏（`isKeyguardShowing=true`、focus NotificationShade、logcat `KeyguardPinView`），`android layout` 只能读系统锁屏壳，无法操作应用；已完成同签名 debug 覆盖安装（Delta 5.74MB，数据保留），未清数据/未改设置；另一台在线设备 `2311DRK48C` 同为 1220×2712 且同样锁屏；S/H/2x/cutout/Tab/收起/旋转/弹层/稳定性**均未执行**，待物理解锁后重跑 §6.4 R0 用例并回填；L 1280×800 真机不可用。
+- **副作用与设备恢复**：真机仅覆盖安装 debug 包（versionCode=1 同签名），基线 `font_scale=1.0`、`rotation=0`、`accelerometer_rotation=1`、无在播 media session，未 force-stop；无播放/收藏/历史/搜索词变化。
+- **遗留/风险/回滚**：R0 尚未满足“真机验收后提交”门禁，**暂不提交**；待手机解锁复测通过后补录真机证据再提交（可按 core/player 分层提交或用一条 R0 提交）；未提交 diff 可整体回滚，已提交的 `a5b668e5` 可单独 revert。
+
+### [2026-12-26] [R0 播放页真机验收与 P2 收尾] 待提交
+- **执行**：android-device-tester（两轮真机 + 视觉验收）、compose-ui-dev/主智能体（修 P2）、android-gate-verifier（门禁）
+- **文件**：`feature/player/.../PlayerSheets.kt`（章节初始滚动上下文 `initialContextRows`：fontScale≥1.5 置顶、H compact 留 1 行、常规留 2 行，依赖 key 含 `initialContextRows`）。
+- **改造前证据（真机首轮发现 P2）**：H 904×407 rotation1/3 章节 Tab 当前项 P36 副标题被滚动容器底边裁切（`[1516,1068][2490,1076]`，容器底 1076）；截图 `C:\Users\hpmdr\AppData\Local\Temp\r0_h1_ch.png`、`r0_h3.png`；原因：right pane 固定 Tab 48dp + 紧凑头部 + 底部辅助栏后视口较矮，仍按“当前项上方 2 行”滚动导致当前行落到底边。
+- **方案权衡**：方案 A 再压头部高度 → 不选：已为 1x 单行/2x FlowRow，继续压缩会丢信息；方案 B 弹层与右栏分别写不同滚动逻辑 → 不选：重复维护；方案 C 按容器形态调整初始上下文（`initialContextRows`：2x 置顶防裁切、H compact 留 1 行保证当前完整、常规保留 2 行上下文）→ 最终选：改动小、保留列表语义与定位当前按钮逻辑。
+- **决策与理由**：对齐 §6.4 R0「章节点击换集/当前项高亮完整可见」；H 视口预算下优先保证当前项完整可见，2x 视口仅容 1 行多时置顶；不改任何数据/播放语义；`ChapterSheetContent` 默认仍 2 行上下文不变（仅 H 右栏 compact 与 2x 分支变化）。
+- **完成效果**：H rot1/Rot3 当前项 P36 完整可见（修复后 bounds：标题 `[1516,804][1696,864]`、暂停中 `[1738,810][1841,858]`、副标题 `[1516,870][2490,918]`、时长 `[2514,837][2586,885]`，容器底 1076；截图 `temp\r0_h1_ch_fix.png`、`r0_h3_ch_fix.png`）；2x 当前项置顶完整可滚。
+- **验证结果**：
+  - 修复后门禁：`./gradlew assembleDebug :feature:player:testDebugUnitTest :app:lintDebug --no-daemon --console=plain --stacktrace` → PASS（3m04s；APK 93,120,761B，2026-12-26 20:59:09；lint 0 error / 2 既有 warning：`MiniPlayerBar.kt:98`、`mipmap-anydpi-v26`）；
+  - 真机复验（android-device-tester）→ **PASS**：H rot1/rot3 章节当前行完整不裁切、正/倒序/随机播放/定位当前正常；H 歌词/信息 Tab、收起→展开正常；S 竖屏封面/进度/辅助 5 项/播控正常；无 FATAL/ANR；
+  - 首轮真机完整验收（已解锁后）→ **PASS**（唯一 P2 已修）：
+    * S 1.0 407×904：封面≤300dp/圆角 16dp/无重阴影、章节+UP、进度、5 键、辅助 5 项在 `surfaceContainerLow` 圆角卡内，安全区 OK；
+    * H 904×407 rotation1/3：沉浸隐藏状态栏；返回 `[84,36]`/CC `[2204,48]`/更多 `[2436,36]` 避挖孔；左栏封面+436.够爱 `0:17/5:53`+5 键全在屏（主键 48dp）；右栏歌词/章节/信息 + 5 辅助键正常；信息 Tab 不重复顶栏标题；收起→48dp 展开条、左栏扩展不溢出；
+    * 旋转保态：章节 Tab 横↔竖、收起态横↔竖保持，进度 0:17/暂停态不变、不回首页；
+    * H 2x（rot1）：UP 行隐藏；5 键点击区 ≥48dp、正/倒序胶囊 `85.3×48dp`；FlowRow 头部不溢出可滚，正/倒序点击/toast 正常；
+    * S 2x：封面/标题/UP/辅助 5 项/播控无重叠裁切，字幕区可滚；
+    * 弹层/返回/稳定：更多操作、睡眠定时同窗口居中且 back 取消无副作用；全屏歌词进入/返回；章节滚动无卡顿；logcat 无 FATAL/ANR；
+    * 视觉结论：AMOLED 深色 + M3 粉主色，字阶/间距/对齐一致、无重阴影或写死色；截图 `temp\r0_s1.png`、`r0_h1.png`、`r0_h1_ch_fix.png`、`r0_h1_info.png`、`r0_h1_coll.png`、`r0_h3.png`、`r0_h2x.png`、`r0_s2x.png`、`r0_s_fslyrics.png`。
+  - 未覆盖/已知局限：L 1280×800 无真机可测（依赖 `AdaptiveLayoutPolicyTest` 与 62/38 实现/截图模拟）；H 无全屏歌词入口，返回链“弹层→全屏歌词→右栏收起→退页”仅分段验证；`TingBiliTabRow(compact)` 视觉 48dp（≥48dp 触控）；`PlayerMainPane` S 封面宽按容器估算忽略极端横向 cutout（横屏不触发单列）。
+- **副作用与设备恢复**：仅同签名 debug 覆盖安装（数据保留）；未起播，原 0:17 暂停不变；无收藏/历史/搜索词/设置变更；已恢复 `font_scale=1.0`、`user_rotation=0`、`accelerometer_rotation=1`、force-stop、回桌面；无 FATAL/ANR。
+- **遗留/风险/回滚**：R0 已满足提交条件；本次提交包含 `feature/player/**` + 审查修复涉及的 core/ui/app 小改 + docs 留痕；回滚可 revert 本 R0 提交（不影响已提交的 `a5b668e5` 基础设施）；后续 R1 视频详情/评论沿用 `LocalWindowLayout` 内容宽口径与 `resolvePanePolicy`。

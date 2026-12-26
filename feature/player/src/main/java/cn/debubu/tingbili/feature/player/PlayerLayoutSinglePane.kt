@@ -7,14 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -27,9 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
@@ -37,6 +34,7 @@ import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import coil3.compose.AsyncImage
 
 @Composable
@@ -52,16 +50,17 @@ internal fun PlayerMainPane(
     undoJump: JumpUndo?,
     lyricFullscreen: Boolean,
     twoPane: Boolean,
+    paneMaxWidth: Dp,
     paneMaxHeight: Dp,
     actions: PlayerLayoutActions,
+    modifier: Modifier = Modifier,
+    applySafeInsets: Boolean = true,
 ) {
+    // 双栏时外层 Row 统一消费安全区（只消费一次，左右栏都避开 cutout），此处不再重复加内边距。
+    val safeInsetsModifier = if (applySafeInsets) Modifier.playerSafeInsetsPadding() else Modifier
     Column(
-        modifier = Modifier
-            .then(
-                if (twoPane) Modifier.fillMaxHeight().fillMaxWidth(0.62f)
-                else Modifier.fillMaxSize()
-            )
-            .playerSafeInsetsPadding()
+        modifier = modifier
+            .then(safeInsetsModifier)
             .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -74,25 +73,31 @@ internal fun PlayerMainPane(
         Spacer(Modifier.height(12.dp))
 
         if (!lyricFullscreen) {
+            val coverShape = TingBiliShapes.large
+            // 单列：宽约容器 72% 且封顶 300dp（按外层容器约束计算，避免平板竖屏封面无限大）；
+            // 双栏：保留按窗高 48% 封顶 + 16:9 反推的响应式封面逻辑。
+            val coverModifier = if (twoPane) {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = paneMaxHeight * 0.48f)
+                    .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+            } else {
+                val availableWidth = (paneMaxWidth - 40.dp).coerceAtLeast(0.dp)
+                Modifier
+                    .width(minOf(availableWidth * 0.72f, 300.dp))
+                    .aspectRatio(16f / 9f)
+            }
             AsyncImage(
                 placeholder = rememberCoverPlaceholderPainter(),
                 model = coverModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // 双窗格时封面高度封顶：平板(高≥480)放行到 48% 窗高让封面响应式占高、把章节/进度自然下推（再高辅助栏出屏，实测调）
-                    .then(
-                        if (twoPane) Modifier.heightIn(max = paneMaxHeight * 0.48f)
-                        else Modifier
-                    )
-                    .aspectRatio(16f / 9f, matchHeightConstraintsFirst = twoPane)
-                    .shadow(18.dp, RoundedCornerShape(16.dp), clip = false)
-                    .clip(RoundedCornerShape(16.dp))
+                modifier = coverModifier
+                    .clip(coverShape)
                     .border(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        RoundedCornerShape(16.dp),
+                        coverShape,
                     ),
             )
 
@@ -275,6 +280,8 @@ internal fun PlayerMainPane(
             onQualityClick = actions.onQualityClick,
             onSpeedClick = actions.onSpeedClick,
             onInfoClick = actions.onInfoClick,
+            showDivider = twoPane,
+            grouped = !twoPane,
         )
 
         Spacer(Modifier.height(8.dp))
@@ -293,6 +300,7 @@ internal fun PlayerSinglePaneLayout(
     isFavorite: Boolean,
     undoJump: JumpUndo?,
     lyricFullscreen: Boolean,
+    paneMaxWidth: Dp,
     paneMaxHeight: Dp,
     actions: PlayerLayoutActions,
 ) {
@@ -308,7 +316,10 @@ internal fun PlayerSinglePaneLayout(
         undoJump = undoJump,
         lyricFullscreen = lyricFullscreen,
         twoPane = false,
+        paneMaxWidth = paneMaxWidth,
         paneMaxHeight = paneMaxHeight,
+        modifier = Modifier.fillMaxSize(),
+        applySafeInsets = true,
         actions = actions,
     )
 }

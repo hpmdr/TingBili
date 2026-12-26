@@ -1,26 +1,23 @@
 package cn.debubu.tingbili.feature.player
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.flow.StateFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
-import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
-import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
-import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
+import cn.debubu.tingbili.core.ui.component.AdaptiveSplitLayout
+import kotlinx.coroutines.flow.StateFlow
 
+/** 辅助面板收起态占宽（48dp 竖条，保持可展开；UI_DESIGN_SYSTEM §6.2 Supporting 可收起右栏）。 */
+private val SIDE_PANE_COLLAPSED_WIDTH = 48.dp
+
+/**
+ * L 宽屏 Supporting pane 2.0：
+ * 左主舞台（封面/章节/进度/播控/辅助栏）+ 1dp 分隔线 + 右辅助面板（Tab 歌词/章节/信息，可收起）。
+ * 展开 62% / 38%；收起时右栏收为 48dp 展开条、左栏吃满剩余宽。
+ * 安全区只在最外层统一消费一次（左右栏都避开 systemBars + cutout）。
+ */
 @Composable
 internal fun PlayerSupportingPaneLayout(
     vm: PlayerViewModel,
@@ -36,101 +33,60 @@ internal fun PlayerSupportingPaneLayout(
     paneMaxHeight: Dp,
     actions: PlayerLayoutActions,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        PlayerMainPane(
-            vm = vm,
-            trackUi = trackUi,
-            lyrUi = lyrUi,
-            headerTitle = headerTitle,
-            coverModel = coverModel,
-            progressFlow = progressFlow,
-            qualityLabel = qualityLabel,
-            isFavorite = isFavorite,
-            undoJump = undoJump,
-            lyricFullscreen = false,
-            twoPane = true,
-            paneMaxHeight = paneMaxHeight,
-            actions = actions,
-        )
-        // 分隔线贴在主窗格右缘（62% 处）
-        Box(
-            modifier = Modifier
-                .offset(x = paneMaxWidth * 0.62f)
-                .fillMaxHeight()
-                .width(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        )
-        // 支撑窗格：字幕常驻（与全屏歌词同一份 FullscreenLyricsList；无字幕时退迷你卡状态面）
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .fillMaxHeight()
-                .fillMaxWidth(0.38f)
-                .playerSafeInsetsPadding()
-                .padding(top = 12.dp)
-        ) {
-            if (lyrUi.subtitleLoadState == SubtitleLoadState.Ready) {
-                FullscreenLyricsList(
-                    state = lyrUi,
-                    title = playerChapterLabel(
-                        trackUi.track,
-                        trackUi.currentIndex,
-                        LocalShowQueueNumber.current,
-                    ),
-                    onSeekLyric = actions.onSeekLyricLine,
-                    // 窗格内点空白不退出（没有全屏可退）；行内标题行点击同样无动作
-                    onExit = {},
-                    isLoading = trackUi.isLoading,
-                    positionFlow = progressFlow,
-                    isPlaying = trackUi.isPlaying,
-                    speed = trackUi.speed,
+    val collapsed = vm.sidePaneCollapsed
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .playerSafeInsetsPadding(),
+    ) {
+        val totalWidth = maxWidth
+        // 收起态右栏固定 48dp + 1dp 分隔线，左栏吃满剩余宽；Expanded 走 62% / 38%。
+        val collapsedLeftWidth = (totalWidth - SIDE_PANE_COLLAPSED_WIDTH - 1.dp).coerceAtLeast(0.dp)
+        AdaptiveSplitLayout(
+            split = true,
+            modifier = Modifier.fillMaxSize(),
+            leftPaneWidth = if (collapsed) collapsedLeftWidth else null,
+            leftPaneFraction = 0.62f,
+            leftPane = {
+                PlayerMainPane(
+                    vm = vm,
+                    trackUi = trackUi,
+                    lyrUi = lyrUi,
+                    headerTitle = headerTitle,
+                    coverModel = coverModel,
+                    progressFlow = progressFlow,
+                    qualityLabel = qualityLabel,
+                    isFavorite = isFavorite,
+                    undoJump = undoJump,
+                    lyricFullscreen = false,
+                    twoPane = true,
+                    paneMaxWidth = paneMaxWidth,
+                    paneMaxHeight = paneMaxHeight,
+                    modifier = Modifier.fillMaxSize(),
+                    applySafeInsets = false,
+                    actions = actions,
                 )
-                undoJump?.let { undo ->
-                    UndoJumpHint(
-                        label = undo.toLabel,
-                        onUndo = actions.onUndoJump,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp),
+            },
+            rightPane = {
+                if (collapsed) {
+                    PlayerSidePaneCollapsedStrip(
+                        onExpand = { vm.sidePaneCollapsed = false },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    PlayerSidePane(
+                        vm = vm,
+                        trackUi = trackUi,
+                        lyrUi = lyrUi,
+                        progressFlow = progressFlow,
+                        undoJump = undoJump,
+                        actions = actions,
+                        compact = false,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
-            } else {
-                MiniLyricCard(
-                    lyrics = lyrUi.lyrics,
-                    currentIndex = lyrUi.currentLyricIndex,
-                    status = lyrUi.subtitleLoadState,
-                    label = lyrUi.subtitleLabel,
-                    trackCount = lyrUi.subtitleTracks.size,
-                    onSwitchTrack = actions.onSwitchSubtitle,
-                    fontScale = lyrUi.subtitleScale,
-                    navigationGeneration = lyrUi.navigationGeneration,
-                    lineSpacingDp = lyrUi.lineSpacingDp,
-                    sweepOffsetMs = lyrUi.sweepOffsetMs.toLong(),
-                    config = SubtitleFocusConfig(
-                        variant = SubtitleVariant.MINI,
-                        radiusPercent = lyrUi.focusRadius,
-                        edgeFade = lyrUi.edgeFade,
-                        sweep = lyrUi.karaokeSweep,
-                        sweepStyle = lyrUi.sweepStyle,
-                        miniGradient = lyrUi.miniGradient,
-                        staticMode = lyrUi.staticLyrics,
-                    ),
-                    positionFlow = progressFlow,
-                    isPlaying = trackUi.isPlaying,
-                    speed = trackUi.speed,
-                    modifier = Modifier.fillMaxSize(),
-                    onCardClick = {
-                        when (lyrUi.subtitleLoadState) {
-                            SubtitleLoadState.Ready -> Unit
-                            SubtitleLoadState.Empty -> TingBiliMessageBus.show("暂无字幕")
-                            SubtitleLoadState.NoAuth -> actions.onLoginClick()
-                            SubtitleLoadState.Error -> vm.retrySubtitles()
-                            SubtitleLoadState.Loading -> Unit
-                        }
-                    },
-                )
-            }
-        }
-    
+            },
+            singlePane = {},
+        )
     }
 }

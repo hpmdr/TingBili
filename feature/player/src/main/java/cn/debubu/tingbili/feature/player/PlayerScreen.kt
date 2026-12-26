@@ -91,6 +91,12 @@ internal enum class PlayerLayoutMode {
  * - 宽 Expanded：≥ [WIDTH_DP_EXPANDED_LOWER_BOUND]（840dp）
  *
  * 不按设备类型/方向判断；全屏歌词强制单列（由单列布局渲染全屏歌词分支）。
+ *
+ * 与公共 `resolvePanePolicy` 的**有意差异**（不要为了"对齐"而加 fontScale 回退）：
+ * 播放页 H（高 Compact + 宽 Medium）是媒体控制台设计例外——即使 `fontScale ≥ 1.5` 也仍保持
+ * `COMPACT_LANDSCAPE` 双栏：左栏隐藏 UP 等次要行、保留章节标题+进度+5 键（播放键 ≥48dp），
+ * 右栏内容独立滚动，不套用文本类页面 `fontScale > 1.3` 回退单栏的规则
+ * （见 UI_DESIGN_SYSTEM §6.3/§7、ADAPTIVE_REFLOW_PLAN §7-3）。故本函数刻意不接收 `fontScale`。
  */
 internal fun resolvePlayerLayoutMode(
     widthDp: Dp,
@@ -233,18 +239,29 @@ fun PlayerScreen(
                 heightDp = maxHeight,
                 lyricFullscreen = lyricFullscreen,
             )
+            // L/H 辅助面板启用时，辅助栏「章节/信息」切到右栏 Tab（收起先展开）；S 仍开居中弹层
+            val sidePaneLayout = layoutMode == PlayerLayoutMode.SUPPORTING_PANE ||
+                layoutMode == PlayerLayoutMode.COMPACT_LANDSCAPE
             val actions = PlayerLayoutActions(
                 onBack = onBack,
                 onMoreClick = { vm.showMoreSheet = true },
                 onSwitchSubtitle = { vm.showSubtitleSheet = true },
-                onChapterClick = { vm.showChapterSheet = true },
+                onChapterClick = if (sidePaneLayout) {
+                    { vm.openSidePaneTab(PlayerSidePaneTab.CHAPTERS) }
+                } else {
+                    { vm.showChapterSheet = true }
+                },
                 onTimerClick = { vm.showTimerSheet = true },
                 onQualityClick = {
                     vm.loadAudioOptions()
                     vm.showQualitySheet = true
                 },
                 onSpeedClick = { vm.showSpeedSheet = true },
-                onInfoClick = { vm.showInfoSheet = true },
+                onInfoClick = if (sidePaneLayout) {
+                    { vm.openSidePaneTab(PlayerSidePaneTab.INFO) }
+                } else {
+                    { vm.showInfoSheet = true }
+                },
                 onToggleFavorite = { vm.toggleDefaultFavorite() },
                 onFavoriteLongClick = { vm.showFavoriteSheet = true },
                 onAuthorClick = { vm.openUpSpace(onUpClick) },
@@ -259,6 +276,9 @@ fun PlayerScreen(
                 onEnterLyricFullscreen = { vm.lyricFullscreen = true },
                 onExitLyricFullscreen = { vm.lyricFullscreen = false },
             )
+            // 返回键优先级：弹层（SheetOverlayHost 后组合优先）→ 全屏歌词 → 收右栏 → 退页
+            val sidePaneExpanded = sidePaneLayout && !vm.sidePaneCollapsed
+            BackHandler(enabled = sidePaneExpanded) { vm.sidePaneCollapsed = true }
             when (layoutMode) {
                 PlayerLayoutMode.COMPACT_LANDSCAPE -> PlayerCompactLandscapeLayout(
                     vm = vm,
@@ -310,6 +330,7 @@ fun PlayerScreen(
                     isFavorite = isDefaultFavorite,
                     undoJump = undoJump,
                     lyricFullscreen = lyricFullscreen,
+                    paneMaxWidth = paneMaxWidth,
                     paneMaxHeight = paneMaxHeight,
                     actions = actions,
                 )

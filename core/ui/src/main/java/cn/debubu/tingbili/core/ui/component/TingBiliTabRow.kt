@@ -6,6 +6,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,7 +16,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 统一 Tab 栏（UI_DESIGN_SYSTEM §5.5）：基于 M3 SecondaryTabRow/Tab。
- * - 选中指示使用 primary（M3 默认 Secondary 指示器），未选标签 onSurfaceVariant；
+ * - 选中指示显式使用 primary，未选标签 onSurfaceVariant；
  * - 吸顶容器跟随 background，底部 outlineVariant 0.55 分隔；
  * - 触控高度 ≥48dp；compact（H 紧凑）收紧视觉高度但保留 48dp 触达；
  * - 标题单行省略，行高随字体自然增长，2x 不裁切。
@@ -31,16 +32,25 @@ fun TingBiliTabRow(
 ) {
     if (tabs.isEmpty()) return
     val colors = MaterialTheme.colorScheme
+    val safeSelectedIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
     val labelStyle = if (compact) {
         MaterialTheme.typography.labelLarge
     } else {
         MaterialTheme.typography.titleSmall
     }
     SecondaryTabRow(
-        selectedTabIndex = selectedIndex.coerceIn(0, tabs.lastIndex),
+        selectedTabIndex = safeSelectedIndex,
         modifier = modifier.heightIn(min = if (compact) 40.dp else 48.dp),
         containerColor = colors.background,
         contentColor = colors.onSurfaceVariant,
+        // 显式传 primary 指示器颜色：避免依赖默认 SecondaryIndicator 的 contentColor 推导，
+        // 换主题/动态取色/自定义 seed 时选中指示始终等于 primary（UI_DESIGN_SYSTEM §5.5）。
+        indicator = {
+            TabRowDefaults.SecondaryIndicator(
+                modifier = Modifier.tabIndicatorOffset(safeSelectedIndex),
+                color = colors.primary,
+            )
+        },
         divider = {
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
         },
