@@ -10,15 +10,12 @@ import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -26,24 +23,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import cn.debubu.tingbili.navigation.rememberIsCompactHeight
 import cn.debubu.tingbili.navigation.rememberMainNavigationSuiteType
 import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
@@ -55,14 +43,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -84,19 +70,9 @@ import androidx.navigation.compose.rememberNavController
 import cn.debubu.tingbili.core.media.PlaybackConnection
 import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.core.ui.theme.TingBiliTheme
-import cn.debubu.tingbili.navigation.AppRootNavHost
-import cn.debubu.tingbili.navigation.MainBottomNav
-import cn.debubu.tingbili.navigation.MiniPlayerOverlay
-import cn.debubu.tingbili.navigation.MainTabsRoute
+import cn.debubu.tingbili.navigation.MainTabsScaffold
 import cn.debubu.tingbili.navigation.MainViewModel
-import cn.debubu.tingbili.navigation.LoginRoute
 import cn.debubu.tingbili.navigation.PlayerRoute
-import cn.debubu.tingbili.navigation.hasPlayerInBackStack
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.navigation
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -286,19 +262,6 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
     val topBarScrollBehavior = if (isCompactHeight && !onPlayerRoute) {
         TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
     } else null
-    // hierarchy 遍历 + hasRoute 每次重组都要分配；只在导航目标变化时重算（REVIEW_REPORT C-04）
-    val (inMainTabs, showMiniPlayer) = remember(destination) {
-        // 全局 mini：除全屏播放页/登录页外，二级页（详情、UP、设置…）也常驻，
-        // 不随页面切换重建，转场时保持连续
-        val inTabs = cn.debubu.tingbili.navigation.isMainTabDestination(destination)
-        val onPlayerOrLogin = destination?.hierarchy?.any {
-            it.hasRoute<PlayerRoute>() || it.hasRoute<LoginRoute>()
-        } == true
-        // 有播放页垫底的二级页不显示迷你条：掐掉“播放页→二级页→迷你条→播放页”的成环入口。
-        val playerBelowTop = !onPlayerOrLogin && navController.hasPlayerInBackStack()
-        val showMini = !onPlayerOrLogin && !playerBelowTop
-        inTabs to showMini
-    }
 
     // 切页重置顶栏展开态：目的地变化（进/出子页，含回退到 Tab 页）或 pager 翻 Tab 时，
     // 两个偏移一起归零。用导航官方回调而非快照流：栈条目实例/框架 StateFlow 都不走快照系统。
@@ -320,122 +283,48 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
             }
     }
 
-    // 离线横幅盖两分支（手机 Scaffold / 平板 MainTabsScaffold），悬浮在顶部、零占位，
-    // 内容不被挤压下移；放 NavHost 之外：进出二级页不重建，转场动画不受影响。
     Box(
         modifier = Modifier.fillMaxSize().then(
             topBarScrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier
         )
     ) {
-    CompositionLocalProvider(
-        LocalCompactHeight provides isCompactHeight,
-        LocalTopBarScrollBehavior provides topBarScrollBehavior,
-    ) {
-    if (layoutType == NavigationSuiteType.NavigationBar) {        // 手机：Scaffold 与 NavHost 常驻，底栏只在主页 Tab 显示。
-        // 注意：NavHost 绝不能放在 inMainTabs 的 if/else 两分支里各调一次——
-        // 那样每次进出二级页都会重建 NavHost，内部 AnimatedContent 丢掉旧状态，
-        // 转场动画会被直接跳过（之前“看不到动画”就是这个原因）。
-        val miniPlayerVisibility = cn.debubu.tingbili.navigation.rememberMiniPlayerVisibility()
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(miniPlayerVisibility.connection),
-            bottomBar = {
-                if (inMainTabs) {
-                    MainBottomNav(pagerState)
-                }
-            }
-        ) { innerPadding ->
-            // 沉浸式状态栏：顶部不预留安全区，由各页内容顶到状态栏下、顶栏自行 statusBarsPadding 避让图标
-            val layoutDirection = LocalLayoutDirection.current
-            // mini 条在整屏坐标里定位：主页 Tab 时停在底栏上沿，二级页时贴屏幕底。
-            // 位置变化走动画，避免进出详情页时上下硬跳（内容 padding 仍立即生效）。
-            // 动画状态下沉到独立槽位：父级只算目标值，逐帧重组只发生在 overlay 内部，
-            // Box + NavHost 不再跟动画帧重组。
-            val targetMiniBottom = if (inMainTabs) innerPadding.calculateBottomPadding() else 0.dp
-            Box(modifier = Modifier.fillMaxSize()) {
-                AppRootNavHost(
-                    navController = navController,
-                    pagerState = pagerState,
-                    mainViewModel = mainViewModel,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            start = innerPadding.calculateStartPadding(layoutDirection),
-                            end = innerPadding.calculateEndPadding(layoutDirection),
-                            bottom = innerPadding.calculateBottomPadding()
-                        ),
-                )
-                // 悬浮 mini：盖在列表上、不占位，列表从它后面滚过；
-                // 显隐只做位移+淡出，内边距全程不动，滑到底不弹
-                if (showMiniPlayer) {
-                    AnimatedMiniPlayerOverlay(
-                        navController = navController,
-                        visibility = miniPlayerVisibility,
-                        targetBottom = targetMiniBottom,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                    )
-                }
-            }
-        }
-    } else {
-        // 平板：壳常驻（Rail/悬浮 mini 只在主页 Tab 显示，壳内部按目的地切换），
-        // NavHost 调用点唯一，进出二级页不重建，转场才跑得起来
-        cn.debubu.tingbili.navigation.MainTabsScaffold(
-            navController = navController,
-            pagerState = pagerState,
-            layoutType = layoutType,
-        )
-    }
-        // 悬浮离线横幅：微信式顶部常驻提示，盖在内容上不占布局；statusBarsPadding 避开状态栏图标
-        AnimatedVisibility(
-            visible = !isOnline,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth(),
+        CompositionLocalProvider(
+            LocalCompactHeight provides isCompactHeight,
+            LocalTopBarScrollBehavior provides topBarScrollBehavior,
         ) {
-            OfflineBanner(modifier = Modifier.statusBarsPadding())
+            // 所有布局共用同一壳层（MainTabsScaffold）：导航形态随 layoutType 切换，
+            // AppRootNavHost 调用点唯一，避免跨 600dp 时重建导航树丢页面状态。
+            MainTabsScaffold(
+                navController = navController,
+                pagerState = pagerState,
+                layoutType = layoutType,
+                viewModel = mainViewModel,
+            )
+            // 悬浮离线横幅：微信式顶部常驻提示，盖在内容上不占布局；statusBarsPadding 避开状态栏图标
+            AnimatedVisibility(
+                visible = !isOnline,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+            ) {
+                OfflineBanner(modifier = Modifier.statusBarsPadding())
+            }
+            // 全局 Snackbar：整个 App 只此一处，位置在顶栏下方（见 GlobalSnackbarTopOffset）。
+            // 底部都是操作栏/列表，盖住会挡操作；发消息走 TingBiliMessageBus，各页面无需自己挂。
+            cn.debubu.tingbili.core.ui.component.GlobalSnackbarHost(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = cn.debubu.tingbili.core.ui.component.GlobalSnackbarTopOffset)
+                    .padding(horizontal = 16.dp),
+            )
+            // 启动自动检查的「发现新版本」弹窗：与离线横幅同层，手机/平板共用同一壳。
+            // 订阅下沉到独立 composable（pendingUpdate 平时为 null，不重组整壳）。
+            cn.debubu.tingbili.navigation.UpdatePromptSlot(mainViewModel)
         }
-        // 全局 Snackbar：整个 App 只此一处，位置在顶栏下方（见 GlobalSnackbarTopOffset）。
-        // 底部都是操作栏/列表，盖住会挡操作；发消息走 TingBiliMessageBus，各页面无需自己挂。
-        cn.debubu.tingbili.core.ui.component.GlobalSnackbarHost(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = cn.debubu.tingbili.core.ui.component.GlobalSnackbarTopOffset)
-                .padding(horizontal = 16.dp),
-        )
-        // 启动自动检查的「发现新版本」弹窗：与离线横幅同层，手机/平板两条壳共用。
-        // 订阅下沉到独立 composable（pendingUpdate 平时为 null，不重组整壳）。
-        cn.debubu.tingbili.navigation.UpdatePromptSlot(mainViewModel)
-    } // CompositionLocalProvider
     }
-}
-
-/**
- * mini 悬浮条动画槽位：动画状态只在这里订阅，父级 Box + NavHost 不跟帧重组。
- */
-@Composable
-private fun AnimatedMiniPlayerOverlay(
-    navController: androidx.navigation.NavHostController,
-    visibility: cn.debubu.tingbili.navigation.MiniPlayerVisibility,
-    targetBottom: androidx.compose.ui.unit.Dp,
-    modifier: Modifier = Modifier,
-) {
-    val animatedBottom by animateDpAsState(
-        targetValue = targetBottom,
-        animationSpec = tween(durationMillis = 220),
-        label = "miniPlayerBottom",
-    )
-    cn.debubu.tingbili.navigation.MiniPlayerOverlay(
-        navController = navController,
-        visibility = visibility,
-        modifier = modifier.padding(bottom = animatedBottom),
-    )
 }
 
 /**

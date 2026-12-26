@@ -1,39 +1,40 @@
 package cn.debubu.tingbili.navigation
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,8 +45,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import cn.debubu.tingbili.core.data.update.UpdateChecker
 import cn.debubu.tingbili.core.ui.component.UpdateAvailableDialog
 import cn.debubu.tingbili.core.ui.util.openUrlInBrowser
+import kotlinx.coroutines.launch
 
-/** 主页 4 Tab 的壳：窄屏底栏 + 贴底 mini 条；宽屏 Rail + 右下 mini 条 */
+/**
+ * 全设备唯一主壳：按窗口宽度尺寸类选择底栏（Compact）或左侧收起导航轨（Medium+）。
+ *
+ * 关键约束：`NavigationSuiteScaffold` 与 `AppRootNavHost` 在全进程只有这一个调用点。
+ * 以前手机走 `MainActivity` 里的 `Scaffold`、宽屏走本文件 `NavigationSuiteScaffold`，
+ * 两处 `NavHost` 跨 600dp（如手机横竖屏）切换时会重建整棵导航树，导致目的地
+ * `rememberSaveable` 状态丢失、列表回首页、转场动画跳过。单壳单调用点后壳层随窗口
+ * 重组只改导航形态，导航栈与页面组合状态保持连续。
+ */
 @Composable
 fun MainTabsScaffold(
     navController: NavHostController,
@@ -70,7 +80,7 @@ fun MainTabsScaffold(
     val miniPlayerVisibility = rememberMiniPlayerVisibility()
     // 壳常驻、NavHost 调用点唯一：在 tab 与独立页之间导航时不重建，转场动画才跑得起来
     val inTabs = isMainTabDestination(destination)
-    // 与手机壳一致：除全屏播放页/登录页外，二级页也常驻 mini；
+    // 除全屏播放页/登录页外，二级页也常驻 mini；
     // 有播放页垫底的二级页不显示（掐掉“播放页→二级页→迷你条→播放页”的成环入口）。
     val onPlayerOrLogin = destination?.hierarchy?.any {
         it.hasRoute<PlayerRoute>() || it.hasRoute<LoginRoute>()
@@ -79,33 +89,20 @@ fun MainTabsScaffold(
         !onPlayerOrLogin && navController.hasPlayerInBackStack()
     }
     val showMiniPlayer = !onPlayerOrLogin && !playerBelowTop
-    if (layoutType == NavigationSuiteType.NavigationBar) {
-        Scaffold(
-            modifier = Modifier.nestedScroll(miniPlayerVisibility.connection),
-            bottomBar = {
-                if (inTabs) {
-                    MainBottomNav(pagerState)
-                }
-            }
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                AppRootNavHost(navController = navController, pagerState = pagerState, mainViewModel = viewModel, modifier = Modifier.fillMaxSize())
-                // 悬浮 mini：盖在列表上、不占位，列表从它后面滚过
-                if (showMiniPlayer) {
-                    MiniPlayerOverlay(
-                        navController = navController,
-                        visibility = miniPlayerVisibility,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                    )
-                }
-            }
-        }
-    } else {
-        NavigationSuiteScaffold(
-            navigationSuiteItems = {
-                if (inTabs) {
+
+    // 宽屏导航轨会自己避让起始侧挖孔/系统栏；内容区只需补上结束侧与底部安全区。
+    // NavigationSuiteScaffold 会把导航条/轨自身占用的 insets 从 content 的查询里消费掉，
+    // 所以这里在手机底栏 Tab 页底部为 0（上面已经让出底栏），二级页/横屏则拿到有效安全区。
+    val shellInsets = WindowInsets.systemBars
+        .union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
+    NavigationSuiteScaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(miniPlayerVisibility.connection),
+        navigationSuiteItems = {
+            if (inTabs) {
                 item(
                     selected = isHomeSelected,
                     onClick = homeTabClick,
@@ -154,16 +151,33 @@ fun MainTabsScaffold(
                     colors = itemColors,
                     label = { Text("我的") }
                 )
-                }
-            },
-            layoutType = if (inTabs) layoutType else NavigationSuiteType.None
+            }
+        },
+        layoutType = if (inTabs) layoutType else NavigationSuiteType.None,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(shellInsets)
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                AppRootNavHost(navController = navController, pagerState = pagerState, mainViewModel = viewModel, modifier = Modifier.fillMaxSize())
-                // 平板壳的 mini 条：订阅下沉到独立 composable，壳体（含 NavHost）不再每 500ms 失效。
-                // 手机分支早已这么修（BottomNavWithCenterPlayer.MiniPlayerSlot），这里是漏掉的同一处（REVIEW_REPORT B-03 / R1）。
-                if (inTabs) {
-                    TabletMiniPlayer(
+            AppRootNavHost(
+                navController = navController,
+                pagerState = pagerState,
+                mainViewModel = viewModel,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // 悬浮 mini 条：盖在列表上、不占位，列表从它后面滚过。
+            // 手机底栏模式铺满宽度贴底栏上沿；宽屏模式右下 320dp 卡片。
+            if (showMiniPlayer) {
+                when (layoutType) {
+                    NavigationSuiteType.NavigationBar -> MiniPlayerOverlay(
+                        navController = navController,
+                        visibility = miniPlayerVisibility,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(),
+                    )
+                    else -> TabletMiniPlayer(
                         viewModel = viewModel,
                         navController = navController,
                         modifier = Modifier

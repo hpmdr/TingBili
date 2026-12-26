@@ -1,107 +1,19 @@
 package cn.debubu.tingbili.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.automirrored.filled.ManageSearch
-import androidx.compose.material.icons.automirrored.outlined.ManageSearch
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Text
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import cn.debubu.tingbili.core.media.PlayerManager
-import kotlinx.coroutines.launch
-
-
-
-/** 主页底栏：只剩 4 个 Tab。mini 条已改为悬浮覆盖层（见 [MiniPlayerOverlay]），不再占布局。 */
-@Composable
-fun MainBottomNav(
-    pagerState: PagerState,
-    viewModel: MainViewModel = hiltViewModel(),
-) {
-    val scope = rememberCoroutineScope()
-    val currentPage = pagerState.currentPage
-    val isHomeSelected = currentPage == 0
-    val isFavoritesSelected = currentPage == 1
-    val isHistorySelected = currentPage == 2
-    val isMeSelected = currentPage == 3
-    // M3 默认配色：选中指示块为 secondaryContainer 胶囊
-    val itemColors = NavigationBarItemDefaults.colors()
-    // 搜索 tab 双击回顶（onClick lambda 非组合作用域，helper 必须在外层调）
-    val homeTabClick = rememberHomeTabClick(pagerState, viewModel)
-
-    NavigationBar {
-        NavigationBarItem(
-            selected = isHomeSelected,
-            onClick = homeTabClick,
-            icon = {
-                Icon(
-                    imageVector = if (isHomeSelected) Icons.AutoMirrored.Filled.ManageSearch else Icons.AutoMirrored.Outlined.ManageSearch,
-                    contentDescription = null
-                )
-            },
-            colors = itemColors,
-            label = { Text("搜索") }
-        )
-        NavigationBarItem(
-            selected = isFavoritesSelected,
-            onClick = { scope.launch { pagerState.scrollToPage(1) } },
-            icon = {
-                Icon(
-                    imageVector = if (isFavoritesSelected) Icons.AutoMirrored.Filled.List else Icons.AutoMirrored.Outlined.List,
-                    contentDescription = null
-                )
-            },
-            colors = itemColors,
-            label = { Text("收藏") }
-        )
-        NavigationBarItem(
-            selected = isHistorySelected,
-            onClick = { scope.launch { pagerState.scrollToPage(2) } },
-            icon = {
-                Icon(
-                    imageVector = if (isHistorySelected) Icons.Filled.History else Icons.Outlined.History,
-                    contentDescription = null
-                )
-            },
-            colors = itemColors,
-            label = { Text("历史") }
-        )
-        NavigationBarItem(
-            selected = isMeSelected,
-            onClick = { scope.launch { pagerState.scrollToPage(3) } },
-            icon = {
-                Icon(
-                    imageVector = if (isMeSelected) Icons.Filled.Person else Icons.Outlined.Person,
-                    contentDescription = null
-                )
-            },
-            colors = itemColors,
-            label = { Text("我的") }
-        )
-        }
-}
 
 /**
  * 悬浮 mini 条：盖在内容上，不占布局，列表从它后面滚过。
  * 显隐只做位移+淡出，内容内边距全程不动。
- * 进度 tick（500ms）只重组这个槽位，底栏 4 个 Tab 不再跟着抖；
- * 图片格式只包 mini 条：切格式不连带底栏 Tab 重组。
+ * 进度 tick（500ms）只重组这个槽位，壳层与 NavHost 不再跟着抖；
+ * 图片格式只包 mini 条：切格式不连带壳层重组。
  */
 @Composable
 fun MiniPlayerOverlay(
