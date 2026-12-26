@@ -129,6 +129,7 @@
 
 > 每页模板：定位 → 现状 → 目标布局（S/M/L/H）→ 交互/状态 → 验证要点。
 > H 档若写“2x 单栏回退”，即 `fontScale≥1.5` 时不启用双栏，走紧凑单列。
+> **设计审校补充（2026-12-26）**：每页的审美/Token/组件/竖屏优化/取舍决策/验收补充见 §10；全站 Token、Type Scale、圆角、无障碍与反例清单见 `docs/design/UI_DESIGN_SYSTEM.md`（实现与审查必须同时遵守）。
 
 ---
 
@@ -972,3 +973,245 @@
   - `git status` 确认仅预期改动（`.agents/skills/*` 未跟踪目录保持不入库）。
 - **副作用与设备恢复**：无真机/数据副作用；`temp/` 内日志与控件树证据保留。
 - **遗留/风险/回滚**：`docs/design/UI_DESIGN_REQUIREMENTS.md` 仍为过期历史文档，待 `ui-design-lead` 产出 `UI_DESIGN_SYSTEM.md` 后标注替代关系；本项改动可 `git revert` 回滚。
+
+### [2026-12-26] [全站 UI 设计审计 / 启动阶段] 文档提交（仅 docs）
+- **执行**：UI Design Lead（设计规范与逐页审计；本轮不改业务代码）
+- **文件**：新增 `docs/design/UI_DESIGN_SYSTEM.md`（全站设计系统 v1.0）；修订 `docs/ADAPTIVE_REFLOW_PLAN.md`（§3 增加设计审校指引、新增 §10 全 28 页设计审计与蓝图、本节留痕）；修订 `docs/design/UI_DESIGN_REQUIREMENTS.md`（顶部加"已过时/被取代"提示，保留历史正文）。
+- **改造前状态与问题证据**：
+  - 仅有早期 `UI_DESIGN_REQUIREMENTS.md`（8 页/游客模式，明确"无登录/无评论"），与现 28 页范围冲突且未标注过时；
+  - 无统一 Token 层：`feature/**`、`app/**` 残留 32 处 `Color(0x...)`（`MeScreen.kt:472-478,489`、`LoginScreen.kt:478,509-573`、`AppearanceScreen.kt:287,527,542`、`ImageFormatScreen.kt:107-132` 等）与多处 `Color.White/Black` 媒体/状态硬编码（`HomeScreen.kt:911-913`、`DetailScreen.kt:844-846`、`HistoryScreen.kt:253-272`、`SpaceScreen.kt:616-620`、`PlayerComponents.kt:232`、`TingBiliPlayingChip.kt`）；
+  - 21 处 `fontSize = x.sp`（含 9/10sp 微字：`SpaceScreen.kt:418,620,669`、`SpeedSheet.kt:390`、`QualityScreen.kt:117`、`HistoryScreen.kt:264`、`MeScreen.kt:234,295,365,375,407,560,570`、`PlayerSheets.kt:546` 56/76sp）；
+  - 21 个页面文件统一用 `centeredContentWidth(840.dp)` 单列限宽当宽屏适配（`git grep -n centeredContentWidth`：收藏/历史/详情/评论/收藏夹/我的/各设置页/UP/备份/登录等），L/XL 空间未按信息架构重排；
+  - 圆角/字号/间距魔法数分散（RoundedCornerShape 统计：14dp×16、10dp×7、13/18dp 等不在 Shape Scale；`SettingAccent.kt` 色板内联在组件且未验证动态主题下对比度）；既有 `TingBiliTopAppBar`/`SettingsGroup`/`TingBiliTrackRow`/`TingBiliSlidingSegmentedRow`/`TingBiliStepSlider`/`SheetOverlayHost` 可用但缺 Token 化与统一验收基线。
+- **方案权衡**：
+  - 方案 A：只写设计系统、不逐页审计（依赖实现时再补）→ 不选：无法回答"竖屏/宽屏每页为什么这样、放弃什么"，违反用户"每页留痕可审查"要求；
+  - 方案 B：推翻现有组件另起一套 UI 库 → 不选：与现有 `TingBili*` 组件和主题实现割裂，回归风险大；
+  - 方案 C：**在既有组件与 M3 角色上补齐 Token 层 + 全 28 页逐页审计/蓝图 + 保留历史文档只加过时提示** → 最终选：可增量落地、可单测、可逐页审查。
+- **决策与理由**：
+  1. **色彩/主题 Token 化**：坚持 `TingBiliTheme` 与 `brandedColorScheme`（默认粉派生/动态取色/自定义/AMOLED 纯黑现有行为），禁止业务层硬编码；媒体遮罩、二维码白卡、取色器覆盖层、图片格式插画、主题预览小样、`SettingAccent` 六类例外收敛为命名 Token（系统 §2.4），并给出每条违规的文件:行号替换方案；
+  2. **字阶严格 M3 Type Scale**：清除 9/10sp 与散落 `fontSize`；时间/进度数字用 tabular 样式，倒计时/字幕渲染作为唯一显式样式例外（`TingBiliType.PlayerCountdown`、字幕 `SubtitleStage` 用户字号）；
+  3. **形状/海拔/间距统一**：4/8dp 网格、Shape Scale 4/8/12/16/20/28/full、色调表面优先低阴影（系统 §4）；现有 10/13/14/18dp 逐步归并，R0 建 `TingBiliTokens.kt`；
+  4. **竖屏同样优化**：不等同于"竖屏不动"；逐页给 S 优化（如"关于"品牌头改左对齐横向卡、播放封面/字幕/外观加轻量预览或示意、历史进度 Token 化、登录 Hero 收窄、S 统一页边/字阶/卡片）；
+  5. **宽屏重排沿用已确认 5 项决策**：官方 `material3-adaptive` 优先（冲突用同语义自研 `AdaptiveSplitLayout`）；设置左导航常驻+右子页；播放/视频详情始终可双栏、文本类双栏门控 `fontScale≤1.3` 且 pane≥320dp，2x 回退单列；历史/B 站历史/稍后再看用自适应卡片网格；实施顺序 R0 播放页→R1 详情+评论→R2 我的+设置→R3 列表→R4 其余→R5 全量回归。
+- **改动摘要**：
+  - 新增设计系统：品牌方向、色彩角色与六类例外 Token、Type Scale、间距/圆角/海拔/图标/动效、组件状态（按钮/顶栏/导航/卡片/设置行/分段/滑杆/弹层/Snackbar/三态/封面角标）、S/M/L/H/XL 档位与五类原语（A Supporting / B List-Detail / C Preview+Controls / D Feed-Grid / E 表单工具）、无障碍/安全区/IME/2x 校验、反例清单与 R0 共享组件清单；
+  - `ADAPTIVE_REFLOW_PLAN.md`：§3 加设计审校指引；新增 §10 对 28 页逐页给"审计问题 / 竖屏优化 / 视觉 Token 与组件 / 决策取舍 / 验收补充"（不改历史 §1–§9 正文，只增补）；§9 追加本流水；
+  - `UI_DESIGN_REQUIREMENTS.md`：顶部加已过时/被取代声明，正文保留。
+- **完成效果**：
+  - 全站有了可执行的设计规范与逐页蓝图：每个页面都能对照 §10 回答"现状问题、S 竖屏怎么改、宽屏什么骨架、用哪些 Token/组件、为什么选它、验收查什么"；
+  - R0 实现清单明确：`TingBiliTokens.kt`（Dimens/Shapes/Elevation/Motion/MediaScrim/SelectionBrush/TingBiliType）、`SettingAccentTokens.kt`、`WindowLayout.kt` 扩展（`AppWindowLayout/LocalWindowLayout/resolvePanePolicy` + `AdaptiveLayoutPolicyTest`）、`AdaptiveSplitLayout/PaneHeader/AdaptiveCardGrid/TingBiliStateBlock` 与现有组件 Token 化；随后按 R0 播放页落地。
+- **验证结果**：
+  - 门禁：本轮仅改 docs，无代码/构建/单测/lint 变化，无需跑 Gradle；文档交叉引用核对：`UI_DESIGN_SYSTEM.md` ↔ `ADAPTIVE_REFLOW_PLAN.md` §3/§7/§9/§10 ↔ `UI_DESIGN_REQUIREMENTS.md` 顶部提示均由相对路径可解析；28 页逐页条目数与 §3 编号 1–28 一一对应；
+  - 证据引用核对：上述问题清单的 `文件:行号` 均来自本轮 `git grep`/源码读取（`Theme.kt`、`Type.kt`、`TingBiliTopAppBar.kt`、`SettingGroup.kt`、`SettingAccent.kt`、`WindowLayout.kt`、`MainTabsScaffold.kt`、`Routes.kt` 及问题页源码）；
+  - 真机/模拟：**未执行**（设计阶段仅文档；真机截图/bounds 验证留待 R0 实现后的 UI 验收）。
+- **副作用与设备恢复**：无真机/数据/构建副作用；未触碰 `git` 操作与业务源码。
+- **遗留/风险/回滚**：
+  - 遗留：Token/组件代码尚未创建（待 R0 compose-ui-dev 实现）；`MeScreen/LoginScreen/AppearanceScreen` 硬编码清单需在 R2 触及页面时清零，R5 全量 `git grep` 复查；`UI_DESIGN_SYSTEM.md` 需在 R0 PoC 确认 adaptive 官方 scaffold 兼容性后回写"自研 vs 官方"最终结论；
+  - 风险：设计系统新增 Token 与现有组件 API 差异需 compose-ui-dev 保持调用兼容，避免大范围重写；`SettingAccent` 对比度单测可能暴露个别色值需调整（需按 UI Design Lead 复核）；
+  - 回滚：本轮仅文档改动，可 `git revert` 对应 docs 提交回退；不涉及代码/资源/配置回滚。
+
+
+---
+
+## 10. 逐页 UI 设计审计与蓝图（28 页 · UI Design Lead，2026-12-26）
+
+> 本节是 §3 的**设计审校补充**（布局矩阵、状态归属仍以 §3 为准；冲突处以本节的设计决策为准并需按 §8 留痕）。
+> 规范来源：`docs/design/UI_DESIGN_SYSTEM.md`（下称「系统」）§2 色彩 Token、§3 字阶、§4 间距/圆角/动效、§5 组件、§6 五类原语、§7 无障碍。
+> 每页字段：**审计问题**（现状审美/竖屏/证据）→ **竖屏 S 优化** → **视觉/Token/组件** → **设计决策与取舍** → **验收补充**。
+> 优先级：R0 播放页；R1 视频详情/评论/评论详情；R2 我的+设置（5–16）；R3 列表（3,4,17–21）；R4 首页/推荐词/UP/备份/登录（1,24–27）；R5 全量回归与 Token 收敛。
+
+### 10.1 首页（推荐/搜索）`feature/home/HomeScreen.kt`
+- **审计问题**：卡片时长角标写死 `Color(0x99000000)`/`Color.White`/9sp（`HomeScreen.kt:911-913`）；搜索区与网格都用 `centeredContentWidth()` 默认 840dp（`:359`、`:609`）但网格本身满宽，L/XL 对齐基准不一致；XL 无列数上限易过密；S 头部品牌字+搜索两行偏高、滚动收缩时可能有跳动感。
+- **竖屏 S 优化**：统一页边 16dp、网格 12dp gutter；搜索框改 tonal 胶囊（`surfaceContainerHigh`、圆角 full、高 44dp + 48dp 触达）；头部收缩把品牌字收为小号标题（`titleLarge`→`titleMedium`）而非硬淡出；首屏 2 列在 407dp 下卡宽约 181dp（≥156）不挤；定位按钮贴网格右缘。
+- **视觉/Token/组件**：`AdaptiveCardGrid`（`GridCells.Adaptive(168.dp)`，XL 封顶 6 列）；卡片 `surfaceContainerLow` 圆角 20dp 或纯图+文字无卡片描边二选一（全站 Feed 统一为**无边框，封面 12dp 圆角 + 文字直接落在 surface**，避免"每块都是卡片"）；标题 `titleMedium` 2 行、meta `bodySmall onSurfaceVariant`；角标 `MediaScrimMedium` + `labelSmall`；空/错态 `TingBiliStateBlock`。
+- **设计决策与取舍**：保留自适应网格而非固定列（理由：官方 Feed 原语/容器约束）；拒绝把卡片全加边框（显老气）；拒绝搜索框固定 840 与网格脱节——L 搜索框与网格同宽居中（max 840），XL 网格 1280 居中、搜索框保持 840 不拉长。
+- **验收补充**：浅/深/AMOLED/自定义色下卡片文字对比度；2x 标题 2 行省略、卡高自然增长；Duration 角标字号 = `labelSmall`（11sp）无 9sp；H 一屏见搜索行 + ≥1 行卡片。
+
+### 10.2 播放页（全屏播放）`feature/player/PlayerScreen.kt` + `PlayerLayout*.kt`
+- **审计问题**：右窗仅歌词，章节/信息/更多仍靠弹层（§3 现状）；H 左栏塞辅助 5 键导致高度预算紧；`PlayerSheets.kt:546` 倒计时 56/76sp 硬编码、`PlayerComponents.kt:232` 黑底 0.35 散落；S 竖屏封面 + 字幕 + 进度 + 5 键顺序虽可用，但封面最大 320dp 与字幕区节奏可更统一。
+- **竖屏 S 优化**：封面改为 `min(宽×0.72, 300dp)` 圆角 24dp（`xxLarge`）带 `primary` 低透明度环境底色；章节标题 `titleLarge` 2 行、UP `bodyMedium`；字幕区可视高保证 ≥2.5 行（当前行 `titleMedium/primary`）；进度条与 5 键同宽内缩 8dp；辅助栏（定时/章节/倍速/音质/信息）统一 `surfaceContainerLow` 圆角 20dp 分组，不再散落；底部严格 `MiniPlayerClearance`（播放页无 mini 但保安全区）。
+- **视觉/Token/组件**：播放页是全 App 唯一允许 Expressive 焦点：主播放键 64dp `primary` 圆、其余 4 键 48dp；进度条 `primary` + 缓冲 `primary.copy(0.32)` + 轨 `onSurface.copy(0.16)`；`TingBiliType.PlayerCountdown`（45sp，宽屏可选 57sp）替代 56/76sp；媒体遮罩统一 `MediaScrim*`；右栏 Tab 用 `SecondaryTabRow`/40dp H 紧凑版，`PaneHeader` 关闭/收起；歌词当前行 `primary` + `lyricSweepSung` 保留。
+- **设计决策与取舍**：采用 Supporting pane 2.0（左主区 + 右 Tab 歌词/章节/信息）而非"右栏仅歌词 + 弹层"（信息密度/行业对照 YouTube Music/PiliPlus）；H 采用 media console 单屏布局而非滚动页；拒绝三窗格/把设置塞右栏（定时/倍速仍走 `SheetOverlayHost` 居中弹层，复用现有）；折叠/L→S 保持 Tab 与收起态存 `PlayerViewModel`。
+- **验收补充（R0 重点）**：UI 审查播放页 Token（无 `Color(0x)`/`Color.Black` 除白名单）；H 904×407 左栏封面+章节+进度+5 键全在屏；2x 左栏隐藏次要行、播放键仍 48dp、右栏可滚；Tab 切换/收起/旋转保态；cutout rotation1/3；顶层不订阅 `progressUi`；弹层走同窗口宿主。
+
+### 10.3 收藏 Tab `feature/favorites/FavoritesScreen.kt` + `FavoriteCards.kt`
+- **审计问题**：单列 840 限宽（`FavoritesScreen.kt:189`）；S 下收藏卡信息行多（名称/集数/进度/来源/日期）且进度行主色细、层级偏平；排序/拖拽/定位按钮与卡片视觉未统一；"我的最爱"/B 站入口/文件夹/BV 混排缺少来源视觉标签。
+- **竖屏 S 优化**：卡片统一 `surfaceContainerLow` 圆角 20dp、无外边框；封面 72dp→80dp 圆角 12dp；标题 `titleMedium` 2 行；进度行 `primary` `bodySmall` + 4dp 细条；来源标签 `labelSmall` 用 `surfaceContainerHighest` 胶囊（不额外强调色）；排序态显示拖拽把手 48dp 热区与"完成排序"主按钮；顶栏紧凑 meta "N 个收藏夹 · N 个 BV"。
+- **视觉/Token/组件**：L/H 复用 List-Detail：左目录 340–360dp（H 300）行高 56/48dp、选中 `TingBiliSelectionBrush` + 左侧 3dp `primary` 指示；右栏 `PaneHeader` + 复用 `FavoriteFolderPane`；空态 `TingBiliStateBlock`；排序拖拽只作用左栏。
+- **设计决策与取舍**：选 List-Detail（目录↔文件夹内容层级天然）而非卡片网格（网格无法承载排序+子内容）；拒绝在宽屏把目录做成 2 列卡片（失去主从关系）；H 2x 回退单列路由，保当前选中 id。
+- **验收补充**：左栏选中高亮 + 右栏切换；返回先收右栏；删除/重命名弹层居中且取消不落库；2x 左栏行高自然增长；无硬编码色/字号。
+
+### 10.4 历史 Tab `feature/history/HistoryScreen.kt`
+- **审计问题**：进度轨道/角标/百分比写死 `Color.White/Black` 与 10sp/12sp（`HistoryScreen.kt:253-272`）；"清空"当前无二次确认（§3）；单列 840 宽屏浪费；S 行信息（书名/章节/UP/日期/进度/删除）密集但缺视觉分组；日期分组头弱。
+- **竖屏 S 优化**：行使用 **无卡片列表**（背景 surface + 分隔 `outlineVariant 0.55`）或轻卡片二选一——统一采用**圆角 16dp `surfaceContainerLow` 卡片行**与收藏/搜索列表拉开身份；封面 136×72 圆角 12dp；标题 `titleMedium` 2 行；章节/UP `bodySmall` 2 行内；日期 `bodySmall` 放进度右；进度条 4dp `primary` 轨 `outlineVariant`（不再白色）；删除图标 48dp 热区、`contentDescription="删除记录"`；日期头 `labelLarge onSurfaceVariant` + 粘性；清空改 `TingBiliConfirmDialog`。
+- **视觉/Token/组件**：L/H 改 `AdaptiveCardGrid`（min 340dp，L 2–3 列、XL 3 列封顶；H 824 宽 2 列紧凑卡）：卡片封面 16:9 或 104×58 紧凑、标题 2 行、meta 1 行；日期头全宽 item；`MediaScrimStrong` + `labelSmall` 用于封面百分比/时长。
+- **设计决策与取舍**：采用自适应卡片网格而非 List-Detail（历史无"列表→详情"子层级，点击即续播）；拒绝 M 720 也硬拆 2 列（保持单列减少扫描跳跃）；2x H 回退 1 列。
+- **验收补充**：412/720/904/1280 列数 1/2/2/3；清空取消不删、确认后空态；卡片无写死黑白；百分比 `labelSmall`；滚动位置/分组/旋转保持。
+
+### 10.5 我的 `feature/mine/MeScreen.kt`
+- **审计问题**：四宫格两项写死紫/琥珀 hex（`MeScreen.kt:472-478`）、卡片容器手写 `#121212/#1E1E1E`（`:489`）；7 处散落 22/20/14/13/12/10sp（`:234,295,365,375,407,560,570`）；S 渐变头 + 四宫格 + 长设置列表视觉重量集中在上半屏；L 单列 840（`:138`）大块留白。
+- **竖屏 S 优化**：头部渐变改为 `primaryContainer`→`surface` 柔和渐变（角色参与，动态色/纯黑自动跟），头像 64dp 圆 + `outlineVariant` 描边；四宫格卡统一 `surfaceContainerHigh` 圆角 20dp、图标底统一 `TingBiliAccentContainer`（四项同配方不同 accent）；设置行统一 `SettingRow` 图标底；收听时长/登录状态用 `bodyMedium`，删除手写 sp；退出/登录卡独立 `surfaceContainerLow`；底部 `MiniPlayerClearance`。
+- **视觉/Token/组件**：L/XL `SettingsWorkspace` 左栏 300–360dp（H 228–240）：紧凑资料 + 四宫格 2×2 + 5 类设置导航 + 退出卡；右栏 `surface` 上的概览仪表盘（卡片 `surfaceContainerLow` 圆角 20dp、标题 `titleMedium`、摘要 `bodyMedium/bodySmall`、右侧箭头）；导航当前项高亮用 `TingBiliSelectionBrush`。
+- **设计决策与取舍**：采用左导航常驻 + 右概览/子页（用户确认，对照 Android Settings）；拒绝把设置行保留单列 840（浪费 L 空间）；拒绝给四宫格四种写死色（与动态主题冲突，统一配方保留 accent 分类）。
+- **验收补充**：5 个分类入口高亮/返回概览；右栏摘要与各设置页一致；无 `Color(0x)`/`fontSize=sp`；深色/AMOLED/自定义色头部渐变可读；2x H 回退单列。
+
+### 10.6 播放设置 `feature/mine/SettingsScreen.kt`
+- **审计问题**：单列 840 三组纵排（`:128`），L 右栏 ~920dp 时行宽过长；开关/滑杆/单选组件已统一但分组间距与标签层级偏弱；H 顶栏与滚动行为需统一 40dp 常驻。
+- **竖屏 S 优化**：保持现有顺序与全部文案；分组 `SettingsGroup` 20dp 圆角、组间 24dp；`SettingSectionLabel` 用现有 `labelLarge` + 8dp 起始对齐卡片内文字；行副标题 `bodyMedium onSurfaceVariant` 自然换行；步长行滑杆与值对齐，2x 下值 2 行省略。
+- **视觉/Token/组件**：L 宽内容（容器 ≥720dp）右栏内**两列分组**（左：播放行为/步长/字幕/封面/随机循环/默认音质；右：播放页体验/通知栏/睡眠偏好/解码/解码器入口），两列间距 16dp，各自自然高度 + 页面单滚动；H 右栏 584 单列滚动；步长弹层 `TingBiliCenteredDialog`。
+- **设计决策与取舍**：采用分组两列而非把 3 组变 Tab（减少跳转、保持一次看全）；拒绝在 H 584 宽拆两列（每列 <340dp，控件挤压）；不新增/删除任何设置语义与文案。
+- **验收补充**：L 两列无截断、解码器入口可点；H 单列底部不被 mini 遮；步长弹层横竖/2x 可达、取消不改；开关测试后恢复原值。
+
+### 10.7 外观 `feature/mine/AppearanceScreen.kt`
+- **审计问题**：预览小样 `#26262E`/纯黑/`#333333`/白色描边写死（`:287,294,299,304,409,527,542`）；HSV 覆盖层 `Color.White/Black` 未 Token 化（`:475-476,526`）；单列 840 无实时预览（`:111`）；S 深色模式分段/双卡/主题色三卡之间层级可更清晰。
+- **竖屏 S 优化**：分段统一 `TingBiliSlidingSegmentedRow`（3 项深色模式）；深色风格双卡高度一致、选中 `1dp primary` 边 + `primaryContainer` 小勾；主题色三卡色板圆 + 名称 `labelMedium`，选中外环 `2dp primary`（`onPrimary` 间隔）；三项之间 24dp 分组节奏；自定义取色浮层保持居中、底部取消/应用 `FlowRow`。
+- **视觉/Token/组件**：L 宽内容「预览 + 控件」：左 38% 粘性**实时主题预览卡**（必须用当前 `MaterialTheme.colorScheme` 渲染：迷你顶栏/示例卡/分段/进度条/迷你条，含深色风格与主色变化，不写死任何 hex）；右 62% 控件列滚动；取色浮层沿用居中（`PickerOverlay*` Token 封装）；预览卡圆角 20dp 落在 `surfaceContainerLow`。
+- **设计决策与取舍**：采用实时预览+控件（对照官方 Preview/Controls 与用户要求"主题所改即所见"）；拒绝把取色器内联进右栏（改动面大、小窗/2x 风险，先保留居中浮层）；拒绝写死预览色（会与动态取色/自定义色产生"所见非所得"）。
+- **验收补充**：预览卡随深色/AMOLED/风格/主题色实时变化且无硬编码；取消不改主题；旋转/2x 分段不裁切；自定义极亮/极暗 seed 下预览文字可读。
+
+### 10.8 存储与缓存 `feature/mine/StorageSettingsScreen.kt`
+- **审计问题**：单列 840（`:90`），用量卡与清理操作上下分离；"刷新统计"在页底需滚动才见（§3）；危险区与普通清理行视觉区分不足；用量三段条颜色若硬编码会脱离主题。
+- **竖屏 S 优化**：用量卡置顶 + 右上角 48dp 刷新图标（`contentDescription="刷新统计"`）；总占用大数字 `headlineSmall`（tabular）；三段条用 `primary`/`secondary`/`tertiary` 及对应 `*Container` 图例；清理行保留三行但每行明确当前占用 `bodySmall`；危险区用 `errorContainer.copy(0.35)` 底 + `error` 文字圆角 16dp，与上一组 ≥24dp 间隔；上限行值 2 行省略；`MiniPlayerClearance`。
+- **视觉/Token/组件**：L 宽内容「总览 + 操作」：左 38% 粘性用量总览卡（`surfaceContainerLow` 20dp）；右 62% 分别清理 + 共用上限 + 危险区 + 说明；确认/上限弹层 `TingBiliCenteredDialog`；H 右栏 584 单列，左用量卡可缩为顶部摘要？按 §3 保留左 38%。
+- **设计决策与取舍**：选摘要/操作双栏（官方 Preview/Controls 变体）而非单列 840；拒绝把危险区放同卡底部（误触风险）；不改变清理语义/上限档位。
+- **验收补充**：L 并排可滚、刷新/清空可达且不被 mini 遮；全部清空只点取消；上限弹层横竖/2x 可选/取消；空缓存显示正常无 NaN/溢出。
+
+### 10.9 其他设置 `feature/mine/GeneralSettingsScreen.kt`
+- **审计问题**：3 个入口行单列 840（`:66`）在 L 大量留白；S 纯文本行缺少图标分类与状态值视觉；副标题/值层级弱。
+- **竖屏 S 优化**：3 个入口改为**分组内 `SettingRow`**（保留现有图标底/标题/副标题/当前值/箭头），副标题 `bodyMedium`、当前值 `bodyMedium onSurfaceVariant` 右侧 160dp 上限；组间 24dp；2x 下副标题自然换行、值 2 行省略。
+- **视觉/Token/组件**：L 宽内容（≥560dp）三张入口卡 `FlowRow`（minCell 220dp，圆角 20dp `surfaceContainerLow`）：左图标容器（`SettingAccent`）+ 标题 `titleMedium` + 状态值 `bodyMedium onSurfaceVariant` + 副标题 `bodySmall` + 右上箭头；H 584 右栏自适应 2+1 或 3 列；2x 换行/滚动。
+- **设计决策与取舍**：宽内容改用入口卡（视觉层次/可扫读，对照系统设置入口卡）而非纯列表；H 584 用 FlowRow 自适应而非固定 3 列（保证 2x 不裁切）；不新增入口。
+- **验收补充**：L/H 三卡完整可点；2x FlowRow 换行不重叠；点击进入各三级页；无硬编码色/字号。
+
+### 10.10 B 站图片格式 `feature/mine/ImageFormatScreen.kt`
+- **审计问题**：三张场景插画写死 15 个 hex（`:107-132`），虽属插画但缺命名 Token 与明暗规范；单列 840（`:73`）宽屏视觉被拉散；S 卡片选中态与下方详情连接弱。
+- **竖屏 S 优化**：1x 三张横排（宽约 108dp）、2x 2+1 换行；卡片圆角 16dp，选中 `2dp primary` 边 + 右上角勾，未选 `1dp outlineVariant`；下方 `ImageFormatDetail` 统一 `surfaceContainerLow` 圆角 20dp、标题 `titleMedium`、体积 `titleMedium primary`、标签 `labelSmall`；底部提示 `bodySmall onSurfaceVariant`。
+- **视觉/Token/组件**：插画色收进 `FormatIllustration*`（`IllustrationTokens.kt`，固定明暗两套，只做装饰）；L 宽内容「预览 + 选择」：左 52% 大预览卡 + 详情，右 48% 三张纵向单选卡（`surfaceContainerLow`、选中左边 3dp `primary`/边框），点选即时联动；H 584 走单列紧凑顶栏 40dp。
+- **设计决策与取舍**：插画不强行改主题色（保持 AVIF/WebP/JPEG 三种风格辨识度），但必须 Token 化+明暗两套并注明仅装饰；拒绝在 H 584 强行左右分（<720dp 不满足预览+控件最小宽）。
+- **验收补充**：L 点选联动、选中态明确；S 2x 2+1 不裁切；提示完整；三套主题下插画周围卡片/文字走主题 Token。
+
+### 10.11 关于 `feature/mine/AboutScreen.kt`
+- **审计问题**：单列 840（`:108`）；S 品牌头居中堆叠（图标 72 + 文案）占高、显早期风格；免责声明长文在 L 与操作按钮混排。
+- **竖屏 S 优化**：品牌头改**左对齐横向卡片**（图标 56dp 圆角 16dp + 名称 `titleLarge` / 版本 `bodySmall onSurfaceVariant`），落 `surfaceContainerLow` 圆角 20dp，减少居中空屏（视觉调整，不改文案）；更新组/链接组用 `SettingGroup`；免责声明 `bodySmall` 行宽自然；链接行保留图标底与箭头。
+- **视觉/Token/组件**：L 宽内容「品牌操作左 + 声明右」：左 36% 粘性品牌卡（`surfaceContainerLow`）+ 更新组 + 链接组；右 64% 声明滚动，行宽 ≤600dp；更新弹窗 `UpdateAvailableDialog`/`TingBiliCenteredDialog` 居中可滚；H 584 单列 40dp 顶栏，链接可滚到。
+- **设计决策与取舍**：S 品牌头由居中改左对齐横向（更现代、省高度、与全站左对齐文本一致）；L 选左右粘性/滚动（声明长文不夹在按钮间）；不新增外链或更新行为。
+- **验收补充**：L 两栏独立滚动；S 品牌头在 2x 不裁切；更新弹窗横竖/2x 按钮可达、取消正常；外链不实际触发下载。
+
+### 10.12 默认音质 `feature/mine/QualityScreen.kt`
+- **审计问题**：徽章写死 `fontSize = 10.sp`（`:117`）；单列 840（`:63`）；三档 radio 行 trailing 徽章与副标题信息重复；S 说明与列表层次可更清晰。
+- **竖屏 S 优化**：保留 radio 列表（单列 max 640）；徽章改 `labelSmall`（11sp）`primaryContainer`/`SettingAccent` 底 + 20dp 高胶囊（内边距 6×2）；行标题 `bodyLarge Medium`、说明 `bodyMedium onSurfaceVariant`；分组说明脚注 `bodySmall` 与列表 12dp；2x 徽章/文字换行不挤压。
+- **视觉/Token/组件**：L 宽内容（≥620dp）三张等宽可选卡 `FlowRow`（minCell 220dp）：大标题（高品质 192K）`titleMedium` + 徽章 + 一句话说明；选中 `2dp primary` 边 + radio 点；H 584 走紧凑 radio 行（卡宽不足）。
+- **设计决策与取舍**：宽内容改三卡（视觉对比更强、符合系统"选择卡"模式）而非单列 radio；H 584 保留 radio（避免 220dp 最小卡在 584 宽只能 2 列造成落单）；不改音质语义。
+- **验收补充**：L 点选即时高亮，说明/徽章不裁切；无 10sp；S/H 单列可点；2x 换行不重叠。
+
+### 10.13 播放封面 `feature/mine/CoverSettingsScreen.kt`
+- **审计问题**：单列 840（`:70`）无任何视觉化说明，用户需读文字理解"BV 封面 vs 多 P 首帧"；条件开关（单 P 仍用 BV 封面）出现/隐藏时布局跳动缺提示；S 层级平。
+- **竖屏 S 优化**：顶部加紧凑**示意卡**（高约 96dp，`surfaceContainerLow` 圆角 16dp，内含两张 16:9 主题色占位缩略图："BV 封面：所有分 P 同一张" / "首帧：多 P 各不相同"，不使用网络图），选中模式对应描边高亮；下方 radio 组 `SettingsGroup` + 条件开关行 + 说明 `bodySmall`；开关显隐用 `AnimatedVisibility` 轻过渡且不改变滚动锚点。
+- **视觉/Token/组件**：L 宽内容「预览 + 控件」：左 44% 粘性示意卡（随模式/单 P 开关联动，高亮/说明变化），右 56% 来源 radio 卡 + 条件开关 + 说明；H 584 单列（保留小示意图或按 §3 省略）；说明文字用主题色，不写死。
+- **设计决策与取舍**：S 也加轻量示意图（小成本显著降低理解成本，符合"预览+控件"原语的降级形态）；拒绝加载真实网络封面（避免网络依赖/闪烁）；H 584 不强行左右分。
+- **验收补充**：切模式/开关时示意与控件即时联动；条件开关状态旋转保持；无网络请求副作用；2x 文案不裁切。
+
+### 10.14 字幕设置 `feature/mine/SubtitleSettingsScreen.kt`
+- **审计问题**：全站最长设置页（`:92` 单列 840）；滑杆/分段多，S 下分组界限需清晰；无实时预览（宽屏大留白）；说明文案多易显"工程感"。
+- **竖屏 S 优化**：保持现有分组与文案，统一 `SettingsGroup` + `SettingSectionLabel`；滑杆行统一 `SettingSliderRow`（图标 34dp、值右对齐、2x 自然换行）；段组间距 24dp；过渡/边缘淡入/逐字等高级项可放在靠后分组；顶栏紧凑；不新增控件。
+- **视觉/Token/组件**：L 宽内容（≥720dp）「实时预览 + 控件」：左 40% 粘性预览卡（`surfaceContainerLow` 20dp，用现有字幕渲染/`MiniLyricCard` 示例 4–6 行，实时应用播放模式/字号/行距/锚点/范围/缩放/渐变/边缘淡入/逐字扫光/偏移，含当前行位置辅助线）；右 60% 分组滚动；预览文字颜色遵循字幕反色/主题规则，不写死；H 584 单列滚动。
+- **设计决策与取舍**：选实时预览（用户要求所见即所得；字幕参数无预览极难调）；拒绝在 S 顶部加预览（最长页再加高度会挤占控件，先保 S 滚动效率）；滑杆拖动即写沿用现有 VM 持久化语义，不新增"应用"按钮。
+- **验收补充**：L 改任意项左预览即时变；H/2x 滑杆/分段不截断；旋转保持值与滚动；测试后恢复原值；预览与播放大字幕口径一致。
+
+### 10.15 随机与循环 `feature/mine/ShuffleRepeatSettingsScreen.kt`
+- **审计问题**：两组 radio/switch 单列 840（`:68`）极空；概念（随机方式 vs 播完怎么办）缺少并列关系；S 纯列表略平但可用。
+- **竖屏 S 优化**：两组用 `SettingsGroup`（20dp 圆角），图标底用 `SettingAccent` 分类；标题 `bodyLarge Medium`、脚注 `bodySmall onSurfaceVariant`；两组间距 24dp；行 min 56dp；保持全部现有文案。
+- **视觉/Token/组件**：L 宽内容（≥620dp）两张等宽概念卡（左"随机方式"/右"播完怎么办"），`surfaceContainerLow` 圆角 20dp、卡内标题 `titleMedium` + 图标；H 584 单列滚动，2x 卡内文字换行。
+- **设计决策与取舍**：宽内容改双概念卡（呼应"两者耦合、同屏可见"语义，提升扫读）；H 584 不拆双卡（防窄列）；不改默认值/开关语义。
+- **验收补充**：L 两卡并排完整；切换 radio/开关即时生效（测试后恢复）；S/H 脚注完整不截断。
+
+### 10.16 本机音频解码器 `feature/mine/AudioDecodersScreen.kt`
+- **审计问题**：`LazyColumn` 单列 840（`:64`），"重新读取"在最底，35 项需滚很久；tag 限 160dp 两行；介绍/计数/加载态层级平。
+- **竖屏 S 优化**："重新读取"移到**顶栏 action**（48dp 图标/文字按钮，`contentDescription="重新读取"`），列表底部可选保留次按钮；介绍 `bodySmall onSurfaceVariant`、计数 `labelLarge`；每行：名称 `bodyLarge Medium`、mime `bodySmall onSurfaceVariant`、tag `labelSmall` 最多 2 行（`widthIn(max=160dp)`，2x 省略）；加载/空/错误用 `TingBiliStateBlock`/行内错误；`MiniPlayerClearance`。
+- **视觉/Token/组件**：L 宽内容（≥720dp）「摘要操作左 + 列表右」：左 280–320dp 信息面板（`surfaceContainerLow` 卡：说明、共 N 项、硬解/软解统计、`Button` 重新读取、截断提示）；右弹性 `LazyColumn` 行；H 584 单列但顶栏 action 仍可达。
+- **设计决策与取舍**：操作前置（顶栏/左面板）解决"要滚到底"痛点；拒绝分页/搜索（诊断列表 200 行，增加功能超范围）；tag 保持 2 行截断防 2x 撑爆行高。
+- **验收补充**：不滚动即可重新读取并见 loading/更新；L 左按钮与右列表独立滚动；35 项滚动顺滑无 ANR；2x 行不重叠；mini 避让。
+
+### 10.17 B 站收藏 `feature/favorites/BiliFavoritesScreen.kt`
+- **审计问题**：单列 840（`:150`）；已登录列表与收藏夹详情串成两级路由，宽屏无法并排；未登录门禁 `BiliAccountUi.kt:235` 限宽 840 居中（S 可接受，L 双栏中需居中门禁卡）；分区标题/文件夹卡层级可更清晰。
+- **竖屏 S 优化**：未登录门禁用居中 `surfaceContainerLow` 卡（宽 ≤420，图标 `primaryContainer` 圆 + 标题 `titleMedium` + 说明 + 主按钮）；已登录列表行统一 `surfaceContainerLow` 圆角 16dp 或分组行，稍后再看入口置顶带图标底；文件夹行：名称 `bodyLarge Medium`、数量 `bodyMedium onSurfaceVariant`、箭头；刷新顶栏 48dp；空/错态 `TingBiliStateBlock`。
+- **视觉/Token/组件**：L/H List-Detail：左 340–360dp（H 300）目录（稍后再看入口 + 分区标题 + 文件夹/卡，选中 `TingBiliSelectionBrush`）；右 `PaneHeader`（收藏夹名 + 数量 + 刷新）+ 复用 `BiliVideoList` + 定位当前；未登录时门禁居中右栏/整页；底部 mini 避让。
+- **设计决策与取舍**：选 List-Detail（目录→视频列表是典型主从）；拒绝把目录做大卡片网格（左栏 340dp 下卡片收益低）；复用 `BiliFavDetailPane` 避免两套列表样式漂移；2x H 回退单列路由。
+- **验收补充**：左右并排、切换文件夹右栏加载正常；未登录门禁居中；H 1x/1.3x 可滚；2x 回退；不修改 B 站数据。
+
+### 10.18 B 站收藏夹详情 `feature/favorites/BiliFavDetailScreen.kt`
+- **审计问题**：单列 840 列表，与收藏目录割裂；从目录进入后宽屏无法同时看目录与视频列表；顶栏标题+返回与 `PaneHeader` 关系需明确；错误/空态块样式未统一。
+- **竖屏 S/M 优化**：保持单列 max 720；顶栏标题 `titleLarge` + 返回；`BiliVideoList` 行统一：封面 120/136dp 圆角 12dp、标题 `titleMedium` 2 行、UP/时长 `bodySmall`；空态"该收藏夹暂无视频"用 `TingBiliStateBlock`；错误加重试按钮；底部 `MiniPlayerClearance`。
+- **视觉/Token/组件**：L 宽 `List-Detail`：左栏复用 B 站收藏目录（340dp，H 300），右栏 = 本页视频列表（`PaneHeader` 收藏夹名 + 数量 + 刷新 + 定位当前）；宽窗点击左栏页内切换不 push 多层；H 行紧凑 52dp；2x 回退单列详情带返回。
+- **设计决策与取舍**：与 10.17 同一套 List-Detail 与目录组件（路由复用，保持返回栈浅）；拒绝独立页仍单列限宽（概念上仍是目录-详情）；分页/刷新加载后回顶提示沿用现有 VM。
+- **验收补充**：L 切换收藏夹右栏正确加载、分页正常；H 列表可滚、定位按钮不被 mini 遮；深链/独立打开返回正常；2x 单列；不产生收藏数据变更。
+
+### 10.19 B 站历史 `feature/mine/BiliHistoryScreen.kt`
+- **审计问题**：未登录门禁 + 已登录单列 840 `BiliVideoList`；B 站历史是纯平坦列表，无详情层级，宽屏单列浪费；空态"暂无 B 站历史"与门禁样式需统一。
+- **竖屏 S 优化**：顶栏标题 + 返回；未登录门禁/空态/错误统一 `TingBiliStateBlock`（居中、图标 `primaryContainer` 圆、说明与现有文案一致）；已登录仍单列紧凑行（封面 120×68 圆角 12dp、标题 2 行、UP/时长 meta）；`MiniPlayerClearance`。
+- **视觉/Token/组件**：L 改 `AdaptiveCardGrid`（min 340dp，XL 封顶 3 列）：卡片 `surfaceContainerLow` 圆角 16dp、16:9 封面 + 标题 2 行 + UP/时长/当前播放标记；H 824 宽 2 列紧凑卡；分页"加载更多"跨全宽底部；mini 避让；2x 回退单列。
+- **设计决策与取舍**：选卡片网格（与历史/稍后再看同构，用户确认；纯列表无主从关系不做 List-Detail）；与 10.20 共用同一 `BiliVideoCardGrid` 组件避免重复；空态/门禁在 L 居中不拉宽。
+- **验收补充**：L 列数随容器 2–3；H 1x 2 列可读；空态/门禁居中不被 mini 遮；分页/定位当前正常；点击进详情；2x 单列不重叠。
+
+### 10.20 稍后再看 `feature/favorites/BiliToviewScreen.kt`
+- **审计问题**：同 B 站历史（单列 840 `BiliVideoList`），是 10.19 同构页，当前两页各自实现易样式漂移；空态"稍后再看是空的"。
+- **竖屏 S 优化**：与 10.19 共用同一行/空态/门禁组件；顶栏返回；封面/标题/meta 字阶与间距完全一致；`MiniPlayerClearance`。（可选统一顶部刷新按 §3 为可选项，不做也行）
+- **视觉/Token/组件**：L/H 与 10.19 完全同构（`AdaptiveCardGrid` 2–3 列、min 340dp；H 2 列；2x 单列）；复用 `BiliVideoCardGrid`；空态/门禁 `TingBiliStateBlock`。
+- **设计决策与取舍**：明确"历史/稍后再看/B 站历史共用一个网格组件 + 一套卡片规格"，而不是三页各写一遍（降低漂移与审查成本）；不新增排序/筛选等未要求功能。
+- **验收补充**：有数据时列数/分页/当前播放标记/定位当前/点击进详情；空态与门禁；H 1x 两列可读；旋转滚动保持；不修改 B 站数据。
+
+### 10.21 收藏夹详情 `feature/favorites/FavoriteFolderScreen.kt`
+- **审计问题**：单列 840，240dp 横幅头 + 全部播放 + 集列表；与收藏目录割裂，宽屏不能同时切文件夹看集；横幅头渐变/封面若手写色易脱离主题；重命名/删除弹层视觉需统一。
+- **竖屏 S 优化**：240dp 横幅（优先 `primaryContainer`/封面 + 渐变罩，无封面时唱片占位，禁止写死渐变粉）→ 名称 `titleLarge`、N 集 · 日期 `bodySmall`；"全部播放"通栏主按钮 `Button` 48dp 高、20dp 圆角；集列表行用 `TingBiliTrackRow`/`FavoriteTrackRow` 统一（序号 `primary`、标题 2 行、上次听到 `primary` 小字）；定位按钮右下避让 mini；重命名/删除 `TingBiliCenteredDialog`/确认框。
+- **视觉/Token/组件**：L/H List-Detail：左栏 340–360dp（H 300）复用收藏目录（含排序入口）；右栏紧凑 header 120dp（H 64dp：72×40 封面 + 名称/集数 + 播放圆钮）→ 集列表 → 定位当前；XL 左 360 + 右内容 max 900 居中不拉满；`MiniPlayerClearance`。
+- **设计决策与取舍**：与 10.3 同一套 List-Detail 与左目录（路由复用）；H 压缩 header 到 64dp 把高度让给集列表；删除/重命名弹层保持同窗口居中，取消无副作用。
+- **验收补充**：L/H 并排切换收藏夹、全部播放/继续播放/集点击、定位当前不被 mini 遮；重命名草稿旋转保持、取消不改；删除确认取消不删；2x 回退单列。
+
+### 10.22 评论 `feature/detail/CommentScreen.kt` + `CommentWidgets.kt`
+- **审计问题**：单列 840（`:137`/`:181`）长评在宽屏行宽偏大（>75 字符风险）；评论→楼中楼是典型主从但宽屏无法并排；排序栏/expand/回复预览视觉层级较平；顶栏与视频标题上下文在矮窗需要补标题。
+- **竖屏 S 优化**：阅读列 max 720dp 居中；顶栏标题 `titleLarge` + 视频副标题 `bodySmall`；排序栏吸顶（`background` + 底分隔，高 44dp/48dp 触达）：总数 `labelLarge onSurfaceVariant` + 热门/最新分段/FilterChip（选中 `secondaryContainer`）；评论项内边距 16dp、头像 36dp、昵称 `labelLarge`、时间 `bodySmall`、正文 `bodyLarge` 行高自然、回复预览盒 `surfaceContainerLow` 圆角 12dp；展开/收起用 `TextButton`；楼中楼入口"共 N 条回复"高 48dp。
+- **视觉/Token/组件**：L List-Detail：左 360–440dp 评论列表 pane（紧凑 pane 标题 + 视频标题 1 行 + 排序 + 列表，选中评论 `TingBiliSelectionBrush` 或左侧 3dp 指示）；右 60% `CommentRepliesPane`（pane 头"评论详情"+ 关闭 X 48dp，楼主全文 + 相关回复 N 条 + 回复列表 + 加载更多）；未选占位图标 + "选择一条评论查看回复"；H 1x/1.3x 左 340/右 484，2x 回退单栏。
+- **设计决策与取舍**：选 List-Detail 路由复用（用户确认，参考 PiliPlus 评论/楼中楼并排）；拒绝宽屏单列 840（长文行宽过长）；未选占位而非自动选第一条（尊重"用户主动点开楼中楼"现有交互），选中 root 存 `SavedStateHandle`；返回先收右栏。
+- **验收补充**：L 点击回复数右栏加载/左栏高亮/位置保持；排序切换语义明确（右栏选中保留或清空需一致并记录）；返回先收右栏；H 1x/1.3x 可读、2x 单栏；继续上滑不提前出现"没有更多评论"。
+
+### 10.23 评论详情（楼中楼）`feature/detail/CommentRepliesScreen.kt`
+- **审计问题**：单列 840（`:125`/`:72`）与 10.22 同构；进入后失去评论列表上下文，宽屏无法左看列表右看线程；楼主全文置顶与回复项层级可拉开；返回栈与定位当前 root 需保证。
+- **竖屏 S 优化**：阅读列 max 720dp；顶栏"评论详情" + 视频标题（矮窗正文补）；楼主全文卡 `surfaceContainerHigh` 圆角 16dp 内边距 16dp（或 `surfaceContainerLow` + 描边），`bodyLarge`；"相关回复共 N 条" `labelLarge onSurfaceVariant`；回复列表项间距 12dp、正文 `bodyMedium`、展开/收起 `TextButton` 48dp；加载更多 footer；`MiniPlayerClearance`。
+- **视觉/Token/组件**：L List-Detail 路由复用：左 360–440dp 评论列表 pane（复用 10.22 左栏，进入定位当前 root 并高亮）；右 60% 本页回复（`PaneHeader` "评论详情"+ 关闭 X，楼主全文置顶 + 回复列表 + 分页）；左栏点击其他评论页内替换右栏 root（路由参数更新，不堆栈）；H 左 340/右 484，2x 单栏；XL 右 ≤720 居中。
+- **设计决策与取舍**：与 10.22 共用左评论列表与 ↓右 pane header 规格；选路由复用 list-detail 而非新三栏（复用既有 VM/返回栈）；关闭/返回 pop 回评论页并保持左栏位置；拒绝在右栏重复显示评论预览盒（楼主全文即上下文）。
+- **验收补充**：L 从评论页进入左栏定位 root、右栏显示楼主+回复；左栏换一条右栏更新；返回先回评论页；H 1x/1.3x 可滚、2x 单栏；长评展开旋转保持；分页/错误/空态居中正确。
+
+### 10.24 首页推荐词 `feature/mine/HomeKeywordsScreen.kt`
+- **审计问题**：单列 840（`:78`）宽屏大量留白；S chips 列表 + 输入行 + 添加 + 说明堆在单滚动，IME 弹起时输入/保存可达性需持续验证；chips 视觉与主题色/删除命中区需统一；草稿状态易误触返回丢失（现有语义需在视觉上提示"保存"可用态）。
+- **竖屏 S 优化**：页顶说明 `bodySmall onSurfaceVariant`；"当前推荐词（N）"卡 `surfaceContainerLow` 圆角 20dp，chips 用 `InputChip`/自定义胶囊（`surfaceContainerHighest` 底、文字 `labelLarge`、删除 icon 18dp + `contentDescription="删除 xxx"`、chips 间距 8dp、`FlowRow` 自动换行）；添加行输入框 `OutlinedTextField` 48dp + 主按钮"添加"（draft 有效才启用）；顶栏"保存" `TextButton` 48dp，draft≠saved 高亮可用；`imePadding` + 滚到输入框。
+- **视觉/Token/组件**：L 宽「左右双卡」：左 56% 当前词卡（标题 `titleMedium` + 数量 + FlowRow chips + 空提示），右 44% 添加卡（输入 + 按钮 + 规则说明 `bodySmall`）；两卡 `surfaceContainerLow` 圆角 20dp，等高自适应，整页单滚动；H 紧凑双卡（左 55/右 45，1.3x 及以下）；2x H 回退单列；IME 弹出时输入/添加/保存可见。
+- **设计决策与取舍**：S 继续单列（表单工具原语），但把 chips 与添加区用卡片分组而非裸列表（视觉层次更清晰）；宽内容采用双卡（与 §3 一致，比单列 840 利用空间）；拒绝把 chips 改下拉多选（改动交互语义/超范围）。
+- **验收补充**：横屏聚焦输入框、添加、保存都在 IME 上方；横竖切换 4 次草稿/输入词保持（复用 B1）；L/H 双卡 chips 可删/加；2x 换行不裁切；不实际保存添加词。
+
+### 10.25 UP 主主页 `feature/space/SpaceScreen.kt`
+- **审计问题**：单列 840（`:146`）；时长角标/标签写死白/黑与 9sp（`:418,616-620,669`）；资料头与作品列表上下堆叠，宽屏无法固定资料同时浏览作品；H 搜索/排序吸顶与资料头占高需压缩；2x 资料统计 FlowRow 需换行。
+- **竖屏 S 优化**：资料头：头像 64dp 圆 + `primaryContainer` 底/描边、名称 `titleLarge`、认证 `labelSmall`、统计 FlowRow `bodySmall onSurfaceVariant`、签名 `bodyMedium` 最多 4 行；吸顶排序/搜索栏高 44/48dp（`background` + 底分隔），排序用 `FilterChip`/分段，搜索图标 48dp；作品行统一：封面 136×72 圆角 12dp、时长角标 `MediaScrimMedium` + `labelSmall`（删除 9sp）、标题 `titleMedium` 2 行、播放/日期 `bodySmall`；分页 footer；`MiniPlayerClearance`。
+- **视觉/Token/组件**：L 宽「左资料 + 右作品」：左 320–360dp 粘性资料卡（`surfaceContainerLow` 20dp，头像 88dp、名称 `titleLarge`、统计竖排/两行、签名完整多行、扩展信息，可卡内滚）；右弹性：吸顶排序/搜索 + 作品**自适应 2 列卡片网格**（min 300dp，16:9 封面 + 时长 + 标题 2 行 + meta，复用统一封面卡视觉）；XL 左 360 + 右 3 列 max 1200 居中；H 左 240–260dp 紧凑资料（头像 56、签名 2 行可滚）+ 右 560dp 单列视频行，**搜索展开时隐藏左资料、搜索栏/结果占满宽**（沿用现有 compactSearch 语义，IME 不被遮）；2x 回退单列。
+- **设计决策与取舍**：选 List-Detail/Supporting 左资料右作品（行业 UP 主/频道页通行；避免每次滚回顶部看资料）；H 搜索全宽（IME 输入优先级）；拒绝在 S 也做左右分（407dp 下不可读）；不新增排序/筛选。
+- **验收补充**：L 资料与作品并排、滚动右栏左资料不动、2 列网格不裁切；H 搜索时输入/关闭在 IME 上方、关闭恢复双栏；1x/1.3x 作品可滚；2x 单列；时长角标无 9sp/写死色。
+
+### 10.26 备份与恢复 `feature/mine/BackupScreen.kt`
+- **审计问题**：单列 840（`:120`）宽屏空；导出/恢复说明与按钮上下堆叠，风险说明（替换会清空本地数据）不够醒目；弹层（预览/替换确认）需统一居中尺寸；S 高风险区需要分组清晰防误触。
+- **竖屏 S 优化**：保持单列 max 720；分组顺序：说明卡（`surfaceContainerLow` 20dp）→ 导出组（含"包含登录信息"开关行 + 警告说明 `bodySmall error` 若有 + Filled 主按钮"导出备份"）→ 恢复组（主按钮/行"导入备份" + 说明 + 风险提示卡 `errorContainer.copy(0.35)` 圆角 16dp、文字 `onErrorContainer`）；按钮 48dp 高；working 时按钮内加载指示、宽度不跳；预览/替换确认弹层 `TingBiliCenteredDialog`（max 560dp 可滚、按钮 `FlowRow` 换行，替换确认 `destructive = true`）。
+- **视觉/Token/组件**：L 宽内容「左右双卡」：左 50% 导出卡（说明 + 登录信息开关 + 导出主按钮），右 50% 恢复卡（导入按钮/行 + "先预览再合并/替换"说明 + 风险提示）；两卡 `surfaceContainerLow` 圆角 20dp、等高；working 状态在卡内；H 双卡并排（1.3x 及以下，左右各约 400dp），2x 或容器 <640dp 回退单列滚动。
+- **设计决策与取舍**：选左右双卡（导出/恢复是两个对等高风险域，分区降低误触）；拒绝把替换确认做成独立危险路由（保持现有弹层语义）；H 640dp 门控防止过窄。
+- **验收补充**：L/H 双卡完整、按钮可点（测试只到系统选择器后取消）；替换确认/预览弹层横竖/2x 按钮不重叠、取消无副作用；2x/窄容单列回退；working 不遮按钮；不实际导出/导入。
+
+### 10.27 登录 `feature/mine/LoginScreen.kt` + `GeetestDialog.kt`
+- **审计问题**：二维码白卡内状态色/边框 9 处写死 hex（`:473,478,509,515-573`）；单列居中 520（`:183`）在 L 仅占中间窄列；S 顶部 Hero 在新用户首屏占高；极验弹层需居中自适应；H IME 下左栏/表单遮挡风险。
+- **竖屏 S 优化**：Hero 收窄为紧凑品牌区（耳机图标 48dp `primaryContainer` 圆 + "登录解锁高音质与字幕" `titleLarge`，减少垂直占位；文案保留）；`LoginCard` `surfaceContainerLow` 圆角 20dp、内边距 16dp；方式切换统一分段（2 项/multi 用 `TingBiliSlidingSegmentedRow` 或 FilterChip 一致）；输入框 `OutlinedTextField` 48dp；二维码白卡保留为 `QrCodeSurface`（`QrCodeBorder` 1dp），卡片内 loading 用 `onSurfaceVariant`、成功 `primary`、失败 `error`（不再写灰/绿/红 hex）；`LocalOnlyHint` `bodySmall onSurfaceVariant`；`imePadding` + 滚动达主按钮；2x 可滚。
+- **视觉/Token/组件**：L 宽「左右双栏」：左 42%（max 420）品牌价值侧栏（`primaryContainer`→`surface` 柔和渐变/组合，耳机图标 + 标题 + "同步收藏 · 历史 · 稍后再看" + 本地凭证提示，不新增功能文案）；右 58% 登录卡 max 480 垂直居中；整页可滚，IME 只影响右侧/整页；极验弹层居中 max 560。H 紧凑双栏左 260–300dp 精简侧栏 + 右卡 max 480、顶栏 40dp；**IME 弹出或 2x 字体时隐藏左栏**，右卡居中/占满宽，QR 148dp 横排或表单可滚；极验居中可取消。
+- **设计决策与取舍**：宽窗双栏提升品牌感与空间利用（对照主流登录页/系统账号页），S 保持单列避免表单拥挤；二维码白卡固定白底是相机识别刚需，但**状态色/边框全部 Token 化**；拒绝在 H 强留左栏（IME/2x 可读优先）。
+- **验收补充**：复用 B4 用例：H 二维码 148dp 首屏完整、Hero/左栏隐藏策略、短信/密码/Cookie 输入与显示密码旋转保持、极验弹层打开/取消/旋转保持、IME 不遮主按钮；L 双栏品牌/表单对齐；无写死状态色；不退出测试账号。
+
+### 10.28 视频详情 `feature/detail/DetailScreen.kt`
+- **审计问题**：单列 840（`:443`）宽屏浪费；时长角标写死 `Color(0x99000000)`/`Color.White` 4dp 圆角（`:837-846`）；封面/标题/UP/统计/双按钮/简介/吸顶 Tab/分P/相关 全竖排，L/H 需双栏；H 矮窗封面 124dp 居中单列虽然可用，但首屏能看到的信息有限；收藏多选/新建弹层需保持选择态。
+- **竖屏 S 优化**：16:9 封面圆角 16dp（`large`）、无硬阴影，底部可选叠 `primary` 低透明度渐变（不写死黑）；标题 `titleLarge` 最多 3 行；UP 行头像 36dp + `UP: 名` `bodyMedium` + 分区/日期 `bodySmall onSurfaceVariant`；统计行 `bodySmall` 用 `·` 分隔；双按钮并排（播放全部 `Button` 权重 1，收藏 `FilledTonalButton`/描边，高 48dp）；简介 `bodyMedium`（可展开）；吸顶 Tab `PrimaryTabRow`/`SecondaryTabRow` 48dp；分P 行用 `TingBiliTrackRow` 统一当前/进度；相关推荐卡片行封面 136×72 圆角 12dp；时长角标 `MediaScrimMedium` + `labelSmall`；定位当前按钮右下避让 mini；收藏多选/新建弹层 `SheetOverlayHost` 居中 max 640dp。
+- **视觉/Token/组件**：L 宽「Supporting 双栏」：**页级顶栏（返回 + "视频详情" + 更多）跨两栏**；左 54–56%（min 420）：封面 16:9 高封顶 ~44% 视口 → 标题/UP/统计 → 播放全部/收藏按钮（可并排固定宽）→ 简介全文（可滚）；右 44–46%（min 400）：吸顶 Tab（分P N / 相关推荐）→ 列表（分P 行当前高亮 `TingBiliTrackRow`，相关推荐行）→ 定位当前（仅分P Tab 且当前不可见时右下）→ mini 避让；两栏独立滚动 + 1dp `outlineVariant` 分隔；分隔线与左右内边距统一 16dp。H 页级 40dp 顶栏 + 下方左右双栏（左 42% ~346dp、右 58% ~478dp，1.3x 及以下）：左紧凑封面 104–112dp + 标题 ≤3 行 + UP 紧凑 + 统计 1 行 + 按钮 + 简介可滚；右吸顶 Tab 36–40dp + 列表 + 定位 + mini 避让；2x 回退单列紧凑；XL 左 56% max 760 + 右 44% max 560 整体居中 1320。
+- **设计决策与取舍**：选 Supporting/双栏而非 List-Detail（左不是列表而是信息舞台，右是分P/相关列表，符合官方 Supporting pane + 行业 PiliPlus/B 站 HD）；双栏采用"页级顶栏跨栏"避免两个全高顶栏；拒绝在 H 单列（首屏效率低）；收藏多选仍居中弹层（一次性操作，不强行侧栏）；Tab 状态存 VM（`selectedTab`），左右滚动独立。
+- **验收补充**：L 左右并排独立滚动、切 Tab 不重置左栏滚动；分P 定位当前/播放/当前行高亮；相关推荐加载/错误重试；收藏多选弹层横竖屏选择不丢、取消无副作用；H 首屏见封面/标题/主按钮或右侧分P；2x 单列回退；旋转保持 Tab/滚动/弹层；cutout/inset；测试不产生收藏/播放副作用。
