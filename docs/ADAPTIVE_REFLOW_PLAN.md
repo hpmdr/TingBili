@@ -1215,3 +1215,26 @@
 - **视觉/Token/组件**：L 宽「Supporting 双栏」：**页级顶栏（返回 + "视频详情" + 更多）跨两栏**；左 54–56%（min 420）：封面 16:9 高封顶 ~44% 视口 → 标题/UP/统计 → 播放全部/收藏按钮（可并排固定宽）→ 简介全文（可滚）；右 44–46%（min 400）：吸顶 Tab（分P N / 相关推荐）→ 列表（分P 行当前高亮 `TingBiliTrackRow`，相关推荐行）→ 定位当前（仅分P Tab 且当前不可见时右下）→ mini 避让；两栏独立滚动 + 1dp `outlineVariant` 分隔；分隔线与左右内边距统一 16dp。H 页级 40dp 顶栏 + 下方左右双栏（左 42% ~346dp、右 58% ~478dp，1.3x 及以下）：左紧凑封面 104–112dp + 标题 ≤3 行 + UP 紧凑 + 统计 1 行 + 按钮 + 简介可滚；右吸顶 Tab 36–40dp + 列表 + 定位 + mini 避让；2x 回退单列紧凑；XL 左 56% max 760 + 右 44% max 560 整体居中 1320。
 - **设计决策与取舍**：选 Supporting/双栏而非 List-Detail（左不是列表而是信息舞台，右是分P/相关列表，符合官方 Supporting pane + 行业 PiliPlus/B 站 HD）；双栏采用"页级顶栏跨栏"避免两个全高顶栏；拒绝在 H 单列（首屏效率低）；收藏多选仍居中弹层（一次性操作，不强行侧栏）；Tab 状态存 VM（`selectedTab`），左右滚动独立。
 - **验收补充**：L 左右并排独立滚动、切 Tab 不重置左栏滚动；分P 定位当前/播放/当前行高亮；相关推荐加载/错误重试；收藏多选弹层横竖屏选择不丢、取消无副作用；H 首屏见封面/标题/主按钮或右侧分P；2x 单列回退；旋转保持 Tab/滚动/弹层；cutout/inset；测试不产生收藏/播放副作用。
+
+### [2026-12-26] [R0 基础设施：Token 层与窗格策略] 待提交
+- **执行**：UI Design Lead（前置设计/规范）、compose-ui-dev（实现）
+- **文件**：新增 `core/ui/.../theme/TingBiliTokens.kt`、`theme/SettingAccentTokens.kt`、`adaptive/WindowLayoutPolicy.kt`、`component/{PaneHeader,TingBiliTabRow,AdaptiveSplitLayout,AdaptiveCardGrid}.kt`、`core/ui/src/test/.../{TingBiliContrastTest,adaptive/AdaptiveLayoutPolicyTest}.kt`；修改 `core/ui/.../component/SettingAccent.kt`、`core/ui/build.gradle.kts`、`app/.../navigation/WindowLayout.kt`、`app/.../MainActivity.kt`、`app/.../navigation/MainTabsScaffold.kt`（注释）。
+- **改造前**：无统一 Token/尺寸/圆角/字阶层；`SettingAccent.kt` 内联 7 组 hex；窗口尺寸判定仅在 app 的 `rememberIsCompactHeight` / `rememberMainNavigationSuiteType` 两个 composable 重复读 `currentWindowAdaptiveInfoV2().windowSizeClass`；无共享双栏/页头/Tab/网格组件；feature 无法访问窗口策略（app 模块不在 feature 依赖链上）。
+- **方案权衡**：
+  - 方案 A：窗口策略/CompositionLocal 留在 `app/navigation/WindowLayout.kt` → 不选：feature 模块不能反依赖 app，R1–R4 页面无法消费；
+  - 方案 B：纯策略与 `LocalWindowLayout` 下沉 `core:ui`，app 的 `WindowLayout.kt` 只保留兼容入口与 `navigationSuiteType()` 映射 → 最终选：符合模块边界（feature 只依赖 core），app 既有调用零破坏；
+  - 方案 C：`adaptive-layout`/`adaptive-navigation` 官方 scaffold 直接接入 → R0 评估后未选为基座：官方 `ListDetailPaneScaffold`/`SupportingPaneScaffold` 自带第二套 pane 导航状态/返回与默认 pane 宽/insets 规则，会与现有单一 `AppRootNavHost` + `TingBiliScaffold` + 动态 mini 避让及播放页“封面按 16:9 高度反推宽度”的 H 几何冲突；先落地同语义 `AdaptiveSplitLayout` 与单点 `resolvePanePolicy`，待后续页面有明确收益时再评估封装官方 scaffold（R0 不新增 adaptive-layout 依赖）。
+- **决策与理由**：
+  - 对齐 `UI_DESIGN_SYSTEM.md` §2.3/§2.4/§3/§4/§6/§8.2：集中 Dimens/Shapes(4/8/12/16/20/28/full)/Elevation/Motion、白名单媒体遮罩、选中配方、tabular/倒计时 Type Token；`Color(0x...)` 仅保留在白名单 Token 文件（`SettingAccentTokens.kt`、`TingBiliTokens.kt`）；
+  - 对比度实测：7 个 accent 浅/深 tint 对其 background 最低 4.60:1（CYAN light），其余 5.08–9.85，全部 ≥4.5，无需调色；
+  - `rememberAppWindowLayout` 用 WindowSizeClass 判 widthClass/heightCompact，并用 `LocalWindowInfo.containerDpSize` 取精确 dp，避免 904dp 窗宽与 824dp 容器宽混用；
+  - `resolvePanePolicy`：高<480dp 仅宽≥600dp 且（`alwaysSplitInCompactHeight` 或 `fontScale≤1.3` 且 `width≥minPane×2+1dp`）→ `CompactSplit`；高≥480dp 仅宽≥840dp 且双 pane 宽≥minPane → `Split`；默认 `minPane=320dp`；
+  - core:ui 新增既有 alias `adaptive.navigation.suite` 与 `androidx.window.core` 依赖（未改版本/未新增第三方），以便调用 `currentWindowAdaptiveInfoV2`。
+- **改动摘要**：新增 Token/策略/共享组件与单测；`SettingAccent.colors()` 委托命名色板但 API/包路径不变；`MainActivity` 单点读取 `rememberAppWindowLayout()` 并通过 `LocalWindowLayout` 下发；`rememberMainNavigationSuiteType`/`rememberIsCompactHeight` 保留委托；无页面行为变化（竖屏默认 Single 不变）。
+- **完成效果**：feature 页面可直接消费 `LocalWindowLayout.current`（`widthClass/heightCompact/panePolicy/fontScale`）；共享 `PaneHeader`（48/40dp、关闭 48dp 热区）、`TingBiliTabRow`（M3 SecondaryTabRow，选中 primary，触控≥48dp）、`AdaptiveSplitLayout`（固定宽或比例+1dp `outlineVariant 0.55` 分隔）、`AdaptiveCardGrid`（列数纯函数+简版网格）可供 R0 播放页与 R1–R4 复用。
+- **验证结果**：
+  - 单测：`./gradlew :core:ui:testDebugUnitTest --no-daemon --console=plain` → PASS（43 tests，含 `AdaptiveLayoutPolicyTest` 全矩阵 412×904 / 600×960 / 720×1280 / 904×407 / 824×367 / 1280×800 / 1600×1000、fontScale 1.0/1.3/1.5/2.0、alwaysSplit、839/840、599/600、479/480 与 `TingBiliContrastTest`）；
+  - 编译：`./gradlew :app:compileDebugKotlin --no-daemon --console=plain` → PASS；
+  - 门禁（`assembleDebug` / 全量相关单测 / `lintDebug` / `perfDebug` / 真机）→ 待 R0 播放页完成后统一执行，届时回填。
+- **副作用与设备恢复**：无真机/数据改动。
+- **遗留/风险/回滚**：官方 material3-adaptive scaffold 接入评估保留到 R1 列表页真实需求再定；`core:ui` 新依赖需在 R0 门禁跑 `perfDebug` 冒烟；本提交可单独 `git revert` 回滚，不涉及数据/路由。

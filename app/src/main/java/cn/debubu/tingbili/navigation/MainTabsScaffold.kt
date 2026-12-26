@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
 fun MainTabsScaffold(
     navController: NavHostController,
     pagerState: PagerState,
-    // 尺寸类决策单点在壳根部（rememberMainNavigationSuiteType），这里只接收结果不重算
+    // 尺寸类决策单点在壳根部（rememberAppWindowLayout），这里只接收结果不重算
     layoutType: NavigationSuiteType,
     viewModel: MainViewModel = hiltViewModel(),
 ) {
