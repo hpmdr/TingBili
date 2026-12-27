@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
@@ -72,7 +73,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -852,9 +857,9 @@ internal fun ChapterSheetContent(
     onSelect: (Int) -> Unit,
 ) {
     // 页内浮层正文：外壳由 SheetOverlayHost 提供
-    // 列表高上限 = 弹窗可用高减头部约110dp，再封顶420dp不变：竖屏与改前一致，横屏矮窗自动收矮不裁底
+    // 列表高上限 = 弹窗可用高减头部约96dp（两行压紧后约88dp），ChapterQueueContent 内再按实测头高取min收口；再封顶420dp
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val sheetListMaxHeight = (maxHeight - 110.dp).coerceIn(140.dp, 420.dp)
+            val sheetListMaxHeight = (maxHeight - 96.dp).coerceIn(140.dp, 420.dp)
         ChapterQueueContent(
             queue = queue,
             currentIndex = currentIndex,
@@ -920,12 +925,17 @@ internal fun ChapterQueueContent(
         // compact（H 右栏）/ 窄栏（<360dp，如 840 窗 L 右栏）/ 2x 字体：头部收紧并用 FlowRow 换行，
         // 避免 300dp 右栏 + 2x 时来源胶囊/「点击切换」把标题与控制条挤爆。
         val dense = compact || maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.5f
-        // 横屏右栏（compact 且够宽）：控制行同高占满一行；窄栏（如 840 窗 L 右栏 <360dp）仍 FlowRow 换行
-        val wideCompactRow = compact && maxWidth >= 380.dp
+        // 横屏单行头部（2026-12-27 设计定形）：compact 且够宽且非大字体时标题并入控制行单行48dp；
+        // 窄栏（如 840 窗 L 右栏 <380dp）或 2x 回退两行 FlowRow，控件文字不截断
+        val singleRowHeader = compact && maxWidth >= 380.dp && fontScale < 1.5f
+        // 头部实测高（px）：竖屏弹层列表上限按此扣减，避免写死110dp在2x时留空/溢出
+        var headerHeightPx by remember { mutableStateOf(0) }
+        val headerHeightDp = with(LocalDensity.current) { headerHeightPx.toDp() }
         @Composable
         fun orderGroup(denseStyle: Boolean) {
             Row(
                 modifier = Modifier
+                    .selectableGroup()
                     .clip(TingBiliShapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(if (denseStyle) 3.dp else 4.dp),
@@ -954,16 +964,22 @@ internal fun ChapterQueueContent(
             }
         }
         @Composable
-        fun modeButton(modifier: Modifier, denseStyle: Boolean) {
-            // 右：播放模式一键循环（顺序 → 随机 → 单曲循环）
+        fun modeButton(modifier: Modifier, denseStyle: Boolean, centered: Boolean = false) {
+            // 播放模式一键循环（顺序 → 随机 → 单曲循环）：横屏定宽hug靠右、竖屏占满剩余宽内容居中；语义合并朗读当前模式
+            val modeLabel = playbackModeLabel(playbackMode)
             Row(
                 modifier = modifier
+                    .heightIn(min = 48.dp)
                     .clip(TingBiliShapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(
                         BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
                         TingBiliShapes.medium,
                     )
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "播放模式：$modeLabel，点击切换"
+                        stateDescription = modeLabel
+                    }
                     .clickable {
                         val next = when (playbackMode) {
                             cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL ->
@@ -980,6 +996,7 @@ internal fun ChapterQueueContent(
                         vertical = if (denseStyle) 6.dp else 9.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
             ) {
                 Icon(
                     imageVector = playbackModeIcon(playbackMode),
@@ -990,87 +1007,88 @@ internal fun ChapterQueueContent(
                 Spacer(Modifier.width(if (denseStyle) 6.dp else 8.dp))
                 Text(
                     text = playbackModeLabel(playbackMode),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!denseStyle) {
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = "点击切换",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
+        // 标题簇：标题 + 纯数量文本（去胶囊）；语义合并朗读（含来源，横屏视觉隐藏来源时仍保留）
+        @Composable
+        fun titleCluster() {
+            val src = sourceTitle?.takeIf { it.isNotBlank() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = buildString {
+                        append("播放列表，共${queue.size}项")
+                        if (src != null) append("，来自「$src」")
+                    }
+                },
+            ) {
+                Text(
+                    text = "播放列表",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = queue.size.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        // 非fillHeight（竖屏弹层）：列表上限取调用方上限与按实测头高扣减的较小值（有界时，此处仍在约束作用域）
+        val effectiveListMax = if (fillHeight || maxHeight == androidx.compose.ui.unit.Dp.Infinity) {
+            listMaxHeight
+        } else {
+            minOf(listMaxHeight, (maxHeight - headerHeightDp - 8.dp).coerceIn(120.dp, 420.dp))
+        }
         Column {
-            // 头部：标题 + 数量胶囊 + 来源胶囊 + 一行紧凑控制栏
-            Column(modifier = Modifier.padding(horizontal = if (dense) 12.dp else 20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "播放列表",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = queue.size.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(TingBiliShapes.full)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                    if (!dense) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = if (dense) 12.dp else 20.dp)
+                    .onSizeChanged { headerHeightPx = it.height },
+            ) {
+                if (singleRowHeader) {
+                    // 横屏单行头部（48dp）：标题+数量 — 弹性间隔 — 顺序分段 — 定宽模式按钮hug靠右
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        titleCluster()
                         Spacer(Modifier.weight(1f))
-                        sourceTitle?.takeIf { it.isNotBlank() }?.let { src ->
-                            Row(
-                                modifier = Modifier
-                                    .clip(TingBiliShapes.full)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
+                        orderGroup(true)
+                        Spacer(Modifier.width(8.dp))
+                        modeButton(Modifier, true)
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        titleCluster()
+                        if (!dense) {
+                            // 竖屏来源降级纯文本：占剩余宽单行省略，不挤压标题/数量
+                            sourceTitle?.takeIf { it.isNotBlank() }?.let { src ->
+                                Spacer(Modifier.width(12.dp))
                                 Text(
-                                    text = "来自「" + src + "」",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "来自「$src」",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
                     }
-                }
-                Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
-                if (dense) {
-                    if (wideCompactRow) {
-                        // 横屏右栏：正序组与播放模式同高占满一行（2026-12-27 用户反馈头部错位/右侧留白）；
-                        // 窄于 380dp（如 840 窗 L 右栏）仍走 FlowRow 换行防挤爆
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            orderGroup(true)
-                            modeButton(Modifier.weight(1f), true)
-                        }
-                    } else {
+                    Spacer(Modifier.height(8.dp))
+                    if (dense) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1079,22 +1097,23 @@ internal fun ChapterQueueContent(
                             orderGroup(true)
                             modeButton(Modifier, true)
                         }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        orderGroup(false)
-                        modeButton(Modifier.weight(1f), false)
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            orderGroup(false)
+                            // 竖屏模式按钮占满剩余宽、内容居中（去「点击切换」尾字，无左侧空洞）
+                            modeButton(Modifier.weight(1f), false, centered = true)
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
             androidx.compose.foundation.lazy.LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = listMaxHeight)),
+                modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = effectiveListMax)),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 64.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -1110,8 +1129,8 @@ internal fun ChapterQueueContent(
                 }
             }
         }
-        // 悬浮定位按钮：当前项滚出屏幕时才显示，一键回到正在播放
-        if (!currentItemVisible) {
+        // 悬浮定位按钮：当前项滚出屏幕时才显示，一键回到正在播放（空队列无当前项时不误显）
+        if (!currentItemVisible && currentIndex in queue.indices) {
             TingBiliLocateCurrentButton(
                 onClick = {
                     scope.launch {
@@ -1141,8 +1160,8 @@ private fun OrderChip(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clip(TingBiliShapes.small)
-            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(
                 horizontal = if (dense) 8.dp else 10.dp,
                 vertical = if (dense) 4.dp else 6.dp,
@@ -1152,14 +1171,14 @@ private fun OrderChip(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(4.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
