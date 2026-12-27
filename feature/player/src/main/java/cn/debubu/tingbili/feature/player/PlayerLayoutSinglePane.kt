@@ -282,6 +282,7 @@ internal fun PlayerMainPane(
             onInfoClick = actions.onInfoClick,
             showDivider = twoPane,
             grouped = !twoPane,
+            activeTab = if (twoPane) vm.sidePaneTab else null,
         )
 
         Spacer(Modifier.height(8.dp))

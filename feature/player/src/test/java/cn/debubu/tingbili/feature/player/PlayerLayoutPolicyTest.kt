@@ -57,19 +57,11 @@ class PlayerLayoutPolicyTest {
     }
 
     @Test
-    fun `side pane tabs map to tab row indices in fixed order`() {
+    fun `side pane contents keep fixed order with lyrics as default`() {
         assertEquals(
             listOf("歌词", "章节", "信息"),
             PLAYER_SIDE_PANE_TABS.map { it.label },
         )
-        assertEquals(0, sidePaneTabIndex(PlayerSidePaneTab.LYRICS))
-        assertEquals(1, sidePaneTabIndex(PlayerSidePaneTab.CHAPTERS))
-        assertEquals(2, sidePaneTabIndex(PlayerSidePaneTab.INFO))
-        assertEquals(PlayerSidePaneTab.LYRICS, sidePaneTabAt(0))
-        assertEquals(PlayerSidePaneTab.CHAPTERS, sidePaneTabAt(1))
-        assertEquals(PlayerSidePaneTab.INFO, sidePaneTabAt(2))
-        // 越界回退默认歌词，避免脏下标越界崩溃
-        assertEquals(PlayerSidePaneTab.LYRICS, sidePaneTabAt(-1))
-        assertEquals(PlayerSidePaneTab.LYRICS, sidePaneTabAt(3))
+        assertEquals(PlayerSidePaneTab.LYRICS, PLAYER_SIDE_PANE_TABS.first())
     }
 }

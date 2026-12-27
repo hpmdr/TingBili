@@ -446,6 +446,19 @@ internal fun AudioQualitySheet(
         title = "切换音质",
         subtitle = "只列出本视频实际提供的档位（从高到低）；换档不断播。",
     ) {
+        AudioQualityOptionsContent(options, onRetry, onSelect, showLoginHint, onLoginClick)
+    }
+}
+
+/** 音质选项列表本体（弹层外壳之外可复用：信息页内嵌区段与弹层共用同一份渲染）。 */
+@Composable
+internal fun AudioQualityOptionsContent(
+    options: PlayerViewModel.AudioOptionsUi,
+    onRetry: () -> Unit,
+    onSelect: (Int) -> Unit,
+    showLoginHint: Boolean,
+    onLoginClick: () -> Unit,
+) {
         when (options) {
             is PlayerViewModel.AudioOptionsUi.Hidden,
             is PlayerViewModel.AudioOptionsUi.Loading -> {
@@ -504,7 +517,6 @@ internal fun AudioQualitySheet(
                 }
             }
         }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)

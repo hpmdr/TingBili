@@ -191,7 +191,7 @@ internal fun PlayerCompactLandscapeLayout(
                     }
                 }
                 Spacer(Modifier.width(gap))
-                // 右栏：Tab（歌词/章节/信息）+ 内容 + 底部 5 个辅助按钮；收起时收为 48dp 展开条
+                // 右栏：辅助面板内容（歌词/章节/信息，切换走下方辅助栏按钮）+ 底部 5 个辅助按钮；收起时收为 48dp 展开条
                 if (sidePaneCollapsed) {
                     PlayerSidePaneCollapsedStrip(
                         onExpand = { vm.sidePaneCollapsed = false },
@@ -223,6 +223,7 @@ internal fun PlayerCompactLandscapeLayout(
                             onInfoClick = actions.onInfoClick,
                             compact = true,
                             showDivider = false,
+                            activeTab = vm.sidePaneTab,
                         )
                     }
                 }

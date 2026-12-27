@@ -1028,6 +1028,7 @@
 - **验收补充**：浅/深/AMOLED/自定义色下卡片文字对比度；2x 标题 2 行省略、卡高自然增长；Duration 角标字号 = `labelSmall`（11sp）无 9sp；H 一屏见搜索行 + ≥1 行卡片。
 
 ### 10.2 播放页（全屏播放）`feature/player/PlayerScreen.kt` + `PlayerLayout*.kt`
+> **2026-12-27 用户修正（R5 后反馈）**：右栏顶部 Tab 行已移除，切换改为辅助栏按钮（章节/信息键激活高亮、再按一次回歌词），收起键浮动右上角，默认歌词满高；信息页内嵌倍速区+音质列表（底部键仍开弹层）。依据见 §9 对应条目。
 - **审计问题**：右窗仅歌词，章节/信息/更多仍靠弹层（§3 现状）；H 左栏塞辅助 5 键导致高度预算紧；`PlayerSheets.kt:546` 倒计时 56/76sp 硬编码、`PlayerComponents.kt:232` 黑底 0.35 散落；S 竖屏封面 + 字幕 + 进度 + 5 键顺序虽可用，但封面最大 320dp 与字幕区节奏可更统一。
 - **竖屏 S 优化**：封面改为 `min(宽×0.72, 300dp)` 圆角 24dp（`xxLarge`）带 `primary` 低透明度环境底色；章节标题 `titleLarge` 2 行、UP `bodyMedium`；字幕区可视高保证 ≥2.5 行（当前行 `titleMedium/primary`）；进度条与 5 键同宽内缩 8dp；辅助栏（定时/章节/倍速/音质/信息）统一 `surfaceContainerLow` 圆角 20dp 分组，不再散落；底部严格 `MiniPlayerClearance`（播放页无 mini 但保安全区）。
 - **视觉/Token/组件**：播放页是全 App 唯一允许 Expressive 焦点：主播放键 64dp `primary` 圆、其余 4 键 48dp；进度条 `primary` + 缓冲 `primary.copy(0.32)` + 轨 `onSurface.copy(0.16)`；`TingBiliType.PlayerCountdown`（45sp，宽屏可选 57sp）替代 56/76sp；媒体遮罩统一 `MediaScrim*`；右栏 Tab 用 `SecondaryTabRow`/40dp H 紧凑版，`PaneHeader` 关闭/收起；歌词当前行 `primary` + `lyricSweepSung` 保留。
@@ -1811,4 +1812,18 @@
 - **验证**：`assembleDebug` PASS（95,510,729B，2026-12-27 10:01:03）；`:feature:favorites:testDebugUnitTest :feature:history:testDebugUnitTest` PASS；`:app:lintDebug` PASS（0 error / 2 既有 warning）。真机（2311DRK48C）PASS：收藏首卡封面 408×230px=136×76.7dp、卡高 101dp，标题/进度/日期无裁切；历史首行封面同 136dp、删除键在卡内、日期头可见；2x 历史纵向展开不重叠；H 冒烟正常。截图 `r6_favorites_s.png`、`r6_history_s.png`（临时目录）。
 - **副作用**：仅覆盖安装，未播放/删除/清历史/退出账号；`font_scale=1.0`、rotation=0 已恢复（accelerometer_rotation=1），force-stop 回桌面。
 - **回滚**：仅 2 文件 3 行常量级改动，可单独回退。
+
+### [2026-12-27] [用户反馈修正：播放页横屏去 Tab、按钮切换、信息页内嵌倍速/音质] 反馈修正
+- **背景**：R5 后用户反馈播放页横屏「有一些字重叠了」，并提出右侧顶部 Tab 栏空间太窄可省略——默认全高字幕，点下方按钮切章节/信息；倍速与音质也可并入信息页。主智能体先做详细调研（代码通读 + 真机控件树/截图取证）并汇报，用户拍板：回歌词用「再按一次」toggle（不加新键）、倍速/音质内嵌信息页且底部键保留开弹层。
+- **取证结论**：稳态文字-文字 bounds 零重叠；观感问题来自歌词行点击容器互叠（43–73px、文本内缩不叠字）与首行歌词伸入 Tab 头被分隔线切半、章节末行被辅助栏截断（正常列表半行可见）。结构确认：底部章节/信息键在 L/H 本来就调 `openSidePaneTab` 切右栏，顶部 Tab 纯重复；倍速弹层为纯内容组件、音质列表可抽出，两者内嵌可行。
+- **改动**：
+  - `PlayerSidePane.kt`：删除顶部 Tab 行（约 48dp），默认歌词满高；收起键改为内容区右上角浮动按钮（半透明圆底）；歌词区顶部内边距 0→8dp（紧凑）防首行贴边裁切；信息页新增倍速区（复用 `SpeedSheet` inline）与音质区（复用抽出的 `AudioQualityOptionsContent`），管线参数保留在下方；倍速区右侧避让 44dp 防收起箭头压住倍速读数（截图确认后修）。
+  - `PlayerScreen.kt`：L/H 下章节/信息键改为 toggle（已激活再按回 `LYRICS`），S 仍开弹层不变。
+  - `PlayerComponents.kt`：辅助栏新增 `activeTab` 高亮（章节键激活主色优先于播放模式指示；信息键激活主色）。
+  - `PlayerSheets.kt`：抽出 `AudioQualityOptionsContent` 供弹层与信息页共用；`SpeedSheet.kt` 增加 `showDoneButton`/`inline` 参数（内嵌隐藏完成键、去掉自带滚动避免嵌套滚动）。
+  - `PlayerViewModel.kt`：删除 Tab 下标映射助手（`sidePaneTabIndex/at`），保留枚举顺序；`PlayerLayoutPolicyTest` 更新对应断言。
+- **验证**：`:feature:player:testDebugUnitTest` PASS；`assembleDebug` PASS（93,919,901B，2026-12-27 10:36:18）；`:app:lintDebug` PASS（0 error / 2 既有 warning）。真机（2311DRK48C）两轮 PASS：无 Tab 文本、歌词首行 y≈168（旧约 288）完整不切；章节键切入/再按回歌词；信息页倍速预设（1.25x 可点且已恢复 1.0x）、音质列表选中态、滚到底见管线参数；底部倍速/音质键仍开弹层并正常关闭；收起/展开正常；S 弹层行为不变；三态文本重叠对数=0。截图 `r7b_player_h_*`、`r7c_player_h_info.png`。
+- **副作用**：取证轮误触播放约 25 秒后立即暂停（进度基线 0:41→约 3:17，特此记录）；倍速测试 1.25x→1.0x 已恢复；未选音质、未拖进度、未落库其它设置；`font_scale=1.0`、rotation 已恢复基线、force-stop 回桌面。
+- **遗留**：收起态竖条仅箭头无描边条体（既有形态，功能正常）；歌词行点击容器互叠为 SubtitleStage 既有行距算法（文本不叠，仅点击区重叠）。
+- **回滚**：`PlayerSidePane`/`PlayerScreen`/`PlayerComponents`/`PlayerSheets`/`SpeedSheet`/`PlayerViewModel` 可整批回退，不影响 R0–R5 其它页。
 

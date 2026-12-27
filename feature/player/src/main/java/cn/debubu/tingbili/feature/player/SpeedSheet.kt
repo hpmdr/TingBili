@@ -118,6 +118,10 @@ internal fun SpeedSheet(
     currentSpeed: Float,
     onCommit: (Float) -> Deferred<Boolean>,
     onDismiss: () -> Unit,
+    /** 内嵌信息页时隐藏底部「完成」键（无弹层可关） */
+    showDoneButton: Boolean = true,
+    /** 内嵌进已有滚动容器时去掉自带纵向滚动，避免嵌套滚动冲突 */
+    inline: Boolean = false,
 ) {
     // 草稿：拖动时只改显示，松手/点预设才提交
     var draft by remember(currentSpeed) { mutableStateOf(normalizeSpeed(currentSpeed)) }
@@ -141,7 +145,7 @@ internal fun SpeedSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .then(if (inline) Modifier else Modifier.verticalScroll(rememberScrollState()))
                 .padding(horizontal = 20.dp)
                 .padding(bottom = if (compact) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
@@ -154,22 +158,24 @@ internal fun SpeedSheet(
                 onCommit = { commit(it) },
                 compact = compact,
             )
-            Surface(
-                onClick = onDismiss,
-                shape = TingBiliShapes.xLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "完成",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = if (compact) 11.dp else 14.dp),
-                )
+            if (showDoneButton) {
+                Surface(
+                    onClick = onDismiss,
+                    shape = TingBiliShapes.xLarge,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "完成",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = if (compact) 11.dp else 14.dp),
+                    )
+                }
             }
         }
     }

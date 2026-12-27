@@ -239,7 +239,8 @@ fun PlayerScreen(
                 heightDp = maxHeight,
                 lyricFullscreen = lyricFullscreen,
             )
-            // L/H 辅助面板启用时，辅助栏「章节/信息」切到右栏 Tab（收起先展开）；S 仍开居中弹层
+            // L/H 辅助面板启用时，辅助栏「章节/信息」切右栏内容（收起先展开）；已激活时再按一次回歌词（默认态）；
+            // S 仍开居中弹层。不再有顶部 Tab 行（2026-12-27 用户定）。
             val sidePaneLayout = layoutMode == PlayerLayoutMode.SUPPORTING_PANE ||
                 layoutMode == PlayerLayoutMode.COMPACT_LANDSCAPE
             val actions = PlayerLayoutActions(
@@ -247,7 +248,15 @@ fun PlayerScreen(
                 onMoreClick = { vm.showMoreSheet = true },
                 onSwitchSubtitle = { vm.showSubtitleSheet = true },
                 onChapterClick = if (sidePaneLayout) {
-                    { vm.openSidePaneTab(PlayerSidePaneTab.CHAPTERS) }
+                    {
+                        vm.openSidePaneTab(
+                            if (vm.sidePaneTab == PlayerSidePaneTab.CHAPTERS) {
+                                PlayerSidePaneTab.LYRICS
+                            } else {
+                                PlayerSidePaneTab.CHAPTERS
+                            },
+                        )
+                    }
                 } else {
                     { vm.showChapterSheet = true }
                 },
@@ -258,7 +267,15 @@ fun PlayerScreen(
                 },
                 onSpeedClick = { vm.showSpeedSheet = true },
                 onInfoClick = if (sidePaneLayout) {
-                    { vm.openSidePaneTab(PlayerSidePaneTab.INFO) }
+                    {
+                        vm.openSidePaneTab(
+                            if (vm.sidePaneTab == PlayerSidePaneTab.INFO) {
+                                PlayerSidePaneTab.LYRICS
+                            } else {
+                                PlayerSidePaneTab.INFO
+                            },
+                        )
+                    }
                 } else {
                     { vm.showInfoSheet = true }
                 },

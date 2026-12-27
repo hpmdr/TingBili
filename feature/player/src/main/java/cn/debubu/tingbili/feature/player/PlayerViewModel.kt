@@ -102,8 +102,9 @@ internal fun playbackInfoStatusText(hasTrack: Boolean, isLoading: Boolean, isPla
 }
 
 /**
- * 播放页右侧辅助面板 Tab（Supporting pane 2.0 / H media console 2.0，R0）：
- * 歌词 / 章节 / 信息共用同一套内容与状态，收起/展开与当前 Tab 挂 ViewModel 跨旋转保持。
+ * 播放页右侧辅助面板内容（Supporting pane 2.0 / H media console 2.0，R0）：
+ * 歌词 / 章节 / 信息共用同一套内容与状态，收起/展开与当前内容挂 ViewModel 跨旋转保持。
+ * 切换入口为辅助栏按钮（章节/信息已激活时再按一次回到歌词，2026-12-27 用户定），顶部不再设 Tab 行。
  */
 enum class PlayerSidePaneTab(val label: String) {
     LYRICS("歌词"),
@@ -111,23 +112,8 @@ enum class PlayerSidePaneTab(val label: String) {
     INFO("信息"),
 }
 
-/** 固定顺序，与 [cn.debubu.tingbili.core.ui.component.TingBiliTabRow] 下标一一对应。 */
+/** 固定顺序（歌词为默认态）。 */
 internal val PLAYER_SIDE_PANE_TABS: List<PlayerSidePaneTab> = PlayerSidePaneTab.entries
-
-/** Tab → TabRow 下标（纯映射，可单测；改枚举顺序/UI 顺序必须同步改这里）。 */
-internal fun sidePaneTabIndex(tab: PlayerSidePaneTab): Int = when (tab) {
-    PlayerSidePaneTab.LYRICS -> 0
-    PlayerSidePaneTab.CHAPTERS -> 1
-    PlayerSidePaneTab.INFO -> 2
-}
-
-/** TabRow 下标 → Tab（越界回退默认歌词，避免脏状态导致下标错位）。 */
-internal fun sidePaneTabAt(index: Int): PlayerSidePaneTab = when (index) {
-    0 -> PlayerSidePaneTab.LYRICS
-    1 -> PlayerSidePaneTab.CHAPTERS
-    2 -> PlayerSidePaneTab.INFO
-    else -> PlayerSidePaneTab.LYRICS
-}
 
 data class PlayerUiState(
     val isPlaying: Boolean = false,

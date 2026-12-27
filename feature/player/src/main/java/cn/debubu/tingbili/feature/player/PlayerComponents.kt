@@ -508,6 +508,8 @@ internal fun PlayerAuxBarSection(
     showDivider: Boolean = true,
     // 单列竖屏用 surfaceContainerLow 圆角 20dp 分组（UI_DESIGN_SYSTEM §10.2）；H 紧凑保持无卡片一屏
     grouped: Boolean = false,
+    /** 右栏当前内容（L/H）：章节/信息键激活高亮；S 弹层模式传 null 不高亮 */
+    activeTab: PlayerSidePaneTab? = null,
 ) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     PlayerAuxBar(
@@ -524,6 +526,7 @@ internal fun PlayerAuxBarSection(
         compact = compact,
         showDivider = showDivider,
         grouped = grouped,
+        activeTab = activeTab,
     )
 }
 
@@ -739,6 +742,7 @@ private fun PlayerAuxBar(
     compact: Boolean = false,
     showDivider: Boolean = true,
     grouped: Boolean = false,
+    activeTab: PlayerSidePaneTab? = null,
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -771,7 +775,14 @@ private fun PlayerAuxBar(
                         playbackModeIcon(playbackMode)
                     },
                     label = playbackModeShortLabel(playbackMode),
-                    tint = if (playbackMode == cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL) idleColor else activeColor,
+                    // 章节页激活时主色高亮（优先于播放模式指示）；再按一次回歌词见 PlayerScreen 的 actions
+                    tint = if (activeTab == PlayerSidePaneTab.CHAPTERS ||
+                        playbackMode != cn.debubu.tingbili.core.media.PlaybackMode.SEQUENTIAL
+                    ) {
+                        activeColor
+                    } else {
+                        idleColor
+                    },
                     contentDescription = "章节目录",
                     onClick = onChapterClick,
                     compact = compact,
@@ -798,7 +809,7 @@ private fun PlayerAuxBar(
                 AuxItem(
                     icon = Icons.Filled.Info,
                     label = "信息",
-                    tint = idleColor,
+                    tint = if (activeTab == PlayerSidePaneTab.INFO) activeColor else idleColor,
                     contentDescription = "播放信息",
                     onClick = onInfoClick,
                     compact = compact,
