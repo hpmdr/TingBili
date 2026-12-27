@@ -31,17 +31,13 @@ keystore.properties
 *.aab
 *.aab.id
 
-# AI 工作流内部记录（不入库）
+# AI 工作流内部记录（不入库）；但技能与智能体定义必须入库——多电脑多系统切换开发靠仓库同步
 .superpowers/
 .codebuddy/
 .workbuddy/
 .agents/*
 !.agents/skills/
-!.agents/skills/android-cli/
-!.agents/skills/android-cli/**
-!.agents/skills/edge-to-edge/
-!.agents/skills/edge-to-edge/**
-!.agents/skills/LICENSE.txt
+!.agents/skills/**
 .opencode/*
 !.opencode/agents/
 !.opencode/agents/**
