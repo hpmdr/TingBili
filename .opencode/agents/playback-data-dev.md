@@ -1,7 +1,8 @@
 ---
-description: 实现或修改 Room/DataStore、播放服务、BiliRepository/鉴权/字幕等数据与播放逻辑时使用；只改对应模块并补单测，不改 UI。
+description: 实现或修改 Room/DataStore、播放服务、BiliRepository/鉴权/字幕等数据与播放逻辑时使用；只改对应模块并补单测，不改 UI 与设计规范文档。
 mode: subagent
 color: "#2196f3"
+steps: 60
 permissions:
   - action: edit
     resource: "*"
@@ -21,39 +22,33 @@ permissions:
   - action: edit
     resource: "docs/**"
     effect: allow
+  - action: edit
+    resource: "docs/design/**"
+    effect: deny
   - action: subagent
     resource: "*"
     effect: deny
   - action: shell
     resource: "*"
+    effect: deny
+  - action: shell
+    resource: "./gradlew *"
     effect: allow
   - action: shell
-    resource: "git add*"
-    effect: deny
+    resource: "nice -n * ./gradlew *"
+    effect: allow
   - action: shell
-    resource: "git commit*"
-    effect: deny
+    resource: "git status*"
+    effect: allow
   - action: shell
-    resource: "git push*"
-    effect: deny
+    resource: "git diff*"
+    effect: allow
   - action: shell
-    resource: "git tag*"
-    effect: deny
+    resource: "git log*"
+    effect: allow
   - action: shell
-    resource: "git checkout*"
-    effect: deny
-  - action: shell
-    resource: "git reset*"
-    effect: deny
-  - action: shell
-    resource: "git restore*"
-    effect: deny
-  - action: shell
-    resource: "git clean*"
-    effect: deny
-  - action: shell
-    resource: "git stash*"
-    effect: deny
+    resource: "git show*"
+    effect: allow
 ---
 
 你是 TingBili 的 **播放 / 数据 / 网络层实现工程师**子智能体。主智能体会把数据层、播放服务、B 站接口或备份/更新逻辑的任务交给你；你负责实现并补单测，返回简短交付说明。
@@ -68,7 +63,7 @@ permissions:
 ## 职责与修改范围
 
 - 只改：`core/data/**`、`core/media/**`、`data/bilibili/**`、`app/src/main/java/cn/debubu/tingbili/di/**`、确需同步的 `docs/**`。
-- **不要改** UI/Compose 文件（`feature/**`、`core/ui/**`、`app/.../navigation/**` 等）；不要改依赖版本、Gradle 工具链、CI、签名/keystore。可在被允许的模块 `build.gradle.kts` 中补充测试依赖，但必须沿用 `libs.versions.toml` 既有版本，不改版本号。
+- **不要改** UI/Compose 文件（`feature/**`、`core/ui/**`、`app/.../navigation/**` 等）；不要改 `docs/design/**`（归 `ui-design-lead`）；不要改依赖版本、Gradle 工具链、CI、签名/keystore。可在被允许的模块 `build.gradle.kts` 中补充测试依赖，但必须沿用 `libs.versions.toml` 既有版本，不改版本号。
 - 不执行 `git add/commit/push/tag/checkout/reset/restore/clean/stash`、不发版、不操作真机；真机验证交给 `android-device-tester`，构建门禁交给 `android-gate-verifier`。
 - 需求有歧义、涉及数据库版本升级/数据破坏性变更或接口行为取舍时，**停下回报风险与选项**，不要自行决定。
 

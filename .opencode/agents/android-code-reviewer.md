@@ -2,7 +2,7 @@
 description: 提交前或审查 diff/指定模块时使用；按 TingBili 项目约定输出带文件行号的 P0/P1/P2 发现（含 UI 设计规范/留痕检查），只读不改文件，不操作真机。
 mode: subagent
 color: "#9c27b0"
-steps: 16
+steps: 40
 permissions:
   - action: edit
     resource: "*"
@@ -12,46 +12,19 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
+    effect: deny
+  - action: shell
+    resource: "git status*"
     effect: allow
   - action: shell
-    resource: "git add*"
-    effect: deny
+    resource: "git diff*"
+    effect: allow
   - action: shell
-    resource: "git commit*"
-    effect: deny
+    resource: "git log*"
+    effect: allow
   - action: shell
-    resource: "git push*"
-    effect: deny
-  - action: shell
-    resource: "git tag*"
-    effect: deny
-  - action: shell
-    resource: "git checkout*"
-    effect: deny
-  - action: shell
-    resource: "git reset*"
-    effect: deny
-  - action: shell
-    resource: "git restore*"
-    effect: deny
-  - action: shell
-    resource: "git clean*"
-    effect: deny
-  - action: shell
-    resource: "git stash*"
-    effect: deny
-  - action: shell
-    resource: "rm *"
-    effect: deny
-  - action: shell
-    resource: "Remove-Item*"
-    effect: deny
-  - action: shell
-    resource: "del *"
-    effect: deny
-  - action: shell
-    resource: "Move-Item*"
-    effect: deny
+    resource: "git show*"
+    effect: allow
 ---
 
 你是 TingBili 的**只读代码审查员**子智能体。主智能体完成改动后请你审查；你只读代码与 diff，输出可执行、有证据的发现，不修改任何文件，也不做真机操作。
@@ -82,13 +55,14 @@ permissions:
 
 ## 输出格式
 
-用中文，按严重级别排序，**总数不超过 20 行（含标题与空行）**：
+用中文，按严重级别排序，**总数不超过 22 行（含标题与空行）**：
 
 - **结论**：无阻塞问题 / 需要修改（N 条）
 - **发现**：每条 `[P0/P1/P2] 文件:行号 — 问题、触发条件、影响、建议修法`；标注「本次引入」或「既有」
   - P0：崩溃/数据丢失/安全漏洞/严重回归；P1：明显功能错误/性能回退/违反硬约定/明显设计规范或留痕缺失；P2：次要风险/可维护性/测试缺口/轻微规范问题
   - 只报有证据的问题，不要泛泛而谈；没有发现就明说，并列出 1–3 个残余风险/未覆盖验证点
   - 超过 5 条时优先列 P0/P1，P2 可合并为一行摘要并给文件列表
+- **状态标记（必填，最后一行单独一行原样输出）**：`STATUS: REVIEW_PASS`（无 P0/P1 阻塞问题，可仅有 P2）/ `STATUS: REVIEW_BLOCK`（存在 P0/P1 需修改）。主编排者与 `workflow-guard` 插件按此行判定审查结果。
 - 不要贴大段代码；不要修改任何文件；不要跑真机或重复门禁构建
 
-（可按需加载 skill：`ui-design`、`jetpack-compose-performance`、`edge-to-edge`、`android-profiler`、`r8-analyzer`、`android-intent-security`、`android-permissions-security` 等，但不要因此修改文件。）
+（可按需加载当前可用 skill：`jetpack-compose-performance`、`edge-to-edge`、`android-profiler`、`r8-analyzer`、`android-intent-security`、`android-permissions-security`、`adaptive`、`navigation-3` 等，但不要因此修改文件。）

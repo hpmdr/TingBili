@@ -41,6 +41,10 @@ keystore.properties
 .opencode/*
 !.opencode/agents/
 !.opencode/agents/**
+!.opencode/commands/
+!.opencode/commands/**
+!.opencode/plugins/
+!.opencode/plugins/**
 .claude/
 .hermes/
 .qoder/
