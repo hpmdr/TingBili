@@ -1031,8 +1031,8 @@
 
 ### 10.2 播放页（全屏播放）`feature/player/PlayerScreen.kt` + `PlayerLayout*.kt`
 > **2026-12-27 用户修正（R5 后反馈，最终形态）**：右栏改为单页切换区——歌词（默认）/ 章节 / 定时 / 倍速 / 音质 / 信息，点底部对应按钮显示哪一页、互不堆叠；返回键先回歌词、再按退页；横屏无收起态（收起=低密度封面展开空页，用户明确不要）；竖屏保持弹窗。依据见 §9 对应条目。
-- **审计问题**：右窗仅歌词，章节/信息/更多仍靠弹层（§3 现状）；H 左栏塞辅助 5 键导致高度预算紧；`PlayerSheets.kt:546` 倒计时 56/76sp 硬编码、`PlayerComponents.kt:232` 黑底 0.35 散落；S 竖屏封面 + 字幕 + 进度 + 5 键顺序虽可用，但封面最大 320dp 与字幕区节奏可更统一。
-- **竖屏 S 优化**：封面改为 `min(宽×0.72, 300dp)` 圆角 24dp（`xxLarge`）带 `primary` 低透明度环境底色；章节标题 `titleLarge` 2 行、UP `bodyMedium`；字幕区可视高保证 ≥2.5 行（当前行 `titleMedium/primary`）；进度条与 5 键同宽内缩 8dp；辅助栏（定时/章节/倍速/音质/信息）统一 `surfaceContainerLow` 圆角 20dp 分组，不再散落；底部严格 `MiniPlayerClearance`（播放页无 mini 但保安全区）。
+- **审计问题**：右窗仅歌词，章节/信息/更多仍靠弹层（§3 现状）；H 左栏塞辅助 5 键导致高度预算紧；`PlayerSheets.kt:546` 倒计时 56/76sp 硬编码、`PlayerComponents.kt:232` 黑底 0.35 散落；S 竖屏封面 + 字幕 + 进度 + 5 键顺序虽可用，但封面曾缩小至最大 320dp（2026-12-27 用户反馈“封面比之前小”后拍板恢复全宽，见下）与字幕区节奏可更统一。
+- **竖屏 S 优化**：封面恢复 `fillMaxWidth()` 16:9 铺满内容区宽度（取消 0.72 比例与 300dp 封顶；2026-12-27 用户反馈“封面比之前小”拍板恢复全宽），保留 `TingBiliShapes.large` 16dp 圆角 + 1dp 描边、去大阴影；字幕卡仍用 `weight` 吃剩余高度；章节标题 `titleLarge` 2 行、UP `bodyMedium`；字幕区可视高保证 ≥2.5 行（当前行 `titleMedium/primary`）；进度条与 5 键同宽内缩 8dp；辅助栏（定时/章节/倍速/音质/信息）统一 `surfaceContainerLow` 圆角 20dp 分组，不再散落；底部严格 `MiniPlayerClearance`（播放页无 mini 但保安全区）。
 - **视觉/Token/组件**：播放页是全 App 唯一允许 Expressive 焦点：主播放键 64dp `primary` 圆、其余 4 键 48dp；进度条 `primary` + 缓冲 `primary.copy(0.32)` + 轨 `onSurface.copy(0.16)`；`TingBiliType.PlayerCountdown`（45sp，宽屏可选 57sp）替代 56/76sp；媒体遮罩统一 `MediaScrim*`；右栏 Tab 用 `SecondaryTabRow`/40dp H 紧凑版，`PaneHeader` 关闭/收起；歌词当前行 `primary` + `lyricSweepSung` 保留。
 - **设计决策与取舍**：采用 Supporting pane 2.0（左主区 + 右 Tab 歌词/章节/信息）而非"右栏仅歌词 + 弹层"（信息密度/行业对照 YouTube Music/PiliPlus）；H 采用 media console 单屏布局而非滚动页；拒绝三窗格/把设置塞右栏（定时/倍速仍走 `SheetOverlayHost` 居中弹层，复用现有）；折叠/L→S 保持 Tab 与收起态存 `PlayerViewModel`。
 - **验收补充（R0 重点）**：UI 审查播放页 Token（无 `Color(0x)`/`Color.Black` 除白名单）；H 904×407 左栏封面+章节+进度+5 键全在屏；2x 左栏隐藏次要行、播放键仍 48dp、右栏可滚；Tab 切换/收起/旋转保态；cutout rotation1/3；顶层不订阅 `progressUi`；弹层走同窗口宿主。
@@ -1275,10 +1275,10 @@
   - 章节列表 `ChapterQueueContent` 改 internal 直接复用，`fillHeight=true` 由外层限高；列表自带 `contentPadding bottom=64dp` 与悬浮定位按钮，L/H 外层已避安全区与 mini 避让口径，不重复加底部 padding；
   - 辅助栏「章节/信息」在 L/H 通过 `openSidePaneTab` 切 Tab 并自动展开；S（`SINGLE_PANE`）仍走原居中弹层，定时/倍速/音质在所有形态仍走 `SheetOverlayHost` 居中浮层，不改变弹层语义；
   - 返回键优先级：`SheetOverlayHost`（后组合）→ 全屏歌词（顶层 `BackHandler`）→ 右栏展开时 `BackHandler` 收右栏（L/H）→ 退页，符合 §6.2 Supporting 返回规则；
-  - 与 §10.2 的一处显式偏差（按本轮任务单）：S 封面圆角用 `TingBiliShapes.large`(16dp) 而非 §10.2 的 24dp `xxLarge`；同时保留 S 双栏封面高度封顶逻辑（`heightIn(max = 48% 窗高) + aspectRatio(16:9, matchHeightConstraintsFirst)`）未被单列约束破坏；
+  - 与 §10.2 的一处显式偏差（按本轮任务单）：S 封面圆角用 `TingBiliShapes.large`(16dp) 而非当时 §10.2 所写的 24dp `xxLarge`（**§10.2 与 §9 已按 2026-12-27 实现同步为 `large` 16dp，本行保留作历史记录**）；同时保留 S 双栏封面高度封顶逻辑（`heightIn(max = 48% 窗高) + aspectRatio(16:9, matchHeightConstraintsFirst)`）未被单列约束破坏；（历史记录：S 竖屏封面尺寸后续按 2026-12-27 用户拍板恢复全宽 16:9，见 §9 对应条目与 §10.2）
   - H 2x：`fontScale ≥1.5` 时 `CompactChapterRow` 隐藏 UP 次要行（标题仍 1 行省略 + 48dp 爱心），估算底部高同步扣掉 UP 行，保证"章节标题+进度+5键"一屏；右栏内容各 Tab 均可滚（歌词 SubtitleStage/Mini卡、章节 LazyColumn、信息 verticalScroll），底部 compact 辅助栏固定在右栏底部不挤出屏幕；
   - H 收起态：右栏固定 48dp、左栏宽 `maxWidth - 16dp - 48dp`、封面宽 `min(coverByHeight, maxLeftWidth)` 居中不溢出；展开态 `rightReserve=160dp`，复用原 16:9 高度反推几何；
-  - 竖屏 S：封面宽按外层容器宽 `(paneMaxWidth - 40dp) * 0.72` 且封顶 300dp，去 18dp 阴影（仅留 1dp outlineVariant 0.4 描边）；辅助栏在 `PlayerMainPane`（SinglePane）传 `grouped=true`，`surfaceContainerLow` + `TingBiliShapes.xLarge` 卡片、无额外分隔线，`AuxItem` 等宽权重 + `heightIn(min=48dp)/widthIn(min=48dp)` 保 5 项 48dp 触控且 2x 文字 ellipsis 不溢出；主播放键常态 64dp、compact 48dp，其余 4 键仍为 48dp `IconButton`；章节标题原已 `titleLarge` 2 行省略、UP 原已 `bodyMedium`，仅将可点区域圆角改 `TingBiliShapes.small`；
+  - 竖屏 S：封面宽按外层容器宽 `(paneMaxWidth - 40dp) * 0.72` 且封顶 300dp，去 18dp 阴影（仅留 1dp outlineVariant 0.4 描边）（**已被 2026-12-27 用户拍板“恢复全宽 16:9”取代，见 §9 对应条目与 §10.2**）；辅助栏在 `PlayerMainPane`（SinglePane）传 `grouped=true`，`surfaceContainerLow` + `TingBiliShapes.xLarge` 卡片、无额外分隔线，`AuxItem` 等宽权重 + `heightIn(min=48dp)/widthIn(min=48dp)` 保 5 项 48dp 触控且 2x 文字 ellipsis 不溢出；主播放键常态 64dp、compact 48dp，其余 4 键仍为 48dp `IconButton`；章节标题原已 `titleLarge` 2 行省略、UP 原已 `bodyMedium`，仅将可点区域圆角改 `TingBiliShapes.small`；
   - 硬编码清理：倒计时 `TingBiliType.playerCountdown(large = wide)`；加载遮罩 `MediaScrimSoft`；SpeedSheet 9sp → `labelSmall`；批量圆角改 `TingBiliShapes.{small,medium,large,xLarge,full}`；播放键阴影改 `TingBiliElevation.floating`（6dp）。**player 模块剩余例外**：`PlayerComponents.kt` 的 `TextAutoSize.StepBased(minFontSize=14.sp, maxFontSize=22.sp, stepSize=1.sp)` 为自动字号参数（合理例外，保留并注明）；`PlayerSheets.kt` 中 `Color.Transparent` 仅清背景（白名单允许）。
 - **改动摘要**：
   - 状态：VM 新增 `sidePaneTab`/`sidePaneCollapsed` 与 `openSidePaneTab`；纯映射 `sidePaneTabIndex/sidePaneTabAt` 可单测；
@@ -2039,4 +2039,13 @@
 - **方案要点**：收敛即 park（暂停/播放全覆盖）、均衡模式不写扫光时钟/不读布局/不刷权重、完整模式仅当前行扫光活跃窗口逐帧、几何缓存与扫光窗口定时唤醒、`sweepProgress` 与窗口判定同源；第二轮针对切行尖峰将 `FOLLOW_TIME_CONSTANT` 8f→16f、权重写回按约 30fps 节流（滚动仍 60fps；切行/拖动/`autoReturning`/`SNAP`/收敛帧强制精确刷新）。
 - **验证**：门禁全 PASS（`core:ui:testDebugUnitTest`、`app:assembleDebug`、`app:lintDebug` 新增 0/既有 3、`app:assemblePerfDebug`；`STATUS: GATE_PASS`）；代码复审最终 `STATUS: REVIEW_PASS`（无 P0/P1）；真机 perfDebug 竖屏均衡 + 横屏 H 视觉/功能回归通过（自动跟随、停稳锚定第 3 行槽位、拖动回正、全屏字幕、点击跳转、章节/信息切换、横屏右栏，无崩溃/ANR）；CPU 复测前台播放页竖屏均值 29.5%（优化前 50–61%）、横屏 30.4%（优化前 48–81%），主线程低谷 0–7.5%，切行尖峰减半。
 - **结论/遗留**：CPU 约降 40–50% 但**未达 ≤20% 目标**（低谷 18% 接近音频解码底噪+1Hz UI；约每 4s 切行跟随动画尖峰仍在，峰值窗口 33–42%）；内存两轮 233→192.7→152.3MB（第二轮为运行约 2 分钟启动初期、待长时复测）。未覆盖：完整模式扫光复测、H 线程热点/PSS、长时稳态 PSS、2x 字体、浅色主题、L/XL、Perfetto 两相位 trace 分析；`FOCUS_EPSILON` 注释旧常数与 `lineProgress` 未用为既有小 P2。详见 `docs/PERF_MEASUREMENT.md` §13.9–§13.11。
+
+### [2026-12-27] [设计裁决：竖屏 S 播放页封面恢复全宽 16:9] 已实施 · 门禁 PASS，真机复验 PASS
+- **原因**：用户反馈 2026-12-27“封面比之前小”拍板恢复全宽；此前 R0 将 S 竖屏封面缩为 `min(宽×0.72, 300dp)`（见 §10.2 旧口径与 R0 留痕）。
+- **决定**：竖屏 S 播放页封面恢复 `fillMaxWidth()` 16:9 铺满内容区宽度（取消 0.72 比例与 300dp 封顶），保留 `TingBiliShapes.large` 16dp 圆角 + 1dp 描边、去大阴影（与 `PlayerLayoutSinglePane.kt:75` 及 R0 留痕一致；用户本次未要求改圆角，维持实现 16dp，避免作废真机证据）；字幕卡仍用 `weight` 吃剩余高度，保证字幕区 ≥2.5 行；横屏 H/L 封面几何不变。
+- **改动范围**：仅 `feature/player` 竖屏封面尺寸（单文件级：`PlayerLayoutSinglePane.kt` / `PlayerMainPane` 封面尺寸约束）；文档同步 §10.2、R0 留痕补注、`docs/design/UI_DESIGN_REQUIREMENTS.md:142` 历史注。
+- **验证结果**：
+  - **门禁** `STATUS: GATE_PASS`：`:feature:player:testDebugUnitTest`、`:app:assembleDebug`、`app:lintDebug`（新增 0 / 既有 3）。
+  - **真机复验**（debug 包，红米 duchamp）：竖屏封面 bounds 约 `[60,323][1160,942]`（1100×620px ≈ 16:9，内容区左右各 60px 边距对称，与下方字幕卡同宽），目视无拉伸/裁切/溢出；章节标题/UP/爱心/字幕卡/进度条/5 键/辅助栏完整在屏；横屏左栏封面与右栏歌词未受影响；设备已恢复 `1/1/1.0`、桌面、暂停。截图证据：`cover_full_S.png`、`cover_full_H.png`（临时采样目录产物，未入库）。
+- **副作用/回滚**：仅 `feature/player/.../PlayerLayoutSinglePane.kt` 单文件视觉调整，无数据/路由/设置副作用；回滚可 `git revert` 该提交。
 

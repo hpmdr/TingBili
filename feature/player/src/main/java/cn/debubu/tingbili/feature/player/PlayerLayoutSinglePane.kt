@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -74,7 +73,8 @@ internal fun PlayerMainPane(
 
         if (!lyricFullscreen) {
             val coverShape = TingBiliShapes.large
-            // 单列：宽约容器 72% 且封顶 300dp（按外层容器约束计算，避免平板竖屏封面无限大）；
+            // 单列（含竖屏 S 与平板竖屏）：封面铺满内容区宽度，16:9 反推高度，
+            // 用户拍板恢复旧全宽尺寸、去掉 72%/300dp 封顶（仅保留新圆角与 1dp 描边）。
             // 双栏：保留按窗高 48% 封顶 + 16:9 反推的响应式封面逻辑。
             val coverModifier = if (twoPane) {
                 Modifier
@@ -82,9 +82,8 @@ internal fun PlayerMainPane(
                     .heightIn(max = paneMaxHeight * 0.48f)
                     .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
             } else {
-                val availableWidth = (paneMaxWidth - 40.dp).coerceAtLeast(0.dp)
                 Modifier
-                    .width(minOf(availableWidth * 0.72f, 300.dp))
+                    .fillMaxWidth()
                     .aspectRatio(16f / 9f)
             }
             AsyncImage(
