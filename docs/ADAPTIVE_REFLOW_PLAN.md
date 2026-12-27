@@ -1032,8 +1032,8 @@
 ### 10.2 播放页（全屏播放）`feature/player/PlayerScreen.kt` + `PlayerLayout*.kt`
 > **2026-12-27 用户修正（R5 后反馈，最终形态）**：右栏改为单页切换区——歌词（默认）/ 章节 / 定时 / 倍速 / 音质 / 信息，点底部对应按钮显示哪一页、互不堆叠；返回键先回歌词、再按退页；横屏无收起态（收起=低密度封面展开空页，用户明确不要）；竖屏保持弹窗。依据见 §9 对应条目。
 - **审计问题**：右窗仅歌词，章节/信息/更多仍靠弹层（§3 现状）；H 左栏塞辅助 5 键导致高度预算紧；`PlayerSheets.kt:546` 倒计时 56/76sp 硬编码、`PlayerComponents.kt:232` 黑底 0.35 散落；S 竖屏封面 + 字幕 + 进度 + 5 键顺序虽可用，但封面曾缩小至最大 320dp（2026-12-27 用户反馈“封面比之前小”后拍板恢复全宽，见下）与字幕区节奏可更统一。
-- **竖屏 S 优化**：封面恢复 `fillMaxWidth()` 16:9 铺满内容区宽度（取消 0.72 比例与 300dp 封顶；2026-12-27 用户反馈“封面比之前小”拍板恢复全宽），保留 `TingBiliShapes.large` 16dp 圆角 + 1dp 描边、去大阴影；字幕卡仍用 `weight` 吃剩余高度；章节标题 `titleLarge` 2 行、UP `bodyMedium`；字幕区可视高保证 ≥2.5 行（当前行 `titleMedium/primary`）；进度条与 5 键同宽内缩 8dp；辅助栏（定时/章节/倍速/音质/信息）统一 `surfaceContainerLow` 圆角 20dp 分组，不再散落；底部严格 `MiniPlayerClearance`（播放页无 mini 但保安全区）。
-- **视觉/Token/组件**：播放页是全 App 唯一允许 Expressive 焦点：主播放键 64dp `primary` 圆、其余 4 键 48dp；进度条 `primary` + 缓冲 `primary.copy(0.32)` + 轨 `onSurface.copy(0.16)`；`TingBiliType.PlayerCountdown`（45sp，宽屏可选 57sp）替代 56/76sp；媒体遮罩统一 `MediaScrim*`；右栏 Tab 用 `SecondaryTabRow`/40dp H 紧凑版，`PaneHeader` 关闭/收起；歌词当前行 `primary` + `lyricSweepSung` 保留。
+- **竖屏 S 优化**：封面恢复 `fillMaxWidth()` 16:9 铺满内容区宽度（取消 0.72 比例与 300dp 封顶；2026-12-27 用户反馈“封面比之前小”拍板恢复全宽），保留 `TingBiliShapes.large` 16dp 圆角 + 1dp 描边、去大阴影；字幕卡仍用 `weight` 吃剩余高度（进度条触摸盒非紧凑 24dp / 紧凑横屏 48dp，小字幕卡因此 +24dp，见 2026-12-28 §9 条目）；章节标题 `titleLarge` 2 行、UP `bodyMedium`；字幕区可视高保证 ≥2.5 行（当前行 `titleMedium/primary`）；进度条与 5 键同宽内缩 8dp；辅助栏（定时/章节/倍速/音质/信息）统一 `surfaceContainerLow` 圆角 20dp 分组，不再散落；底部严格 `MiniPlayerClearance`（播放页无 mini 但保安全区）。
+- **视觉/Token/组件**：播放页是全 App 唯一允许 Expressive 焦点：主播放键 64dp `primary` 圆、其余 4 键 48dp；进度条 `primary` + 缓冲 `primary.copy(0.32)` + 轨 `onSurface.copy(0.16)`；**进度条触摸盒：非紧凑态 24dp（细线贴底 5dp 紧邻时间行，全宽热区）/ 紧凑横屏 48dp**（2026-12-28 起；原统一 48dp 改为非紧凑 24dp 以释放小字幕卡高度）；`TingBiliType.PlayerCountdown`（45sp，宽屏可选 57sp）替代 56/76sp；媒体遮罩统一 `MediaScrim*`；右栏 Tab 用 `SecondaryTabRow`/40dp H 紧凑版，`PaneHeader` 关闭/收起；歌词当前行 `primary` + `lyricSweepSung` 保留。
 - **设计决策与取舍**：采用 Supporting pane 2.0（左主区 + 右 Tab 歌词/章节/信息）而非"右栏仅歌词 + 弹层"（信息密度/行业对照 YouTube Music/PiliPlus）；H 采用 media console 单屏布局而非滚动页；拒绝三窗格/把设置塞右栏（定时/倍速仍走 `SheetOverlayHost` 居中弹层，复用现有）；折叠/L→S 保持 Tab 与收起态存 `PlayerViewModel`。
 - **验收补充（R0 重点）**：UI 审查播放页 Token（无 `Color(0x)`/`Color.Black` 除白名单）；H 904×407 左栏封面+章节+进度+5 键全在屏；2x 左栏隐藏次要行、播放键仍 48dp、右栏可滚；Tab 切换/收起/旋转保态；cutout rotation1/3；顶层不订阅 `progressUi`；弹层走同窗口宿主。
 
@@ -1287,7 +1287,7 @@
   - S：封面 `width((容器宽-40dp)*0.72, max 300dp)` + `large` 圆角；辅助栏 `surfaceContainerLow` xLarge 卡片；播放键 64dp；其它语义/弹层/进度订阅不变；
   - 竖屏同步改动已包含（封面、辅助栏卡片、主键尺寸、Aspect 逻辑保留），非只改横屏。
 - **完成效果**：
-  - S 407×904：封面约 264×148dp（72% 宽，上限 300dp）圆角 16dp 无重阴影；标题 titleLarge 2 行 + UP bodyMedium；辅助栏 20dp 圆角分组卡 5 项各 48dp+ 热区；主播放 64dp、其余 4 键 48dp；进度触摸区仍 48dp；
+  - S 407×904：封面约 264×148dp（72% 宽，上限 300dp）圆角 16dp 无重阴影；标题 titleLarge 2 行 + UP bodyMedium；辅助栏 20dp 圆角分组卡 5 项各 48dp+ 热区；主播放 64dp、其余 4 键 48dp；进度触摸区仍 48dp（**2026-12-28 起非紧凑态触摸盒改为 24dp、紧凑横屏仍 48dp，见 §9 对应条目**）；
   - L 1280×800：左 62% 主舞台（封面高度仍按窗高 48% 封顶）、右 38% 面板；Tab 三个；收起右栏为 48dp 展开条且左栏 100% 吃满；章节/信息独立滚动；
   - H 904×407：顶栏 40+ 左封面 16:9 高度反推 + 章节/UP + 进度 + 5 键；右栏 Tab(compact 48dp 触控) + 内容(默认歌词) + 底部 compact 辅助栏；收起右栏 48dp、左栏封面按剩余宽重算；fontScale≥1.5 隐藏 UP，核心行/进度/5 键在屏；cutout 由根安全区统一避让，状态栏沉浸隐藏/恢复沿用原 DisposableEffect；
   - 旋转/跨断点：Tab 与收起态存 VM 保持；切 Tab 用 `rememberSaveableStateHolder` 保留各 Tab 可保存状态（如章节列表滚动）；收起/展开保留当前 Tab 与收起态（VM，旋转保持）；不改播放进度/暂停/弹层语义。
@@ -2048,4 +2048,12 @@
   - **门禁** `STATUS: GATE_PASS`：`:feature:player:testDebugUnitTest`、`:app:assembleDebug`、`app:lintDebug`（新增 0 / 既有 3）。
   - **真机复验**（debug 包，红米 duchamp）：竖屏封面 bounds 约 `[60,323][1160,942]`（1100×620px ≈ 16:9，内容区左右各 60px 边距对称，与下方字幕卡同宽），目视无拉伸/裁切/溢出；章节标题/UP/爱心/字幕卡/进度条/5 键/辅助栏完整在屏；横屏左栏封面与右栏歌词未受影响；设备已恢复 `1/1/1.0`、桌面、暂停。截图证据：`cover_full_S.png`、`cover_full_H.png`（临时采样目录产物，未入库）。
 - **副作用/回滚**：仅 `feature/player/.../PlayerLayoutSinglePane.kt` 单文件视觉调整，无数据/路由/设置副作用；回滚可 `git revert` 该提交。
+
+### [2026-12-28] [播放页底部进度条触摸盒高度调整（释放小字幕卡高度）] 已实施 · 门禁 PASS，真机复验 PASS
+- **原因**：用户反馈 2026-12-28 进度条顶部透明留白显空、希望小字幕卡更大。
+- **方案权衡**：中间试验“细线贴触摸盒顶部”方案，但导致进度条与时间行脱节、不协调，已放弃；最终采用**缩短触摸盒**方案，保留细线贴底 5dp 紧邻时间行。
+- **实际改动**：`feature/player/.../PlayerComponents.kt` 的 `PlaybackProgressBar` 非紧凑态触摸盒高度 **48dp → 24dp**（紧凑横屏保持 48dp）；全宽触摸热区保留（高度 48dp→24dp 为用户接受的取舍）。
+- **完成效果**：小字幕卡 `height +24dp`（实测 835px → 907px）；字幕卡底→视觉线 51.5dp → 27.5dp，视觉线→时间行仍 3.5dp；时间、按钮、辅助栏位置不变，与时间/按钮/辅助栏读作一整块贴底控件；横屏未受影响。
+- **验证结果**：门禁 `STATUS: GATE_PASS`（`assembleDebug`、`lintDebug` 新增 0 / 既有 3）；真机 `STATUS: DEVICE_PASS`（卡高 +24dp、多露一行歌词、线紧贴时间行、整体贴底；横屏未受影响）。截图证据：`progress24_S.png`、`progress24_H.png`（临时目录产物，未入库）。
+- **副作用/回滚**：仅 `PlayerComponents.kt` 单文件布局参数调整，无数据/路由/设置副作用；触摸热区高度降为 24dp 属已知取舍；回滚可 `git revert` 该提交。
 

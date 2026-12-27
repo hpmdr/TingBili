@@ -579,13 +579,15 @@ private fun PlaybackProgressBar(
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 自绘进度线：视觉线仍为 3dp 细线（全模式统一贴底 5dp，上方留白给紧凑时间文字），
-        // 但可点/可拖区域统一为 48dp 无障碍最小触摸目标（透明区不改视觉线高度）。
+        // 自绘进度线：视觉线统一 3dp 细线并贴盒底 5dp，紧邻下方时间行。
+        // 非紧凑态触摸盒 24dp（全宽）：细线贴底 5dp 占 17.5–20.5dp，上方 17.5dp 透明、下方 3.5dp 到盒底，
+        // 整盒 24dp 全宽仍是触摸热区；触摸高度由 48dp 降到 24dp 是用户接受的取舍。
+        // 紧凑态时间文字与线同行，保留 48dp 触摸盒、线仍贴底 5dp（占 41.5–44.5dp）。
         val canSeek = enabled && safeDuration > 0L
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(if (compact) 48.dp else 24.dp)
                 .semantics {
                     if (canSeek) {
                         progressBarRangeInfo = ProgressBarRangeInfo(shownRatio, 0f..1f)
@@ -620,10 +622,10 @@ private fun PlaybackProgressBar(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 // 细线风：与 mini 播放器顶部的 2.dp 进度线统一，无常驻圆点。
-                // 线统一贴底 5dp：不必让时间文字与进度线叠在同一高度（叠层会盖住起点附近的已播段），
-                // 紧凑时时间文字放在线上方同一 48dp 触摸盒内，整模块高度不变。
-                val centerY = size.height - 5.dp.toPx()
+                // 统一贴底 5dp：非紧凑 24dp 盒内线在 17.5–20.5dp（上方 17.5dp 透明、下方 3.5dp 到盒底）；
+                // 紧凑态时间文字放线上方同一 48dp 触摸盒内（线在 41.5–44.5dp），整模块高度不变。
                 val baseHeight = 3.dp.toPx()
+                val centerY = size.height - 5.dp.toPx()
                 val buffered = bufferedRatio.coerceAtLeast(shownRatio).coerceIn(0f, 1f)
 
                 drawRoundRect(
