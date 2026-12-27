@@ -23,6 +23,9 @@ permissions:
     resource: "android version*"
     effect: allow
   - action: shell
+    resource: "android profiler *"
+    effect: allow
+  - action: shell
     resource: "adb connect *"
     effect: allow
   - action: shell
