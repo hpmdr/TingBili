@@ -2034,3 +2034,9 @@
   - **未覆盖/待补清单**：登录页 + 极验弹层几何/`GeetestDialog` 无手柄（当前已登录、无登录入口，未执行退出登录，未真机）；2x 档（D 批仅测 1.5x；收藏夹详情 H 2x 横幅本轮未真机）与主题轴（浅色/AMOLED/动态色）；L/XL（仍未真机，需模拟器/等效宽窗并注明方式）；多 P 详情右栏滚到最底（最末项不被 mini 遮挡，C 批仅部分覆盖）；B站收藏刷新后“滚动回顶”强验证（D 批仅测刷新无异常/数据未变）；评论详情；其余未复测页面（设置子页 11 项/图片格式/关于/默认音质/播放封面/字幕设置/随机与循环/B站历史/稍后再看/首页推荐词/UP 主/备份恢复）；`BiliToviewScreen.kt:111` 同类 `LaunchedEffect(Unit) { vm.load() }` 遗留；极验换网络复测、C19 长文章样本仍遗留。（已覆盖并移出：收藏夹详情 H 1.5x 单列横幅、B站收藏夹详情 H 顶栏单刷新、设置子页 H 左栏 5 项、我的 H/S 对照、解码器滚动保持。）
   - **回滚**：P1 修复集中于 `BiliFavoritesViewModel`/`BiliFavoritesScreen`/`BiliFavDetailScreen` + 测试与 docs，无数据/路由变更；可单独回退到修复前实现（会恢复 B站收藏转屏不自动进详情缺陷）。
 
+### [2026-12-27] [性能优化专项：`core/ui` 字幕帧循环 CPU 优化（两轮）] 已实施 · 门禁/复审 PASS，CPU 未达 ≤20% 目标
+- **范围**：仅 `core/ui/**`（`SubtitleStage.kt`/`SubtitleFramePolicy.kt`/`LyricFocus.kt` 及单测）；设计文档仅本条目与 `docs/PERF_MEASUREMENT.md` §13.9–§13.11 记录，不涉及页面布局/路由/数据，不改其他业务模块。
+- **方案要点**：收敛即 park（暂停/播放全覆盖）、均衡模式不写扫光时钟/不读布局/不刷权重、完整模式仅当前行扫光活跃窗口逐帧、几何缓存与扫光窗口定时唤醒、`sweepProgress` 与窗口判定同源；第二轮针对切行尖峰将 `FOLLOW_TIME_CONSTANT` 8f→16f、权重写回按约 30fps 节流（滚动仍 60fps；切行/拖动/`autoReturning`/`SNAP`/收敛帧强制精确刷新）。
+- **验证**：门禁全 PASS（`core:ui:testDebugUnitTest`、`app:assembleDebug`、`app:lintDebug` 新增 0/既有 3、`app:assemblePerfDebug`；`STATUS: GATE_PASS`）；代码复审最终 `STATUS: REVIEW_PASS`（无 P0/P1）；真机 perfDebug 竖屏均衡 + 横屏 H 视觉/功能回归通过（自动跟随、停稳锚定第 3 行槽位、拖动回正、全屏字幕、点击跳转、章节/信息切换、横屏右栏，无崩溃/ANR）；CPU 复测前台播放页竖屏均值 29.5%（优化前 50–61%）、横屏 30.4%（优化前 48–81%），主线程低谷 0–7.5%，切行尖峰减半。
+- **结论/遗留**：CPU 约降 40–50% 但**未达 ≤20% 目标**（低谷 18% 接近音频解码底噪+1Hz UI；约每 4s 切行跟随动画尖峰仍在，峰值窗口 33–42%）；内存两轮 233→192.7→152.3MB（第二轮为运行约 2 分钟启动初期、待长时复测）。未覆盖：完整模式扫光复测、H 线程热点/PSS、长时稳态 PSS、2x 字体、浅色主题、L/XL、Perfetto 两相位 trace 分析；`FOCUS_EPSILON` 注释旧常数与 `lineProgress` 未用为既有小 P2。详见 `docs/PERF_MEASUREMENT.md` §13.9–§13.11。
+

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.TextAutoSize
@@ -55,6 +56,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 private const val FOLLOW_RESUME_DELAY_MS = 4_000L
@@ -131,7 +133,7 @@ private fun refreshStaticWeights(
  * 字幕视口：全屏与小卡共用同一套连续焦点渲染，差异只在配置和锚点。
  *
  * 对齐 temp/lyric-scroll-demo.html 组合模式（⑤）：
- * - 滚动：每帧把当前行行顶向锚线指数逼近（k = 1-exp(-dt*8)）；拖动后 4 秒自动回归
+ * - 滚动：每帧把当前行行顶向锚线指数逼近（k = 1-exp(-dt*16)，切行约 0.33s 收敛）；拖动后 4 秒自动回归
  *   走一次短暂动画（静态模式同样只在回归这一次动起来），切歌/跳转仍直接 SNAP；
  * - 焦点：每帧按可见行中心到锚线的像素距离算 e，颜色/透明度/缩放全由 e 派生；
  * - 扫光：当前行双层叠加，软边随播放时钟扫过，拖动暂停跟随也不停扫光。
@@ -183,6 +185,8 @@ fun <T> SubtitleStage(
     val anchorParamNow by rememberUpdatedState(anchorPx)
     val spacingNow by rememberUpdatedState(lineSpacing)
     val suspendedNow by rememberUpdatedState(followSuspended)
+    val navGenNow by rememberUpdatedState(navigationGeneration)
+    val sweepOffsetNow by rememberUpdatedState(sweepOffsetMs)
 
     // 每次位置上报都对表：帧间按播放速度外推，保证扫光平滑。
     LaunchedEffect(positionMs, navigationGeneration) {
@@ -400,12 +404,17 @@ fun <T> SubtitleStage(
         }
     }
 
-    // 每帧：外推播放时钟 + 连续跟随滚动 + 从可见行几何刷新焦点权重。
-    // 暂停 park：暂停且收敛后挂起零唤醒（2026-12-11 perfDebug 实测：不 park 时播放页暂停态
-    // 主线程空转约 28%/核、0 帧渲染，推翻 S3-1(4)“只剩算术、收益≈0”的估计）。唤醒条件仅四个：
-    // 恢复播放 / 切行（暂停态跳转）/ 用户开始拖动 / 跟随暂停态翻转（拖后 4s 恢复计时到）。
-    // 静态模式不跑此循环（切模式时重启 effect 顺带取消旧循环）。
-    LaunchedEffect(listState, items.size, config.staticMode) {
+    // 按需帧循环：外推播放时钟 + 连续跟随滚动 + 从可见行几何刷新焦点权重。
+    // - 收敛 park（2026-12-27 §13.9）：几何/权重收敛、无扫光逐帧需求时挂起（均衡模式几乎全程零帧），
+    //   由 snapshotFlow 等事件唤醒（切行/导航代数/列表或布局变化/播放态或倍速/拖动/跟随/回归动画/
+    //   扫光窗口到来或 seek 回活跃段），唤醒后再跑到再次收敛；不再播放中常驻 60fps。
+    // - 扫光按需：仅 config.sweep && !staticMode 且当前行处于扫光活跃窗口 [start,end) 内逐帧；
+    //   行结束/未开始/暂停都停；窗口未开始可用定时唤醒等下一窗口。
+    // - 几何收敛后扫光活跃期只推进时钟/重绘，不再每帧读 visibleItemsInfo/刷权重（等布局变化再算）。
+    // 暂停 park 沿用原行为；静态模式不跑此循环（切模式时重启 effect 顺带取消旧循环）。
+    LaunchedEffect(
+        listState, items.size, config, fontScale, anchorPx, lineSpacing, sweepOffsetMs,
+    ) {
         if (config.staticMode) return@LaunchedEffect
         var prevNanos = 0L
         var wasPlaying = playingNow
@@ -414,20 +423,138 @@ fun <T> SubtitleStage(
         // S3-2 stall 猎杀：帧循环零分配。seen 复用（clear 不释放 backing，只在扩容时分配一次）；
         // pitch 只在小卡算（全屏走视口百分比，旧代码白算两份临时 list），且单遍手写求和代替 filter+map+average。
         val seen = HashSet<Int>(32)
+        // 几何收敛标记与上次几何输入：扫光活跃帧不重复读布局/刷权重，布局或事件变化才重算。
+        var geometryClean = false
+        var geoInfo: LazyListLayoutInfo? = null
+        var geoCur: Int = currentNow
+        var geoNav: Int = navGenNow
+        var geoItems: List<T>? = itemsNow
+        var geoSuspended: Boolean = suspendedNow
+        var layoutWaits = 0
+        // 跟随滚动期间权重写回的节流时钟（0 = 尚未刷新过）。
+        var lastWeightNanos = 0L
+
+        fun currentSweepWindowStart(): Long? {
+            val cur = currentNow
+            if (cur !in itemsNow.indices) return null
+            val start = startNow(itemsNow[cur])
+            return sweepWindowStartMs(start, sweepOffsetNow)
+        }
+
+        fun currentSweepWindowEnd(): Long? {
+            val cur = currentNow
+            if (cur !in itemsNow.indices) return null
+            val start = startNow(itemsNow[cur])
+            val fallback = itemsNow.getOrNull(cur + 1)?.let { startNow(it) }?.takeIf { it > start }
+                ?: (start + DEFAULT_LINE_DURATION_MS)
+            return sweepWindowEndMs(start, endNow(itemsNow[cur]), fallback, sweepOffsetNow)
+        }
+
+        fun sweepNeedsForClock(clockMs: Long): Boolean {
+            val cfg = configNow
+            if (!cfg.sweep || cfg.staticMode || !playingNow) return false
+            val winStart = currentSweepWindowStart() ?: return false
+            val winEnd = currentSweepWindowEnd() ?: return false
+            return sweepNeedsFrames(true, true, false, clockMs, winStart, winEnd)
+        }
+
         while (true) {
-            if (!playingNow && settled && !listState.isScrollInProgress && !autoReturningState.value) {
-                val parkedCur = currentNow
-                val parkedSusp = suspendedNow
-                snapshotFlow {
-                    playingNow || currentNow != parkedCur ||
-                        listState.isScrollInProgress || suspendedNow != parkedSusp ||
-                        autoReturningState.value
-                }.first { it }
-                // 出 park 后至少跑一帧再重新判定收敛。
+            val sweepNeedsNow = if (settled) sweepNeedsForClock(smoothClock.longValue) else false
+            val action = subtitleLoopAction(
+                staticMode = false,
+                settled = settled,
+                scrollInProgress = listState.isScrollInProgress,
+                autoReturning = autoReturningState.value,
+                sweepNeedsFrames = sweepNeedsNow,
+            )
+            if (action == SubtitleLoopAction.PARK) {
+                // 暂停/静置 park：等事件或扫光窗口开始的定时唤醒。
+                val parkedInfo = listState.layoutInfo
+                val parkedItems = itemsNow
+                val parkedClock = smoothClock.longValue
+                val sweepGateOn = playingNow && configNow.sweep && !configNow.staticMode
+                val parkedWinStart = if (sweepGateOn) currentSweepWindowStart() else null
+                val parkedWinEnd = if (parkedWinStart != null) currentSweepWindowEnd() else null
+                val parkedPhase = if (parkedWinStart != null && parkedWinEnd != null) {
+                    sweepWindowPhase(parkedClock, parkedWinStart, parkedWinEnd)
+                } else {
+                    SweepWindowPhase.NONE
+                }
+                val parkedWakeDelay = if (parkedPhase == SweepWindowPhase.BEFORE &&
+                    parkedWinStart != null && parkedWinEnd != null
+                ) {
+                    sweepStartDelayMs(parkedClock, speedNow, parkedWinStart, parkedWinEnd)
+                } else {
+                    null
+                }
+                val parked = SubtitleParkSnapshot(
+                    playing = playingNow,
+                    speed = speedNow,
+                    currentIndex = currentNow,
+                    navigationGeneration = navGenNow,
+                    itemsSize = parkedItems.size,
+                    followSuspended = suspendedNow,
+                    autoReturning = autoReturningState.value,
+                    scrollInProgress = listState.isScrollInProgress,
+                    sweepNeedsFrames = sweepNeedsNow,
+                    sweepPhase = parkedPhase,
+                    sweepWindowStartMs = parkedWinStart,
+                    sweepWakeDelayMs = parkedWakeDelay,
+                )
+                val wakeFlow = snapshotFlow {
+                    val nowItems = itemsNow
+                    val nowConfig = configNow
+                    val nowPlaying = playingNow
+                    val nowInfo = listState.layoutInfo
+                    var nowPhase = SweepWindowPhase.NONE
+                    var nowWinStart: Long? = null
+                    var nowSweepNeeds = false
+                    var nowWakeDelay: Long? = null
+                    if (nowConfig.sweep && !nowConfig.staticMode && nowPlaying) {
+                        val winStart = currentSweepWindowStart()
+                        val winEnd = if (winStart != null) currentSweepWindowEnd() else null
+                        if (winStart != null && winEnd != null) {
+                            val clock = smoothClock.longValue
+                            nowWinStart = winStart
+                            nowPhase = sweepWindowPhase(clock, winStart, winEnd)
+                            nowSweepNeeds = nowPhase == SweepWindowPhase.ACTIVE
+                            if (nowPhase == SweepWindowPhase.BEFORE) {
+                                nowWakeDelay = sweepStartDelayMs(clock, speedNow, winStart, winEnd)
+                            }
+                        }
+                    }
+                    val now = SubtitleParkSnapshot(
+                        playing = nowPlaying,
+                        speed = speedNow,
+                        currentIndex = currentNow,
+                        navigationGeneration = navGenNow,
+                        itemsSize = nowItems.size,
+                        followSuspended = suspendedNow,
+                        autoReturning = autoReturningState.value,
+                        scrollInProgress = listState.isScrollInProgress,
+                        sweepNeedsFrames = nowSweepNeeds,
+                        itemsChanged = nowItems !== parkedItems,
+                        layoutChanged = nowInfo !== parkedInfo,
+                        sweepPhase = nowPhase,
+                        sweepWindowStartMs = nowWinStart,
+                        sweepWakeDelayMs = nowWakeDelay,
+                    )
+                    shouldWakeSubtitleLoop(parked, now)
+                }
+                if (parkedWakeDelay != null) {
+                    withTimeoutOrNull(parkedWakeDelay) { wakeFlow.first { it } }
+                } else {
+                    wakeFlow.first { it }
+                }
+                // 出 park 后至少跑一帧再重新判定收敛/几何。
                 settled = false
+                geometryClean = false
+                prevNanos = 0L
             }
             var scrollDelta = 0f
-            var worked = playingNow
+            var worked = false
+            var geometryWorked = false
+            var layoutMissing = false
             withFrameNanos { now ->
                 val dt = if (prevNanos == 0L) 1f / 60f else ((now - prevNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 prevNanos = now
@@ -439,16 +566,41 @@ fun <T> SubtitleStage(
                 }
                 val elapsedMs = ((now - clockBaseNanos.longValue).coerceAtLeast(0L)) / 1_000_000f
                 // 拖动只暂停跟随滚动，不暂停扫光：扫光永远跟播放时钟走。
-                smoothClock.longValue = if (playingNow) {
+                val extClock = if (playingNow) {
                     clockBase.longValue + (elapsedMs * speedNow).toLong()
                 } else {
                     clockBase.longValue
                 }
+                val sweepEnabled = configNow.sweep && !configNow.staticMode
+                if (sweepEnabled) {
+                    // 扫光时钟只在扫光开启时写（均衡模式无扫光读点，不必每帧写 State）。
+                    if (smoothClock.longValue != extClock) smoothClock.longValue = extClock
+                    if (sweepNeedsForClock(extClock)) worked = true
+                }
 
-                val info = listState.layoutInfo
-                val vpH = info.viewportSize.height
-                if (vpH <= 0) return@withFrameNanos
                 val cfg = configNow
+                val cur = currentNow
+                val scrolling = listState.isScrollInProgress
+                val autoRet = autoReturningState.value
+                val info = listState.layoutInfo
+                val needGeometry = !geometryClean ||
+                    info !== geoInfo ||
+                    cur != geoCur ||
+                    navGenNow != geoNav ||
+                    itemsNow !== geoItems ||
+                    suspendedNow != geoSuspended ||
+                    scrolling || autoRet
+                if (!needGeometry) return@withFrameNanos
+                // 进入几何分支先视为未收敛；只有本帧刷新权重且无需滚动/SNAP 才重新置 clean。
+                geometryClean = false
+
+                val vpH = info.viewportSize.height
+                if (vpH <= 0) {
+                    // 布局未就绪：最多再等 10 帧（与静态分支同量级）；仍为零则 park 防空转，
+                    // 之后布局就绪会通过 park 的 layoutInfo 变化唤醒。
+                    layoutMissing = true
+                    return@withFrameNanos
+                }
                 val anchorLinePx = if (anchorParamNow != Dp.Unspecified) {
                     with(density) { anchorParamNow.toPx() }
                 } else {
@@ -458,60 +610,95 @@ fun <T> SubtitleStage(
                 val radiusPx = vpH * cfg.radiusPercent / 100f
                 val spacingPx = with(density) { spacingNow.toPx() }
 
-                val cur = currentNow
                 // 歌词行 i 对应 item 下标 i+1（下标 0 是顶部 spacer）。
-                if (cur in itemsNow.indices && !suspendedNow && !autoReturningState.value) {
+                if (cur in itemsNow.indices && !suspendedNow && !autoRet) {
                     val row = visible.firstOrNull { it.index == cur + 1 }
                     if (row != null) {
                         // demo 语义：当前行行顶对齐锚线；焦点按行中心到锚线距离算。
                         // 无 contentPadding 时 offset 即内容坐标，与 spacer 锚点同系，无翻倍。
                         val delta = row.offset.toFloat() - anchorLinePx
                         if (kotlin.math.abs(delta) > 0.5f) {
+                            // 切行跟随约 0.33s 收敛（FOLLOW_TIME_CONSTANT=16），单帧步进 ~23% 仍平滑。
                             scrollDelta = delta * LyricFocusMath.followFactor(dt)
                         }
-                    } else if (cur in itemsNow.indices) {
+                    } else {
                         scrollDelta = Float.NaN // 不可见：循环外 SNAP
                     }
                 }
 
-                // 当前行满亮、其余行封顶：相邻两行行中心到锚线的距离只差一个行间距，
-                // 纯中心距离公式算出来一个 0.94 一个 0.92（半径 55% 下甚至 0.98 对 0.97），
-                // 分不清谁是当前句。满亮增益改由**行顶**到锚线的距离决定（anchoredFocus）：
-                // 跟随滚动把当前行行顶对齐锚线，停稳时只有它增益满格、邻行增益归零，
-                // 与旧的「按下标锁 1」定版值逐行一致；滚动途中增益随行顶位置连续变化，
-                // 进出行一起渐亮渐暗，不再有换行瞬间先亮的阶跃。硬定位时几何瞬移、增益同帧到位。
-                seen.clear()
-                visible.forEach { item ->
-                    val idx = item.index - 1
-                    if (idx !in weights.indices) return@forEach
-                    seen.add(idx)
-                    // 离散三档（设置页“行间连续渐变”关）：只在切行瞬间变化，切行之间零重组，省电；
-                    // 开则按离锚线距离连续渐变。之前仅小卡走离散，现全屏同样适用。
-                    val e = if (!cfg.miniGradient) {
-                        when {
-                            idx == cur -> 1f
-                            idx == cur - 1 -> 0.45f
-                            else -> 0.12f
+                val following = scrollDelta != 0f && !scrollDelta.isNaN()
+                val inputChanged = cur != geoCur ||
+                    navGenNow != geoNav ||
+                    itemsNow !== geoItems ||
+                    suspendedNow != geoSuspended
+                // 切行尖峰削减：跟随滚动期间滚动位置每帧跟手，但权重写回会触发可见行
+                // 缩放/透明度/颜色重组与文字重排，按 ~30fps 节流写；切行/拖动/回归/SNAP/
+                // 收敛帧强制刷新，保证起点与最终落位精确。未刷新时不更新 geo*，下帧仍会进来算。
+                val weightDue = followWeightDue(
+                    lastRefreshNanos = lastWeightNanos,
+                    nowNanos = now,
+                    force = inputChanged || scrolling || autoRet || !following,
+                )
+                if (weightDue) {
+                    // 当前行满亮、其余行封顶：相邻两行行中心到锚线的距离只差一个行间距，
+                    // 纯中心距离公式算出来一个 0.94 一个 0.92（半径 55% 下甚至 0.98 对 0.97），
+                    // 分不清谁是当前句。满亮增益改由**行顶**到锚线的距离决定（anchoredFocus）：
+                    // 跟随滚动把当前行行顶对齐锚线，停稳时只有它增益满格、邻行增益归零，
+                    // 与旧的「按下标锁 1」定版值逐行一致；滚动途中增益随行顶位置连续变化，
+                    // 进出行一起渐亮渐暗，不再有换行瞬间先亮的阶跃。硬定位时几何瞬移、增益同帧到位。
+                    seen.clear()
+                    visible.forEach { item ->
+                        val idx = item.index - 1
+                        if (idx !in weights.indices) return@forEach
+                        seen.add(idx)
+                        // 离散三档（设置页“行间连续渐变”关）：只在切行瞬间变化，切行之间零重组，省电；
+                        // 开则按离锚线距离连续渐变。之前仅小卡走离散，现全屏同样适用。
+                        val e = if (!cfg.miniGradient) {
+                            when {
+                                idx == cur -> 1f
+                                idx == cur - 1 -> 0.45f
+                                else -> 0.12f
+                            }
+                        } else {
+                            val center = item.offset + item.size / 2f
+                            val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
+                            val topDistance = item.offset - anchorLinePx
+                            LyricFocusMath.anchoredFocus(base, topDistance, item.size + spacingPx)
                         }
-                    } else {
-                        val center = item.offset + item.size / 2f
-                        val base = LyricFocusMath.weight(kotlin.math.abs(center - anchorLinePx), radiusPx)
-                        val topDistance = item.offset - anchorLinePx
-                        LyricFocusMath.anchoredFocus(base, topDistance, item.size + spacingPx)
+                        // S3-1(2)：微抖不写回，挡掉无意义重组
+                        val w = weights[idx]
+                        if (LyricFocusMath.focusChanged(w.floatValue, e)) {
+                            w.floatValue = e
+                            geometryWorked = true
+                        }
                     }
-                    // S3-1(2)：微抖不写回，挡掉无意义重组
-                    val w = weights[idx]
-                    if (LyricFocusMath.focusChanged(w.floatValue, e)) {
-                        w.floatValue = e
-                        worked = true
+                    weights.forEachIndexed { idx, w ->
+                        if (idx !in seen && w.floatValue != 0f) {
+                            w.floatValue = 0f
+                            geometryWorked = true
+                        }
                     }
+                    geoInfo = info
+                    geoCur = cur
+                    geoNav = navGenNow
+                    geoItems = itemsNow
+                    geoSuspended = suspendedNow
+                    lastWeightNanos = now
+                    // scrollDelta != 0/NaN 表示下一帧要滚动或 SNAP，几何未收敛，不能算 clean。
+                    geometryClean = !geometryWorked && scrollDelta == 0f && !scrolling && !autoRet
+                    if (geometryWorked) worked = true
                 }
-                weights.forEachIndexed { idx, w ->
-                    if (idx !in seen && w.floatValue != 0f) {
-                        w.floatValue = 0f
-                        worked = true
-                    }
+            }
+            if (layoutMissing) {
+                layoutWaits++
+                if (layoutWaits < 10) {
+                    worked = true
+                    settled = !worked
+                    continue
                 }
+                // 布局一直没就绪：退出空转，待布局变化唤醒
+            } else {
+                layoutWaits = 0
             }
             if (scrollDelta.isNaN()) {
                 val cur = currentNow

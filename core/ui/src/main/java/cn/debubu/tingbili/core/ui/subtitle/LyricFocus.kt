@@ -89,12 +89,23 @@ object LyricFocusMath {
     fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
     /**
-     * 连续跟随系数：demo ⑤ 的指数逼近 k = 1 - exp(-dt * 8)。
+     * 连续跟随时间常数（1/s）：demo ⑤ 原为 8（切行约 0.66s 收敛到 0.5px，期间每帧
+     * 滚动+权重写回形成 1–2s 的 main/RenderThread 尖峰）。提到 16 后约 0.33s 收敛
+     * （100px 偏差 60fps 约 20 帧），单帧步进 ~23% 仍平滑无跳变，尖峰帧数减半。
+     */
+    const val FOLLOW_TIME_CONSTANT = 16f
+
+    /**
+     * 连续跟随系数：指数逼近 k = 1 - exp(-dt * [timeConstant])。
      * 滚动位移与焦点权重都从同一几何推导，保持同相。
      */
-    fun followFactor(dtSeconds: Float): Float {
+    fun followFactor(
+        dtSeconds: Float,
+        timeConstant: Float = FOLLOW_TIME_CONSTANT,
+    ): Float {
         if (dtSeconds <= 0f) return 0f
-        return (1f - kotlin.math.exp(-dtSeconds * 8f)).coerceIn(0f, 1f)
+        val rate = if (timeConstant > 0f) timeConstant else FOLLOW_TIME_CONSTANT
+        return (1f - kotlin.math.exp(-dtSeconds * rate)).coerceIn(0f, 1f)
     }
 
     /**
@@ -135,13 +146,10 @@ object LyricFocusMath {
         fallbackEndMs: Long,
         leadMs: Long,
     ): Float {
-        val end = if (endMs > startMs) endMs else fallbackEndMs
-        if (end <= startMs) return 0f
-        val total = end - startMs
-        if (leadMs <= 0L) {
-            return ((positionMs + leadMs - startMs).toFloat() / total.toFloat()).coerceIn(0f, 1f)
-        }
-        val effective = (total - leadMs).coerceAtLeast(total / 4)
-        return ((positionMs - startMs).toFloat() / effective.toFloat()).coerceIn(0f, 1f)
+        val windowStart = sweepWindowStartMs(startMs, leadMs)
+        val windowEnd = sweepWindowEndMs(startMs, endMs, fallbackEndMs, leadMs)
+        val duration = windowEnd - windowStart
+        if (duration <= 0L) return 0f
+        return ((positionMs - windowStart).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     }
 }

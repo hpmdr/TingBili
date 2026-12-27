@@ -392,9 +392,34 @@ Effect ID 18979
   - 省电后 CPU 降 **2.7–3.3 倍**，主线程热点由 ~0.35 核降至 ~0.12 核。
 - **结论**：播放页播放中前台高 CPU 的主因是歌词渲染 `core/ui/src/main/java/cn/debubu/tingbili/core/ui/subtitle/SubtitleStage.kt:408-446` 的每帧 `while(true){ withFrameNanos { … } }` 循环（非静态模式下逐帧外推时钟、读 `layoutInfo`、刷新焦点占比权重/扫光/跟随滚动），在均衡/完整模式下常驻运行；静态模式（省电）不跑该循环故大幅下降。
 
-### 13.9 优化方案（待实施）
+### 13.9 优化方案（已实施（两轮）· 验证结果见 13.10/13.11）
 
 1. **按需帧循环 / 收敛 park（核心）**：播放中仅当需要逐帧视觉时才逐帧（`config.sweep` 且当前行进行中；或焦点权重/跟随滚动有变化，如 `delta > 0.5px`、行切换、拖动/恢复动画）；几何与权重收敛、无扫光时像暂停态那样 park（以 `snapshotFlow` 等待：`currentIndex` 变化、`positionMs` 跨下一行、拖动/跟随状态变化、播放态变化）；**不要在均衡（无逐字扫光）静置跟随中常驻 60fps**。
 2. **扫光按需与降频**：仅当前行活跃时段逐帧（可 30fps 节流或仅扫光层重绘），当前行未开始/结束后停止；完整模式以外不跑扫光时钟。
 3. **隔离重组范围**：让每帧状态（`smoothClock`/`weights`）只影响叶子歌词行/Canvas 绘制，避免整块 `SubtitleStage` 每帧重组；`listState.layoutInfo`/密度换算等每帧读取降频或移出。
 4. **验收指标**：播放页前台播放 CPU 从 50–61% 降到 **≤20%**（接近省电组 14–21%），`main` **≤12%**；歌词扫光/跟随滚动/拖动暂停恢复/切行/全屏与小卡在 S/H 视觉不回归；janky 不升（≤当前 1.18–1.56%）；S/H 真机 + gate + review + design 复核。
+
+### 13.10 优化实施（两轮，仅 `core/ui/**`）
+
+- **第一轮**：新增 `SubtitleFramePolicy.kt`（`subtitleLoopAction` / `shouldWakeSubtitleLoop` / `sweepWindowPhase` / `sweepNeedsFrames` / `sweepStartDelayMs` 等纯策略）；重构 `SubtitleStage.kt` 帧循环——收敛即 park（暂停/播放都覆盖）、均衡模式不写扫光时钟/不读布局/不刷权重、完整模式仅当前行扫光活跃窗口逐帧、几何缓存与扫光窗口定时唤醒、`LyricFocus.sweepProgress` 与窗口判定同源；补 `SubtitleFramePolicyTest` 10+ 用例（后续补 backward/forward seek 2 例）。复审 P2 修复：扫光相位/窗口起点/延迟纳入 park 唤醒快照、几何快照类型收窄、KDoc 修正。
+- **第二轮（针对切行尖峰，`LyricFocus.kt` / `SubtitleFramePolicy.kt` / `SubtitleStage.kt`）**：`FOLLOW_TIME_CONSTANT` 8f → 16f（收敛约 0.66s → 0.33s，单帧步进约 23%）；新增 `followWeightDue` 权重写回节流约 30fps（滚动仍 60fps 跟手；切行/拖动/`autoReturning`/`SNAP`/收敛帧强制精确刷新）；`LyricFocusMathTest` / `SubtitleFramePolicyTest` 增补用例。
+
+### 13.11 优化验证结果与遗留
+
+- **门禁**：`core:ui:testDebugUnitTest`、`app:assembleDebug`、`app:lintDebug`（新增 0 / 既有 3）、`app:assemblePerfDebug` 全 **PASS**（`STATUS: GATE_PASS`）。
+- **代码复审**：两轮后最终 `STATUS: REVIEW_PASS`（无 P0/P1；余 P2：`FOCUS_EPSILON` 注释仍按旧常数 8 推算、`lineProgress` 既有未用；原“30fps 权重节流观感需真机确认”已由下方真机回归确认无台阶/跳位/残留偏移，不再列为遗留）。
+- **真机功能/视觉回归**（perfDebug，竖屏均衡播放中 + 横屏 H）：
+  - 歌词自动跟随正常；停稳当前行锚定视口第 3 行槽位（y≈1287–1354）且相邻行变暗，无台阶/跳位/残留偏移；拖动后等 6s 回正无残留；
+  - 全屏字幕进入/切行/退出正常；点击歌词跳转、章节/信息切换正常；
+  - 横屏右栏歌词跟随正常；无崩溃/ANR；
+  - 证据文件：`opt2_S_settle.png`、`opt2_S_after_drag.png`、`opt2_H_1.png`~`opt2_H_3.png`（临时采样目录产物，未入库）。
+- **CPU 复测**（perfDebug，前台播放页播放中，`top -b -n 9 -d 2` 忽略首轮取 2s 窗口）：
+  - 竖屏均衡：优化前 50.0 / 60.7 / 53.5%（`main` 33–38%）；第一轮后 8 窗口均值 33.8%（低谷 `main` 0–7.5%、RT 0–5%，但每 2–10s 出现约 2s 切行尖峰 `main` 25–48%/RT 15–37%）；**第二轮后** 16 个 2s 窗口均值 **29.5%**（范围 18.0–36.5%，低谷 18%，峰值窗口进程 36.5%、`main` 峰值 10.5–18%、RT 6.5–11.5%）。
+  - 横屏 H 均衡：优化前 48.1 / 80.7%；第二轮后 8 窗口均值 **30.4%**（范围 18.0–42.0%，TIME+ 复核 28.8%）。
+  - 后台播放 ~14.4%（不变，杜比/软解口径）。
+  - 内存两轮实测链（竖屏播放页）：优化前 **233MB** → 第一轮优化后 **192.7MB**（已播 10min+ 稳态）→ 第二轮优化后 **152.3MB**（新装 perfDebug 运行约 2 分钟，TOTAL PSS；Java 16.0 / Native 58.9 / Graphics 38.4）。需注明第二轮 152.3MB 处于启动初期、堆尚未久跑，该数值仍待长时复测确认；横屏稳态 PSS 未采到。
+- **结论/遗留**：
+  - 前台播放页 CPU 由 50–61% 降至 **~29–30%（约降 40–50%）**，主线程低谷 0–7.5%、切行尖峰减半；**未达 ≤20% 目标**——低谷 18% 接近音频解码底噪（后台 ~14%）+1Hz UI，切行约每 4s 一次的跟随动画尖峰仍在（峰值窗口 33–42%）。
+  - 后续若需 ≤20%，可继续优化切行跟随开销（如更短/无动画的视觉折中或进一步节流）或降低音频解码底噪。
+  - **未覆盖**：完整模式扫光复测（保持 60fps）、H 线程热点/PSS、长时稳态 PSS、2x 字体、浅色主题、L/XL；Perfetto 两相位 trace 未分析。
+  - `FOCUS_EPSILON` 注释/`lineProgress` 旧代码为既有小 P2。

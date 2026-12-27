@@ -95,7 +95,34 @@ class LyricFocusMathTest {
     @Test
     fun `follow factor rises with dt and saturates`() {
         assertEquals(0f, LyricFocusMath.followFactor(0f), 0.0001f)
-        assertEquals(1f - kotlin.math.exp(-(1f / 60f) * 8f), LyricFocusMath.followFactor(1f / 60f), 0.0001f)
+        assertEquals(
+            1f - kotlin.math.exp(-(1f / 60f) * LyricFocusMath.FOLLOW_TIME_CONSTANT),
+            LyricFocusMath.followFactor(1f / 60f),
+            0.0001f,
+        )
+        // 显式传入旧常数 8 仍等价于旧公式（保留可调能力）
+        assertEquals(
+            1f - kotlin.math.exp(-(1f / 60f) * 8f),
+            LyricFocusMath.followFactor(1f / 60f, 8f),
+            0.0001f,
+        )
         assertEquals(1f, LyricFocusMath.followFactor(10f), 0.01f)
+    }
+
+    @Test
+    fun `follow factor converges line switch bounded and stays smooth`() {
+        // 切行 100px 偏差：60fps 逐帧指数逼近应在 ~0.33s（≤25 帧）内进入 0.5px 死区，
+        // 且首帧步进不超过 30%（平滑推进，不一步跳到位）。
+        val dt = 1f / 60f
+        val k = LyricFocusMath.followFactor(dt)
+        assertEquals(true, k > 0.15f && k < 0.30f)
+        var remaining = 100f
+        var frames = 0
+        while (remaining > 0.5f && frames < 120) {
+            remaining -= remaining * k
+            frames++
+        }
+        assertEquals(true, frames in 10..25)
+        assertEquals(true, LyricFocusMath.FOLLOW_TIME_CONSTANT in 14f..18f)
     }
 }
