@@ -90,6 +90,7 @@ nice -n 19 ./gradlew assembleDebug --console=plain
 - 高频状态（播放进度/位置 tick）只在真正消费的叶子 Composable 里 `collectAsStateWithLifecycle()`；**禁止在页面或导航壳顶层订阅**——10-23 修过的隔离被后续提交抵消过一次（见 `docs/FIX_PLAN.md` F4a）。
 - Room：**破坏性升级仅 debuggable 包**（`DatabaseModule.provideDatabase` 内按 `FLAG_DEBUGGABLE` 门控；perfDebug 视同 release）。测试期也不许无预警升库：动手前先问用户（导出备份或确认可丢），优先手写 `Migration` + 迁移单测（见 `SubtitleMigrationTest`）；release 缺 `Migration` 当场崩，不静默清库。新增/修改实体必须补索引。改动最小化，收尾前跑通构建和相关测试。
 - 需求不确定时多问用户：先给建议方案和利弊，等用户拍板再动手，不要自行定需求、定范围、定交互。
+- **动手前理解确认关（强制，2026-12-27）**：涉及交互形态/页面结构/切换逻辑的改动，写代码前先用不超过 5 行复述确认——目标形态、点击路径、返回路径、明确不要什么。用户用截图表达需求时，先把截图里的页面结构/按钮/当前状态用文字说清再实现，禁止看不懂就自行补全细节动手（曾因把「点信息看信息」实现成信息页拼长串、把横屏收起态误做成封面展开空页，被用户截图纠正两次）。用户明确说「按此做/就这样」或逐条补充完后再实施；纯样式微调（尺寸/颜色/文案）可免确认直接做。
 - **真机操作默认用 1.1+ 的 `android` CLI，不要直接用 `adb`**（CLI 未覆盖的操作见下方例外）：
   - **读状态/控件树**：`android layout --flat -p --device=<serial>` 拿 JSON，**自带 `center` 坐标**，
     不用 `pull` 再解析 XML。首次会装一次 instrumentation server（慢），之后秒回。
