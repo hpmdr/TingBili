@@ -563,7 +563,7 @@ private fun PlaybackProgressBar(
     durationMs: Long,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
-    // 矮窗横屏紧凑：时间与进度线同行、不另占时间行
+    // 矮窗横屏紧凑：时间文字用 labelSmall 紧凑字号，位置仍在进度线下方（与竖屏同构）
     compact: Boolean = false,
 ) {
     var dragRatio by remember { mutableStateOf<Float?>(null) }
@@ -580,14 +580,13 @@ private fun PlaybackProgressBar(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // 自绘进度线：视觉线统一 3dp 细线并贴盒底 5dp，紧邻下方时间行。
-        // 非紧凑态触摸盒 24dp（全宽）：细线贴底 5dp 占 17.5–20.5dp，上方 17.5dp 透明、下方 3.5dp 到盒底，
-        // 整盒 24dp 全宽仍是触摸热区；触摸高度由 48dp 降到 24dp 是用户接受的取舍。
-        // 紧凑态时间文字与线同行，保留 48dp 触摸盒、线仍贴底 5dp（占 41.5–44.5dp）。
+        // 触摸盒统一 24dp（全宽，横竖屏同构）：细线贴底 5dp 占 17.5–20.5dp，上方 17.5dp 透明、
+        // 下方 3.5dp 到盒底，整盒 24dp 全宽为触摸热区（较原 48dp 降半为用户接受的取舍）。
         val canSeek = enabled && safeDuration > 0L
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (compact) 48.dp else 24.dp)
+                .height(24.dp)
                 .semantics {
                     if (canSeek) {
                         progressBarRangeInfo = ProgressBarRangeInfo(shownRatio, 0f..1f)
@@ -622,8 +621,8 @@ private fun PlaybackProgressBar(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 // 细线风：与 mini 播放器顶部的 2.dp 进度线统一，无常驻圆点。
-                // 统一贴底 5dp：非紧凑 24dp 盒内线在 17.5–20.5dp（上方 17.5dp 透明、下方 3.5dp 到盒底）；
-                // 紧凑态时间文字放线上方同一 48dp 触摸盒内（线在 41.5–44.5dp），整模块高度不变。
+                // 统一贴底 5dp：24dp 触摸盒内线在 17.5–20.5dp（上方 17.5dp 透明、下方 3.5dp 到盒底）；
+                // 横竖屏均“线在上、时间在下”（时间行在盒外下方紧贴）。
                 val baseHeight = 3.dp.toPx()
                 val centerY = size.height - 5.dp.toPx()
                 val buffered = bufferedRatio.coerceAtLeast(shownRatio).coerceIn(0f, 1f)
@@ -655,40 +654,11 @@ private fun PlaybackProgressBar(
                     )
                 }
             }
-            if (compact) {
-                // 紧凑：时间文字放进度线上方（不铺底色、不叠线），整模块仍只占 48dp 触摸盒一个高度，
-                // 已播段（起点附近即使只有十几 dp）也始终完整可见。
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // 左侧 Box 吃剩余宽度，内部文字单行省略，避免与右侧时间重叠。
-                    Box(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.CenterStart),
-                        )
-                    }
-                    Text(
-                        text = "-${formatMs(remainingMs)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
         }
 
-        // 时间行在进度线下方：与进度线为同一模块，紧贴（0dp），不另加间距。紧凑模式已同行，不另占行。
-        if (!compact) Row(
+        // 时间行在进度线下方：与进度线为同一模块，紧贴（0dp），不另加间距；横竖屏统一此结构。
+        // 紧凑模式仅缩小字号（labelSmall），不再叠在进度盒内。
+        Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
