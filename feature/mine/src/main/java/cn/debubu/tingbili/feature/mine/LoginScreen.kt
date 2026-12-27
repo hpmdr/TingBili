@@ -293,29 +293,35 @@ private fun LoginWideLayout(
                 .fillMaxHeight(),
         ) {
             val viewportHeight = maxHeight
-            Column(
+            // R5: 不用可滚 Column + Arrangement.Center（内容超视口时居中溢出顶部、滚动不可达）；
+            // 改外层滚动 Box + 内层 heightIn(min=视口) 居中：短内容视口内居中，高内容随卡长高完整可滚
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .heightIn(min = viewportHeight)
-                    .navigationBarsPadding()
-                    .padding(
-                        horizontal = TingBiliDimens.space4,
-                        vertical = if (compact) TingBiliDimens.space4 else TingBiliDimens.space6,
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                    .navigationBarsPadding(),
             ) {
-                LoginCard(
-                    compact = compact,
-                    modifier = Modifier.widthIn(max = LOGIN_CARD_MAX_WIDTH),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = viewportHeight)
+                        .padding(
+                            horizontal = TingBiliDimens.space4,
+                            vertical = if (compact) TingBiliDimens.space4 else TingBiliDimens.space6,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    LoginMethodSwitch(selected = tab, onSelect = { vm.tab = it })
-                    when (tab) {
-                        QR_TAB -> QrContent(vm, compact = compact)
-                        SMS_TAB -> SmsContent(vm)
-                        PASSWORD_TAB -> PasswordContent(vm)
-                        else -> CookieContent(vm)
+                    LoginCard(
+                        compact = compact,
+                        modifier = Modifier.widthIn(max = LOGIN_CARD_MAX_WIDTH),
+                    ) {
+                        LoginMethodSwitch(selected = tab, onSelect = { vm.tab = it })
+                        when (tab) {
+                            QR_TAB -> QrContent(vm, compact = compact)
+                            SMS_TAB -> SmsContent(vm)
+                            PASSWORD_TAB -> PasswordContent(vm)
+                            else -> CookieContent(vm)
+                        }
                     }
                 }
             }
@@ -799,6 +805,9 @@ private fun QrInfo(
                         "有效期剩余 ${qr.secondsLeft}s",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         onClick = { vm.startQr() },
@@ -810,7 +819,12 @@ private fun QrInfo(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(TingBiliDimens.space1))
-                        Text("刷新", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "刷新",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
                 qr.notice?.let {

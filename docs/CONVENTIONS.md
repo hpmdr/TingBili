@@ -33,7 +33,7 @@ Tab（`MainTabsRoute`：首页/听单/历史/设置，带底栏）与全屏页�
 
 ## 6. 界面 / 测试 / Git
 
-- 主题只用 `TingBiliTheme(dynamicColor)`；自适应走 `NavigationSuiteScaffold` + 窗口尺寸类；`enableEdgeToEdge() + innerPadding` 必处理。列表行类页面大屏用 `core.ui.component.centeredContentWidth()` 居中限宽 840dp（收藏/历史/首页搜索区已用），卡片 Feed 用 `GridCells.Adaptive`（首页）；双窗格（播放页 SupportingPane 等）二期再做，别提前铺。分页抄 `HomeViewModel` 模板（pageSize 20、`cachedIn` + `WhileSubscribed(5000)`）。
+- 主题只用 `TingBiliTheme(dynamicColor)`；自适应走 `NavigationSuiteScaffold` + 窗口尺寸类；`enableEdgeToEdge() + innerPadding` 必处理。**重排式自适应（R0–R5 已完成，详见 `docs/ADAPTIVE_REFLOW_PLAN.md` 与 `docs/design/UI_DESIGN_SYSTEM.md`）**：页面消费 `core/ui` 的 `LocalWindowLayout`（容器宽/矮窗/fontScale），按页纯策略函数（`resolvePanePolicy` 与各页 `*LayoutPolicy`）在 Single/CompactSplit/Split 间切换，共享容器 `AdaptiveSplitLayout`/`AdaptiveCardGrid`/`PaneHeader`，不用方向/设备判断；文本类双栏仅 `fontScale≤1.3` 且 pane≥320dp，2x 回退单列；播放/视频详情可始终双栏（2x 压缩/隐藏次要）。`centeredContentWidth()` 仅作单列最大行宽（640–840dp），不再是宽屏唯一方案。视觉 Token（颜色/字阶/圆角/间距）一律走 `TingBiliTokens`/`MaterialTheme.typography`，feature 禁新增硬编码色/字号/圆角（白名单例外见 UI_DESIGN_SYSTEM §2.4）。分页抄 `HomeViewModel` 模板（pageSize 20、`cachedIn` + `WhileSubscribed(5000)`）。
 - 测试在各模块 `src/test`（`*Test`）；时间逻辑用虚拟时间。跑受影响的层，不必每次全量。
 - 提交前门禁三件套：`./gradlew assembleDebug lintDebug testDebugUnitTest --continue`；**lint 必须 0 条**（已从 105 条清零，新增告警就是回归）。Robolectric 模块统一 `src/test/resources/robolectric.properties` 钉 `sdk=36`。
 

@@ -2,16 +2,17 @@ package cn.debubu.tingbili.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 
 /**
  * 悬浮「定位当前」胶囊：播放列表里当前项不在屏内时显示，一键回到正在播放。
@@ -31,26 +34,34 @@ fun TingBiliLocateCurrentButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    // R5: 触达区扩到 48dp（视觉胶囊不变），避免 34dp 高不达标
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .heightIn(min = TingBiliDimens.minTouchTarget)
+            .clip(TingBiliShapes.full)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Spacer(
-            Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = "定位当前",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier
+                .clip(TingBiliShapes.full)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "定位当前",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 

@@ -96,7 +96,7 @@
 | `feature/mine/.../MeScreen.kt:489`、`:407`、`:560-570`、`:234/295/365/375` | 卡片色按 `dark/amoled` 手写 `#121212/#1E1E1E`；多处 22/20/14/13/12/10.sp 散落字号 | 卡片用 `surface`/`surfaceContainerLow`（进度卡/概览卡统一 `surfaceContainerLow`）；字号改 `titleLarge/titleMedium/bodyLarge/bodyMedium/labelSmall` | P0（R2） |
 | `feature/mine/.../QualityScreen.kt:117` | 徽章 `fontSize = 10.sp` + 固定 `SettingAccent` | `labelSmall`（11sp）+ `padding(h=6,v=2)`，颜色走 `SettingAccent` Token | P1 |
 | `feature/history/.../HistoryScreen.kt:253-272`、`:264-265` | 进度条/百分比写死 `Color.White/Black`+10sp/12sp | `MediaScrimSoft`/`MediaScrimStrong` + `labelSmall` + 时间数字 tabular | P1 |
-| `feature/home/.../HomeScreen.kt`、`feature/space/.../SpaceScreen.kt`、`feature/detail/.../DetailScreen.kt` | 时长角标写死 `Color(0x99000000)`/`Color.Black`/`Color.White` 与 9–10sp | `MediaScrimMedium` + `MediaOnScrim` + `labelSmall`（min 11sp，字号不再低于 Type Scale） | Home/Space R4 已清理；Detail R5 |
+| `feature/home/.../HomeScreen.kt`、`feature/space/.../SpaceScreen.kt`、`feature/detail/.../DetailScreen.kt` | 时长角标写死 `Color(0x99000000)`/`Color.Black`/`Color.White` 与 9–10sp | `MediaScrimMedium` + `MediaOnScrim` + `labelSmall`（min 11sp，字号不再低于 Type Scale） | R4/R5 已核对清理 |
 | `feature/space/.../SpaceScreen.kt:418`、`:669`、`feature/player/.../SpeedSheet.kt:390` | `labelSmall.copy(fontSize = 9.sp/11.sp)` 微字 | 一律 `labelSmall`（11sp）；紧凑处用 `labelSmall` + 2 行省略，不缩到 9sp | P1 |
 | `feature/mine/.../LoginScreen.kt`（R4 前 478,515,527,533,543,551,556,573 行） | 灰/红/绿状态色写死；二维码白卡合理但边框/状态色未 Token 化 | 白卡 `QrCodeSurface/QrCodeBorder`；卡内状态字用固定深色 `QrCodeOnSurface/QrCodeOnSurfaceVariant/QrCodeError/QrCodeSuccess`（白底对比度 ≥4.5:1） | R4 已清理 |
 | `feature/mine/.../AppearanceScreen.kt:287,294,299,304,409,475-476,526-527,541-542` | 预览小样写死 `#26262E/#333333/白色`；HSV 覆盖层未封装 Token | 预览小样用 `surfaceContainerLowest/High`、`outlineVariant`；HSV 覆盖层与选环收进 `PickerOverlay*` Token 并由 `LocalDarkTheme` 分支 | P1（R2） |
@@ -344,7 +344,7 @@
 - `core/ui/theme/SettingAccentTokens.kt`：迁出 `SettingAccent` 色板并补对比度单测（`TingBiliContrastTest`）。
 - `app/.../navigation/WindowLayout.kt`：`AppWindowLayout` + `LocalWindowLayout` + 纯函数 `resolvePanePolicy` 与其单测（`AdaptiveLayoutPolicyTest`）。
 - `core/ui/component/`：`AdaptiveSplitLayout`（或官方 scaffold 封装）、`PaneHeader`、`AdaptiveCardGrid`、`TingBiliStateBlock`、`TingBiliTabRow`（如 M3 TabRow 不足时统一封装）；原有 `TingBiliTopAppBar`、`SettingsGroup`、`TingBiliTrackRow`、`TingBiliStepSlider`、`TingBiliSlidingSegmentedRow` 保持 API 兼容并改用 Token。
-- 清理：`MeScreen`、`QualityScreen`、`HistoryScreen`、`SpaceScreen`、`LoginScreen`、`AppearanceScreen` 等 §2.5 清单；先在 R0/R2 触及页面同步替换，其余随 R2–R4 页面阶段收敛，R5 全量复查 `git grep` 归零（白名单除外）。
+- 清理：`MeScreen`、`QualityScreen`、`HistoryScreen`、`SpaceScreen`、`LoginScreen`、`AppearanceScreen` 等 §2.5 清单；先在 R0/R2 触及页面同步替换，其余随 R2–R4 页面阶段收敛。**R5 全量 `git grep` 复查结论（2026-12-27）**：feature/app/core 业务代码无新增硬编码色/字号/圆角；剩余命中仅白名单 Token 文件（`TingBiliTokens`/`SettingAccentTokens`/`IllustrationTokens`/`Theme`）与文档化例外——`SubtitleStage` 用户可调字幕字号、`PlayerComponents` 歌词标题 `TextAutoSize` 步进参数、`TingBiliPlayingChip` 行高修剪对齐、`KaraokeSweep` 扫字遮罩渐变黑——均非样式写死，不得外溢出上述语境。
 - 单测：`ThemeTest` 扩展 AMOLED/动态回退；`SettingAccent` 对比度；断点/pane 策略；网格列数纯函数；高频订阅回归（沿用 FIX_PLAN 埋点，仅临时）。
 
 ---

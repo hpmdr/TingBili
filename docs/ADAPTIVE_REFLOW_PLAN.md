@@ -1,6 +1,6 @@
 # 全页面重排式自适应设计方案与验证计划（Reflow Plan）
 
-> 2026-12-26 制定，待确认后按阶段实施。
+> 2026-12-26 制定，用户确认后按 R0→R5 阶段实施。各阶段完成记录见 §9 留痕流水（R5 收尾提交后本方案全部完成）。
 > 关联文档：`docs/ADAPTIVE_ALL_PAGES_PLAN.md`（上一轮“可用性适配”完成记录）、`docs/ADAPTIVE_PLAN.md`、`docs/CONVENTIONS.md`。
 > 本方案不推翻上一轮成果（不裁切、状态连续、安全区、mini 避让、大字体全部保留），而是在此基础上把“限宽/缩放”升级为**信息架构级重排**。
 
@@ -1786,4 +1786,22 @@
   - 登录页入口插曲（非产品缺陷）：测试账号已登录时 LoginRoute 不可自然到达；临时入口两度失效的根因是登录页已登录自动 `onSuccess` 弹栈，第三轮抑制后通过；临时代码已移除、不入提交。
 - **副作用与设备恢复**：仅同签名 debug 覆盖安装；未退出/切换账号、未提交登录/搜索、未保存推荐词、未实际导出/导入、未改收藏/历史/排序/落库设置。真机期间一次误触 mini 播放键致当前曲目进度 0:17→0:41（已立即暂停，属播放位置副作用，特此记录）；虚构登录输入仅内存态未提交。已恢复 `font_scale=1.0`、`user_rotation=0`、`accelerometer_rotation`=基线值、force-stop、回桌面；未锁屏。
 - **遗留/风险/回滚**：R4 已满足提交条件。留 R5 的 P2：① 登录 H 1.3x 首屏顶部在截图中轻微裁切（bounds 在屏内、可滚恢复；疑 `verticalScroll + heightIn(min=viewport) + Arrangement.Center` 内容超视口时顶部溢出，建议改外层 Box 居中方案）；② H 2x 浮动 mini 覆盖右下内容（既定宽屏 mini 行为，滚动可避让）；③ 容器阈值口径（双栏按扣 Rail 内容宽 ≥840，实际窗口约 920 才触发）待文档统一说明；④ L 1280×800 / XL 无真机（策略单测 + H 实测覆盖）；⑤ 极验弹层、QR 过期/已扫态、浅色主题未在真机覆盖。回滚整批不影响 R0–R3。
+
+### [2026-12-27] [R5 全量回归与文档收尾：遗留清理、28 页回归、规范同步] R5 收尾
+- **执行**：主智能体（审计 grep、P2 修复、最终门禁、留痕、提交）、android-device-tester（真机两轮：27 页全量回归 + 登录专项两轮）、设计依据 `UI_DESIGN_SYSTEM.md` / 本计划 §6
+- **文件**：`feature/mine/.../LoginScreen.kt`（宽栏滚动居中修复 + QR「刷新」行防挤压）、`app/.../navigation/MiniPlayerBar.kt`（圆角 Token 化）、`core/ui/.../component/TingBiliLocateCurrentButton.kt`（48dp 触达）、docs（`ADAPTIVE_REFLOW_PLAN.md` 本条与头部状态、`CONVENTIONS.md` §6 布局规范更新、`UI_DESIGN_SYSTEM.md` §2.5/§8.2 R5 复查结论）。**登录临时入口（AppNavHost intent extra）两轮启用、验收后完全移除，最终 `AppNavHost.kt` 无 diff。**
+- **遗留清理（代码）**：
+  - 登录 H 1.3x 首屏顶部裁切风险（R4 P2）：宽栏右栏由「可滚 Column + Arrangement.Center」改为「外层滚动 Box + 内层 heightIn(min=视口) + Alignment.Center」，短内容视口内居中、高内容随卡长高完整可滚、无负偏移；真机复验四 tab bounds 完整在屏、滚至顶精确复位（见验证）。
+  - QR 行 2x 挤压（R5 复验发现）：H 2x 下「有效期剩余」占满行把「刷新」挤成纵排两字 → 左文本 `weight(1f)` + 1 行省略、「刷新」`maxLines=1 + softWrap=false`；真机复验 2.0/1.0 单行横排、点刷新重生成正常。
+  - `TingBiliLocateCurrentButton` 触达 34dp（R3 P2）：外层 Box 扩至 `minTouchTarget` 48dp 可点、内层视觉胶囊不变，圆角改 `TingBiliShapes.full`。
+  - `MiniPlayerBar` 两处数值圆角（8/16dp）改 `TingBiliShapes.small/large`（同值），全仓数值 `RoundedCornerShape` 归零。
+  - 全量硬编码审计（`Color(0x`/`White`/`Black`/`fontSize=`/`lineHeight=`，含 app/feature/core 非测试）：命中仅白名单 Token 文件与文档化例外（`SubtitleStage` 用户字幕字号、`PlayerComponents` 歌词 `TextAutoSize` 步进、`TingBiliPlayingChip` 行高修剪对齐、`KaraokeSweep` 扫字遮罩渐变）；Detail 时长角标已 Token 化（`DetailListItems` `MediaScrimMedium`+`MediaOnScrim`），§2.5 对应行关闭。
+- **验证结果**：
+  - 门禁（`--no-daemon --console=plain --stacktrace`）：`assembleDebug` PASS；`:core:ui:testDebugUnitTest :feature:mine:testDebugUnitTest :feature:player:testDebugUnitTest :feature:detail:testDebugUnitTest :feature:favorites:testDebugUnitTest :app:testDebugUnitTest` PASS（修复轮）；移除临时入口后最终复跑 `assembleDebug` + `:core:ui/:feature:mine/:feature:home/:feature:space/:app:testDebugUnitTest` PASS、`:app:lintDebug` PASS（0 error / 2 既有 warning）；APK 95,510,729B，2026-12-27 09:43:39。无新依赖/反射，未跑 perfDebug（同 R3/R4 理由）。
+  - 真机全量回归（2311DRK48C，407×904dp，S/H rot1+3、1.0/1.3x/2x，只开不改不提交）→ **27 页 PASS**：4 Tab、视频详情（双栏/切 Tab/评论入口）、评论（展开/楼中楼/返回先收右栏）、播放器（旋转换态进度差恒 0、三 Tab 真实内容）、UP 主、B 站收藏切夹、B 站历史空态、稍后再看、收藏夹详情、设置工作区全子页（弹层开→取消无落库、存储 86.2MB 未清理）、推荐词、备份冒烟；截图 `r5_detail_rot3.png`、`r5_player_rot3.png`、`r5_settings_2x.png`、`r5_detail_2x.png` 等；logcat 近 3000 行无 FATAL/ANR。
+  - 登录专项（临时入口）：H 1.3x 四 tab 完整在屏、滚至顶精确复位无不可达区、IME 焦点稳定；H 2x 刷新行修复后单行横排（bounds 证据见专项报告）；扫码状态文案白卡深色可读。
+  - 记录在案的 P2（不阻塞，特此明示）：① H 视频详情左栏首屏「播放/收藏 BV」仅露上沿（左栏内小滚即全显，S 正常）；② H 播放器主播放键 rot3 时下缘贴屏底（bounds 在屏内、视觉贴边）；③ 2x 外观「跟随系统」卡文本逐字换行（高但可读不裁）；④ H 2x 浮动 mini 覆盖右下（既定行为、滚动可避让）；⑤ 极验弹层/QR 过期已扫态/真实扫码成功、浅色主题、L/XL 无真机未覆盖（策略单测 + H/S 实测代偿，不得冒充真机结论）。
+- **文档收尾**：`CONVENTIONS.md` §6 改为重排式自适应最终口径（`LocalWindowLayout`/纯策略/`AdaptiveSplitLayout`/`AdaptiveCardGrid`、2x 回退规则、Token 红线）；`UI_DESIGN_SYSTEM.md` §2.5 关闭 Detail 行、§8.2 写入 R5 全量 grep 复查结论；本计划头部状态更新为 R0–R5 全部完成。后续新页面/改版仍须按 §8 在本流水追加留痕并同步设计规范。
+- **副作用与设备恢复**：仅同签名 debug 覆盖安装；无设置落库（滑杆/开关/分段未改、弹层均取消）、未删收藏/历史、未退出账号、未提交登录/搜索、未实际导出导入、未点赞评论；当前曲目进度保持暂停 0:41；虚构登录输入仅内存。已恢复 `font_scale=1.0`、`user_rotation=0`、`accelerometer_rotation`=基线、force-stop、回桌面，未锁屏。
+- **遗留/风险/回滚**：R0–R5 重排式自适应全部完成，28 页真机回归无 P0/P1；上列 P2 与未覆盖项为已知局限（后续迭代按需收）。本收尾提交仅 3 处代码文件 + docs，可单独回滚，不影响 R0–R4。
 

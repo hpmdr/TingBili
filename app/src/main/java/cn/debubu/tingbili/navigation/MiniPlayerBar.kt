@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.data.model.playbackCover
 import cn.debubu.tingbili.core.data.model.queueLabel
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.core.ui.LocalCoverDisplayMode
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.LocalSinglePartUsesBvCover
@@ -182,7 +182,7 @@ private fun MiniPlayerBarContent(
     val coverWidth = 112.dp
     val coverHeight = 63.dp
     val coverGap = 12.dp
-    val coverShape = RoundedCornerShape(8.dp)
+    val coverShape = TingBiliShapes.small
     val offsetY = remember { Animatable(0f) }
     var barHeightPx by remember { mutableFloatStateOf(0f) }
     // 滚动隐藏只改位移：Scaffold 内边距不动，内容不重测、不弹跳
@@ -258,7 +258,7 @@ private fun MiniPlayerBarContent(
         shape = when {
             !floating -> RectangleShape
             bottomFlush -> RectangleShape
-            else -> RoundedCornerShape(16.dp)
+            else -> TingBiliShapes.large
         },
         // 悬浮时与内容分离：圆角卡片 + 阴影；贴底时与底栏同色连成一体
         color = MaterialTheme.colorScheme.surfaceContainer,
