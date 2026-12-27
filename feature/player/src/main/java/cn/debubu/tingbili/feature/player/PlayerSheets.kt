@@ -938,7 +938,8 @@ internal fun ChapterQueueContent(
                     .selectableGroup()
                     .clip(TingBiliShapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(if (denseStyle) 3.dp else 4.dp),
+                    // 只留横向内边距：竖向由各段48dp热区撑满轨道（视觉段36/40居中），轨道不再额外长高
+                    .padding(horizontal = if (denseStyle) 3.dp else 4.dp),
             ) {
                 OrderChip(
                     label = "正序",
@@ -970,12 +971,6 @@ internal fun ChapterQueueContent(
             Row(
                 modifier = modifier
                     .heightIn(min = 48.dp)
-                    .clip(TingBiliShapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-                        TingBiliShapes.medium,
-                    )
                     .semantics(mergeDescendants = true) {
                         contentDescription = "播放模式：$modeLabel，点击切换"
                         stateDescription = modeLabel
@@ -991,6 +986,15 @@ internal fun ChapterQueueContent(
                         onPlaybackModeChange(next)
                         TingBiliMessageBus.show("已切换为：" + playbackModeLabel(next))
                     }
+                    // 透明热区留白（点击区含此 padding）：视觉底色只包下方36/40dp，不撑满48dp（与顺序段同高）
+                    .padding(vertical = if (denseStyle) 6.dp else 4.dp)
+                    .clip(TingBiliShapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                        TingBiliShapes.medium,
+                    )
+                    .heightIn(min = if (denseStyle) 36.dp else 40.dp)
                     .padding(
                         horizontal = if (denseStyle) 8.dp else 12.dp,
                         vertical = if (denseStyle) 6.dp else 9.dp,
@@ -1147,7 +1151,10 @@ internal fun ChapterQueueContent(
     }
 }
 
-/** 正序/倒序小胶囊：选中态用 B 站粉强调。 */
+/**
+ * 正序/倒序小胶囊：选中态用分段容器色。
+ * 视觉胶囊 36dp（dense 横屏）/40dp（竖屏，M3 分段规格），外层 48dp 热区居中——底色不再撑满热区（2026-12-27 瘦身）。
+ */
 @Composable
 private fun OrderChip(
     label: String,
@@ -1156,32 +1163,38 @@ private fun OrderChip(
     onClick: () -> Unit,
     dense: Boolean = false,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .clip(TingBiliShapes.small)
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(
-                horizontal = if (dense) 8.dp else 10.dp,
-                vertical = if (dense) 4.dp else 6.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            modifier = Modifier
+                .clip(TingBiliShapes.small)
+                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .heightIn(min = if (dense) 36.dp else 40.dp)
+                .padding(
+                    horizontal = if (dense) 8.dp else 10.dp,
+                    vertical = if (dense) 4.dp else 6.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
