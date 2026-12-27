@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,7 +21,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -52,15 +52,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -83,7 +80,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -103,6 +99,11 @@ import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.scrollToItemCentered
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButton
 import cn.debubu.tingbili.core.ui.component.TingBiliPlayingChip
+import cn.debubu.tingbili.core.ui.theme.MediaOnScrim
+import cn.debubu.tingbili.core.ui.theme.MediaScrimMedium
+import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
+import cn.debubu.tingbili.core.ui.theme.TingBiliType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import cn.debubu.tingbili.core.data.model.Track
@@ -326,9 +327,14 @@ fun HomeScreen(
 }
 
 /**
- * 搜索页头部（叶子）：读收缩比例并据此收缩——标题淡出收窄、上下留白 10dp→2dp、
- * 计数行高度 24dp→0，搜索框本身保留。非 Compact 时比例恒 0，布局与改前一致；
+ * 搜索页头部（叶子）：读收缩比例并据此收缩——标题淡出收窄、计数行高度 24dp→0，
+ * 搜索框本身保留。收缩只在矮窗（CompactHeight）生效，非 Compact 比例恒 0；
  * 比例只在此叶子读，滚动帧的重组只发生在头部。
+ *
+ * 布局（ADAPTIVE_REFLOW_PLAN §3 页 1 / §10.1）：
+ * - 非 H：品牌「搜索」(titleLarge Bold) 与搜索框同一行，垂直 8dp（约 60dp 高），整行居中封顶 840；
+ * - H：单行紧凑搜索行（无垂直留白，约 44dp），品牌收为 titleMedium SemiBold、宽度随收缩比例收窄淡出，
+ *   上滑时品牌与计数行同步收起。
  */
 @Composable
 private fun HomeTopHeader(
@@ -342,6 +348,7 @@ private fun HomeTopHeader(
     focusRequester: FocusRequester,
     onTitleDoubleClick: () -> Unit,
 ) {
+    val compactHeight = LocalCompactHeight.current
     val f = collapseState.floatValue
     Column {
         HomeSearchEntry(
@@ -353,21 +360,32 @@ private fun HomeTopHeader(
             focusRequester = focusRequester,
             onTitleDoubleClick = onTitleDoubleClick,
             collapseFraction = f,
-            // 大屏限宽居中：搜索框不随平板横屏拉满（网格本身 Adaptive 自适应列数，无需限宽）
+            compact = compactHeight,
+            // 左右外沿 12dp 与网格一致；整行居中封顶 840（XL 不拉长，网格 1280 居中）
             modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = (10f - 8f * f).dp)
-                .centeredContentWidth()
+                .padding(
+                    horizontal = HOME_GRID_HORIZONTAL_PADDING,
+                    vertical = if (compactHeight) 0.dp else TingBiliDimens.space2,
+                )
+                .centeredContentWidth(HOME_SEARCH_MAX_WIDTH)
         )
         if (countText != null && f < 0.98f) {
-            Box(modifier = Modifier.fillMaxWidth().height((24f * (1f - f)).dp)) {
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = HOME_GRID_HORIZONTAL_PADDING)
+                    .centeredContentWidth(HOME_SEARCH_MAX_WIDTH)
+                    .height((24f * fontScale * (1f - f)).dp)
+            ) {
                 Text(
                     text = countText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(vertical = TingBiliDimens.space1)
                         .graphicsLayer { alpha = 1f - f },
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -391,7 +409,7 @@ private fun SnapshotErrorBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(TingBiliShapes.small)
             .background(MaterialTheme.colorScheme.errorContainer)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -438,39 +456,53 @@ private fun SnapshotGrid(
                 item.offset.y + item.size.height <= info.viewportEndOffset
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 156.dp),
-        state = gridState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp + MiniPlayerClearance),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .centeredContentWidth(HOME_GRID_MAX_WIDTH)
     ) {
-        itemsIndexed(
-            items = tracks,
-            // B 站搜索常返回重复 BV，但 SearchPagingSource 已按 bvid 跨页去重，
-            // 同一 Pager 内 bvid 唯一，故 key 用 bvid:cid 即可稳定复用，不再缀 index。
-            key = { _, track -> "${track.bvid}:${track.cid}" },
-            contentType = { _, _ -> "track" }
-        ) { _, track ->
-            TrackGridCard(
-                track = track,
-                onClick = { onTrackClick(track) },
-                onUpClick = onUpClick,
-                isCurrent = currentBvid != null && track.bvid == currentBvid,
-                isPlaying = isPlaying,
+        val columns = resolveHomeGridColumns(maxWidth)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = HOME_GRID_HORIZONTAL_PADDING,
+                end = HOME_GRID_HORIZONTAL_PADDING,
+                top = TingBiliDimens.space2,
+                bottom = TingBiliDimens.space5 + MiniPlayerClearance,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(HOME_GRID_ITEM_SPACING),
+            verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space4)
+        ) {
+            itemsIndexed(
+                items = tracks,
+                // B 站搜索常返回重复 BV，但 SearchPagingSource 已按 bvid 跨页去重，
+                // 同一 Pager 内 bvid 唯一，故 key 用 bvid:cid 即可稳定复用，不再缀 index。
+                key = { _, track -> "${track.bvid}:${track.cid}" },
+                contentType = { _, _ -> "track" }
+            ) { _, track ->
+                TrackGridCard(
+                    track = track,
+                    onClick = { onTrackClick(track) },
+                    onUpClick = onUpClick,
+                    isCurrent = currentBvid != null && track.bvid == currentBvid,
+                    isPlaying = isPlaying,
+                )
+            }
+        }
+        // 定位按钮放在同一居中容器内：XL 贴网格右缘而不是窗口右缘
+        if (targetIndex >= 0 && tracks.size > 1 && !targetVisible) {
+            TingBiliLocateCurrentButton(
+                onClick = { gridScope.launch { gridState.scrollToItemCentered(targetIndex) } },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = TingBiliDimens.space4,
+                        bottom = MiniPlayerClearance + TingBiliDimens.space3,
+                    ),
             )
         }
-    }
-    if (targetIndex >= 0 && tracks.size > 1 && !targetVisible) {
-        TingBiliLocateCurrentButton(
-            onClick = { gridScope.launch { gridState.scrollToItemCentered(targetIndex) } },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
-        )
-    }
     }
 }
 
@@ -502,22 +534,32 @@ private fun HomeSearchEntry(
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
     onTitleDoubleClick: () -> Unit = {},
-    collapseFraction: Float = 0f
+    collapseFraction: Float = 0f,
+    compact: Boolean = false,
 ) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 收缩态：标题淡出并收窄到 0（双击回顶在收缩后由 Tab 双击承担）
         if (collapseFraction < 0.98f) {
+            val brandStyle = if (compact) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.titleLarge
+            }
+            val brandWeight = FontWeight.SemiBold
+            // 紧凑 36dp / 常规 48dp 基线，随 fontScale 放大避免 2x 字体裁切
+            val brandFullWidth = (if (compact) 36f else 48f) * fontScale
             Text(
                 text = "搜索",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = brandStyle,
+                fontWeight = brandWeight,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
-                    .width((48f * (1f - collapseFraction)).dp)
+                    .width((brandFullWidth * (1f - collapseFraction)).dp)
                     .graphicsLayer { alpha = 1f - collapseFraction }
                     .combinedClickable(
                         onClick = {},
@@ -526,8 +568,8 @@ private fun HomeSearchEntry(
             )
             Spacer(Modifier.width((12f * (1f - collapseFraction)).dp))
         }
-        // 用 BasicTextField 自绘外壳：M3 TextField 自带 56dp 最小高度 + 大内边距，
-        // 在首页顶栏显得过胖；这里高度完全由内容决定（约 34~36dp），贴合文字行高
+        // 用 BasicTextField 自绘 tonal 胶囊：M3 TextField 自带 56dp 最小高度 + 大内边距，
+        // 在首页顶栏显得过胖；这里视觉高 44dp，圆角走 Shape Scale full。
         BasicTextField(
             state = state,
             modifier = Modifier
@@ -545,10 +587,10 @@ private fun HomeSearchEntry(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 12.dp),
+                        .height(48.dp)
+                        .clip(TingBiliShapes.full)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -557,7 +599,7 @@ private fun HomeSearchEntry(
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(TingBiliDimens.space2))
                     Box(modifier = Modifier.weight(1f)) {
                         if (state.text.isEmpty()) {
                             Text(
@@ -571,17 +613,23 @@ private fun HomeSearchEntry(
                         innerTextField()
                     }
                     if (state.text.isNotEmpty()) {
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = "清空",
+                        // 清空键 48×48dp 可达性触达，图标 18dp
+                        Box(
                             modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onClearInput)
-                                .padding(5.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                                .size(TingBiliDimens.minTouchTarget)
+                                .clip(TingBiliShapes.full)
+                                .clickable(onClick = onClearInput),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "清空",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.width(TingBiliDimens.space2))
                     }
                 }
             }
@@ -619,7 +667,7 @@ private fun SearchSuggestions(
                     Text(
                         text = "搜索历史",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     TextButton(onClick = onClearHistory) { Text("清空") }
                 }
@@ -642,7 +690,7 @@ private fun SearchSuggestions(
                 Text(
                     text = "推荐搜索",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -666,7 +714,7 @@ private fun HistoryChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
+        shape = TingBiliShapes.small,
         color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         Row(
@@ -727,47 +775,61 @@ private fun TrackPagingGrid(
                 item.offset.y + item.size.height <= info.viewportEndOffset
         }
     }
-    Box(modifier = modifier.fillMaxSize()) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 156.dp),
-        state = gridState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp + MiniPlayerClearance),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .centeredContentWidth(HOME_GRID_MAX_WIDTH)
     ) {
-        items(
-            count = paging.itemCount,
-            // key 必须全局唯一且稳定：SearchPagingSource 已按 bvid 去重，
-            // 同一 Pager 内 bvid 唯一，复用 bvid:cid 即可，缀 index 会导致插入即全 key 变。
-            key = { index ->
-                paging.peek(index)?.let { "${it.bvid}:${it.cid}" } ?: "placeholder-$index"
-            },
-            contentType = { "track" }
-        ) { index ->
-            val track = paging[index]
-            if (track != null) {
-                TrackGridCard(
-                    track = track,
-                    onClick = { onTrackClick(track) },
-                    onUpClick = onUpClick,
-                    isCurrent = currentBvid != null && track.bvid == currentBvid,
-                    isPlaying = isPlaying,
-                )
+        val columns = resolveHomeGridColumns(maxWidth)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = HOME_GRID_HORIZONTAL_PADDING,
+                end = HOME_GRID_HORIZONTAL_PADDING,
+                top = TingBiliDimens.space2,
+                bottom = TingBiliDimens.space5 + MiniPlayerClearance,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(HOME_GRID_ITEM_SPACING),
+            verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space4)
+        ) {
+            items(
+                count = paging.itemCount,
+                // key 必须全局唯一且稳定：SearchPagingSource 已按 bvid 去重，
+                // 同一 Pager 内 bvid 唯一，复用 bvid:cid 即可，缀 index 会导致插入即全 key 变。
+                key = { index ->
+                    paging.peek(index)?.let { "${it.bvid}:${it.cid}" } ?: "placeholder-$index"
+                },
+                contentType = { "track" }
+            ) { index ->
+                val track = paging[index]
+                if (track != null) {
+                    TrackGridCard(
+                        track = track,
+                        onClick = { onTrackClick(track) },
+                        onUpClick = onUpClick,
+                        isCurrent = currentBvid != null && track.bvid == currentBvid,
+                        isPlaying = isPlaying,
+                    )
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                PagingFooter(paging, emptyText)
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            PagingFooter(paging, emptyText)
+        // 定位按钮放在同一居中容器内：XL 贴网格右缘而不是窗口右缘
+        if (targetIndex >= 0 && paging.itemCount > 1 && !targetVisible) {
+            TingBiliLocateCurrentButton(
+                onClick = { gridScope.launch { gridState.scrollToItemCentered(targetIndex) } },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = TingBiliDimens.space4,
+                        bottom = MiniPlayerClearance + TingBiliDimens.space3,
+                    ),
+            )
         }
-    }
-    if (targetIndex >= 0 && paging.itemCount > 1 && !targetVisible) {
-        TingBiliLocateCurrentButton(
-            onClick = { gridScope.launch { gridState.scrollToItemCentered(targetIndex) } },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = MiniPlayerClearance + 12.dp),
-        )
-    }
     }
 }
 
@@ -899,7 +961,7 @@ private fun TrackGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(10.dp)),
+                    .clip(TingBiliShapes.medium),
                 contentScale = ContentScale.Crop
             )
             if (durationText != null) {
@@ -907,11 +969,12 @@ private fun TrackGridCard(
                     text = durationText,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .background(Color(0x99000000), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall
+                        .padding(TingBiliDimens.space1)
+                        .background(MediaScrimMedium, TingBiliShapes.extraSmall)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = MediaOnScrim,
+                    style = TingBiliType.numericOf(MaterialTheme.typography.labelSmall),
+                    maxLines = 1,
                 )
             }
             if (isCurrent) {
@@ -919,14 +982,14 @@ private fun TrackGridCard(
                     isPlaying = isPlaying,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(6.dp)
+                        .padding(TingBiliDimens.space1)
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(TingBiliDimens.space2))
         Text(
             text = track.title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             // 固定两行高度：标题一行/两行时下面的 UP 行都在同一水平线，网格才不会一行高一行的低
@@ -935,7 +998,7 @@ private fun TrackGridCard(
             overflow = TextOverflow.Ellipsis
         )
         if (track.author.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(TingBiliDimens.space1))
             Text(
                 text = "UP: ${track.author}",
                 style = MaterialTheme.typography.bodySmall,
@@ -945,7 +1008,7 @@ private fun TrackGridCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (upMid != null) {
                     Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(TingBiliShapes.extraSmall)
                         // 子元素自己消费点击，不会冒泡到卡片（不会误进视频详情）
                         .clickable { onUpClick(upMid) }
                         .padding(vertical = 2.dp, horizontal = 2.dp)

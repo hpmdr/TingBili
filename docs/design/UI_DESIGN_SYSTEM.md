@@ -79,8 +79,8 @@
 
 | Token 组 | 定义建议 | 使用边界 |
 |---|---|---|
-| 媒体覆盖 `MediaScrim*` | `MediaScrimStrong = Color(0xB3000000)`（≈70%）、`MediaScrimMedium = Color(0x99000000)`（60%）、`MediaScrimSoft = Color(0x59000000)`（35%） | **仅**用于图片/封面/封面色块之上的角标底：时长角标（`MediaScrimMedium`）、播放中角标（`MediaScrimStrong`）、封面进度轨道衬底（`MediaScrimSoft`）。覆盖文字一律 `Color.White`，不用于普通表面文字 |
-| 二维码 `QrCodeSurface` | 白卡 `Color.White` + `QrCodeBorder = Color(0xFFEAEAEA)` | **仅**登录二维码卡；二维码必须黑码白底才能被相机识别，不随深色反转；卡内状态字改走主题 `error`/`primary`/`onSurfaceVariant`，不得再写灰/绿 hex |
+| 媒体覆盖 `MediaScrim*` | `MediaScrimStrong = Color(0xB3000000)`（≈70%）、`MediaScrimMedium = Color(0x99000000)`（60%）、`MediaScrimSoft = Color(0x59000000)`（35%）；覆盖文字 `MediaOnScrim = Color.White` | **仅**用于图片/封面/封面色块之上的角标底：时长角标（`MediaScrimMedium`）、播放中角标（`MediaScrimStrong`）、封面进度轨道衬底（`MediaScrimSoft`）。覆盖文字一律 `MediaOnScrim`，不用于普通表面文字 |
+| 二维码 `QrCode*` | 白卡 `QrCodeSurface = Color.White` + `QrCodeBorder = Color(0xFFEAEAEA)`；白卡上状态色固定深色：`QrCodeOnSurface = Color(0xFF1F1F1F)`、`QrCodeOnSurfaceVariant = Color(0xFF5F6368)`、`QrCodeError = Color(0xFFB3261E)`、`QrCodeSuccess = Color(0xFF146C43)` | **仅**登录二维码白卡；二维码必须黑码白底才能被相机识别，不随深色反转；白卡内状态字/图标走上述固定深色 Token（**不得**跟随深色主题的浅色 `primary`/`error`/`onSurfaceVariant`，否则白底对比度不足），并受 `TingBiliContrastTest` ≥4.5:1 守卫；不得再写灰/绿/红 hex |
 | 取色器 `PickerOverlay*` | 白/黑渐变压暗层、白/黑选环 | **仅** HSV 取色浮层与外观预览的明暗示意；必须同时有浅/深两套并在组件内封装，不外溢 |
 | 图片格式插画 `FormatIllustration*` | 三套场景色（AVIF/WebP/JPEG） | **仅** `ImageFormatScreen` 的示意插画；属内容插画不随动态取色，本身不承载可读文字，需有明暗两套 |
 | 主题预览 `ThemePreviewSurface` | `surfaceContainerLowest`（纯黑预览）/`surfaceContainerHigh`（深灰预览）/亮色 `surface` | 外观页"深色风格"小样与实时预览卡必须用主题角色渲染，不得写 `#26262E`/`#333333`/`#1E1E1E` |
@@ -96,9 +96,9 @@
 | `feature/mine/.../MeScreen.kt:489`、`:407`、`:560-570`、`:234/295/365/375` | 卡片色按 `dark/amoled` 手写 `#121212/#1E1E1E`；多处 22/20/14/13/12/10.sp 散落字号 | 卡片用 `surface`/`surfaceContainerLow`（进度卡/概览卡统一 `surfaceContainerLow`）；字号改 `titleLarge/titleMedium/bodyLarge/bodyMedium/labelSmall` | P0（R2） |
 | `feature/mine/.../QualityScreen.kt:117` | 徽章 `fontSize = 10.sp` + 固定 `SettingAccent` | `labelSmall`（11sp）+ `padding(h=6,v=2)`，颜色走 `SettingAccent` Token | P1 |
 | `feature/history/.../HistoryScreen.kt:253-272`、`:264-265` | 进度条/百分比写死 `Color.White/Black`+10sp/12sp | `MediaScrimSoft`/`MediaScrimStrong` + `labelSmall` + 时间数字 tabular | P1 |
-| `feature/home/.../HomeScreen.kt:911-913`、`feature/detail/.../DetailScreen.kt:844-846`、`feature/space/.../SpaceScreen.kt:616-620` | 时长角标写死 `Color(0x99000000)`/`Color.Black`/`Color.White` 与 9–10sp | `MediaScrimMedium` + `labelSmall`（min 11sp，字号不再低于 Type Scale） | P1 |
+| `feature/home/.../HomeScreen.kt`、`feature/space/.../SpaceScreen.kt`、`feature/detail/.../DetailScreen.kt` | 时长角标写死 `Color(0x99000000)`/`Color.Black`/`Color.White` 与 9–10sp | `MediaScrimMedium` + `MediaOnScrim` + `labelSmall`（min 11sp，字号不再低于 Type Scale） | Home/Space R4 已清理；Detail R5 |
 | `feature/space/.../SpaceScreen.kt:418`、`:669`、`feature/player/.../SpeedSheet.kt:390` | `labelSmall.copy(fontSize = 9.sp/11.sp)` 微字 | 一律 `labelSmall`（11sp）；紧凑处用 `labelSmall` + 2 行省略，不缩到 9sp | P1 |
-| `feature/mine/.../LoginScreen.kt:478,515,527,533,543,551,556,566,573` | 灰/红/绿状态色写死；二维码白卡合理但边框/状态色未 Token 化 | 白卡保留为 `QrCodeSurface/QrCodeBorder`；失败/错误用 `error`，成功用 `primary`，辅助说明用 `onSurfaceVariant`，进度用 `outline` | P1（R4） |
+| `feature/mine/.../LoginScreen.kt`（R4 前 478,515,527,533,543,551,556,573 行） | 灰/红/绿状态色写死；二维码白卡合理但边框/状态色未 Token 化 | 白卡 `QrCodeSurface/QrCodeBorder`；卡内状态字用固定深色 `QrCodeOnSurface/QrCodeOnSurfaceVariant/QrCodeError/QrCodeSuccess`（白底对比度 ≥4.5:1） | R4 已清理 |
 | `feature/mine/.../AppearanceScreen.kt:287,294,299,304,409,475-476,526-527,541-542` | 预览小样写死 `#26262E/#333333/白色`；HSV 覆盖层未封装 Token | 预览小样用 `surfaceContainerLowest/High`、`outlineVariant`；HSV 覆盖层与选环收进 `PickerOverlay*` Token 并由 `LocalDarkTheme` 分支 | P1（R2） |
 | `feature/mine/.../ImageFormatScreen.kt:107-132` | 三套插画色写死且缺统一命名/明暗说明 | 收进 `FormatIllustration*`（`IllustrationTokens.kt`），固定明暗两套，仅装饰 | P2 |
 | `feature/player/.../PlayerComponents.kt:232`、`core/ui/.../TingBiliPlayingChip.kt`（`Color.Black.copy(alpha=0.65f)`） | 媒体遮罩散落 | `MediaScrimSoft` / `MediaScrimStrong` | P1（R0） |

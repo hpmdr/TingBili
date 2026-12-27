@@ -8,27 +8,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -65,9 +66,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,7 +85,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -103,12 +103,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cn.debubu.tingbili.core.ui.component.LocalCompactHeight
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.TingBiliPrimarySegmentColors
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
 import cn.debubu.tingbili.core.ui.component.TingBiliSlidingSegmentedRow
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
+import cn.debubu.tingbili.core.ui.theme.QrCodeBorder
+import cn.debubu.tingbili.core.ui.theme.QrCodeError
+import cn.debubu.tingbili.core.ui.theme.QrCodeOnSurface
+import cn.debubu.tingbili.core.ui.theme.QrCodeOnSurfaceVariant
+import cn.debubu.tingbili.core.ui.theme.QrCodeSuccess
+import cn.debubu.tingbili.core.ui.theme.QrCodeSurface
+import cn.debubu.tingbili.core.ui.component.centeredContentWidth
+import cn.debubu.tingbili.core.ui.theme.QrCodeBorder
+import cn.debubu.tingbili.core.ui.theme.QrCodeSurface
+import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
+import cn.debubu.tingbili.core.ui.theme.TingBiliElevation
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -118,9 +130,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * 登录页：扫码（默认/主路径）+ 短信 + 密码 + Cookie 导入（兜底）。
  *
- * 版式：品牌价值卡 → 单张表单卡（方式切换 + 表单 + 主按钮 + 提示）→ 本地凭证说明。
- * 卡片最大 520dp 居中，横屏与平板不拉通栏；键盘弹出时按钮跟随 imePadding 上移。
- * 成功后由调用方返回（session 非空即走 onSuccess）。
+ * 版式（ADAPTIVE_REFLOW_PLAN §3 页 27 / §10.27）：
+ * - Single（S/M/2x/窄 H/IME 弹出）：居中单列 max 520（H 紧凑 480），Hero → 方式切换 + 表单卡 → 本地凭证提示；
+ * - Wide（L，≥840dp 非矮窗）：左 42%（max 420）品牌侧栏 + 右登录卡（max 480）垂直居中；
+ * - CompactWide（H，≥720dp 未弹 IME）：左 260–300dp 精简品牌侧栏 + 右登录卡 max 480；
+ *   IME 弹出/2x 字体/窄窗回退单列（隐藏左栏）。
+ * 卡片与输入框统一 TingBiliShapes + 主题角色；二维码白卡走 QrCodeSurface/QrCodeBorder Token。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,7 +151,6 @@ fun LoginScreen(
     }
     // 转屏/折叠屏展开/进程重建后保留当前 tab；跨壳分支由 VM 承担
     val tab = vm.tab
-    val compactHeight = LocalCompactHeight.current
     DisposableEffect(Unit) {
         onDispose { vm.stopQr() }
     }
@@ -164,44 +178,32 @@ fun LoginScreen(
             )
         },
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding(),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = if (compactHeight) 8.dp else 12.dp,
-                            bottom = if (compactHeight) 16.dp else 32.dp,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
-                ) {
-                    // 矮窗（手机横屏）优先保证表单与二维码首屏完整，隐藏装饰性 Hero
-                    if (!compactHeight) LoginHero()
-                    LoginCard(compact = compactHeight) {
-                        LoginMethodSwitch(selected = tab, onSelect = { vm.tab = it })
-                        when (tab) {
-                            QR_TAB -> QrContent(vm, compact = compactHeight)
-                            SMS_TAB -> SmsContent(vm)
-                            PASSWORD_TAB -> PasswordContent(vm)
-                            else -> CookieContent(vm)
-                        }
-                    }
-                    LocalOnlyHint()
-                }
+            val window = LocalWindowLayout.current
+            val compactHeight = window.heightCompact
+            val imeVisible = WindowInsets.isImeVisible
+            val mode = resolveLoginLayout(
+                containerWidth = maxWidth,
+                compactHeight = compactHeight,
+                fontScale = window.fontScale,
+            )
+            if (mode == LoginLayoutMode.Single) {
+                LoginSingleLayout(vm = vm, tab = tab, compactHeight = compactHeight)
+            } else {
+                // H 弹出 IME 只隐藏左品牌栏，登录卡留在同一组合槽位，避免输入焦点丢失导致键盘抖动
+                val hideBrand = shouldHideLoginBrandPane(mode, imeVisible)
+                LoginWideLayout(
+                    mode = mode,
+                    hideBrand = hideBrand,
+                    leftWidth = if (hideBrand) 0.dp else resolveLoginLeftPaneWidth(maxWidth, mode),
+                    vm = vm,
+                    tab = tab,
+                )
             }
             val gee by vm.gee.collectAsStateWithLifecycle()
             (gee as? LoginViewModel.GeeUi.Showing)?.let { showing ->
@@ -218,55 +220,229 @@ fun LoginScreen(
     }
 }
 
-// ── 页头：为什么登录 ──────────────────────────────────
+/** 单列（S/M/2x/窄 H/IME 弹出）：居中 max 520（矮窗 480），可滚 + 底部安全区。 */
+@Composable
+private fun LoginSingleLayout(
+    vm: LoginViewModel,
+    tab: Int,
+    compactHeight: Boolean,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = if (compactHeight) LOGIN_CARD_MAX_WIDTH else LOGIN_SINGLE_MAX_WIDTH)
+                .fillMaxWidth()
+                .padding(
+                    start = TingBiliDimens.space4,
+                    end = TingBiliDimens.space4,
+                    top = if (compactHeight) TingBiliDimens.space2 else TingBiliDimens.space3,
+                    bottom = if (compactHeight) TingBiliDimens.space4 else TingBiliDimens.space8,
+                ),
+            verticalArrangement = Arrangement.spacedBy(
+                if (compactHeight) TingBiliDimens.space3 else TingBiliDimens.space4
+            ),
+        ) {
+            // 矮窗（手机横屏）优先保证表单与二维码首屏完整，隐藏装饰性 Hero
+            if (!compactHeight) LoginHero()
+            LoginCard(compact = compactHeight) {
+                LoginMethodSwitch(selected = tab, onSelect = { vm.tab = it })
+                when (tab) {
+                    QR_TAB -> QrContent(vm, compact = compactHeight)
+                    SMS_TAB -> SmsContent(vm)
+                    PASSWORD_TAB -> PasswordContent(vm)
+                    else -> CookieContent(vm)
+                }
+            }
+            LocalOnlyHint()
+        }
+    }
+}
 
+/** 双栏（Wide/CompactWide）：左品牌侧栏 + 右登录卡垂直居中。 */
+@Composable
+private fun LoginWideLayout(
+    mode: LoginLayoutMode,
+    hideBrand: Boolean,
+    leftWidth: Dp,
+    vm: LoginViewModel,
+    tab: Int,
+) {
+    val compact = mode == LoginLayoutMode.CompactWide
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .centeredContentWidth(LOGIN_WIDE_MAX_WIDTH),
+    ) {
+        if (!hideBrand) {
+            LoginBrandPanel(
+                compact = compact,
+                modifier = Modifier
+                    .width(leftWidth)
+                    .fillMaxHeight(),
+            )
+        }
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        ) {
+            val viewportHeight = maxHeight
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = viewportHeight)
+                    .navigationBarsPadding()
+                    .padding(
+                        horizontal = TingBiliDimens.space4,
+                        vertical = if (compact) TingBiliDimens.space4 else TingBiliDimens.space6,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                LoginCard(
+                    compact = compact,
+                    modifier = Modifier.widthIn(max = LOGIN_CARD_MAX_WIDTH),
+                ) {
+                    LoginMethodSwitch(selected = tab, onSelect = { vm.tab = it })
+                    when (tab) {
+                        QR_TAB -> QrContent(vm, compact = compact)
+                        SMS_TAB -> SmsContent(vm)
+                        PASSWORD_TAB -> PasswordContent(vm)
+                        else -> CookieContent(vm)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── 品牌区 / 侧栏 ──────────────────────────────────────
+
+private const val BRAND_GRADIENT_START_ALPHA = 0.55f
+
+/** S/M 顶部紧凑品牌区：48dp 主题圆 + 标题/副标题（原文案保留）。 */
 @Composable
 private fun LoginHero() {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
-    val brush = Brush.linearGradient(
-        colors = listOf(
-            scheme.primary.copy(alpha = 0.16f),
-            scheme.primary.copy(alpha = 0.04f),
-            Color.Transparent,
-        ),
-    )
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(brush)
-            .border(1.dp, scheme.primary.copy(alpha = 0.12f), shape)
-            .padding(16.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(scheme.primary.copy(alpha = 0.14f)),
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(scheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.Headphones,
+                imageVector = Icons.Filled.Headphones,
                 contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(22.dp),
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(24.dp),
             )
         }
-        Spacer(Modifier.width(12.dp))
-        Column {
+        Spacer(Modifier.width(TingBiliDimens.space3))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "登录解锁高音质与字幕",
-                style = MaterialTheme.typography.titleSmall,
+                text = "登录解锁高音质与字幕",
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
             )
-            Spacer(Modifier.height(2.dp))
             Text(
-                "同步收藏 · 历史 · 稍后再看",
+                text = "同步收藏 · 历史 · 稍后再看",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/**
+ * 宽窗左侧品牌/价值侧栏：柔和主题色渐变整栏；耳机图标 + 标题 + 副标题 + 底部本地凭证提示。
+ * 不新增功能文案；内容超出一屏可内部滚动，短内容底部提示贴底。
+ */
+@Composable
+private fun LoginBrandPanel(
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val brush = remember(scheme.primaryContainer, scheme.surfaceContainerLow, scheme.surface) {
+        Brush.verticalGradient(
+            colors = listOf(
+                scheme.primaryContainer.copy(alpha = BRAND_GRADIENT_START_ALPHA),
+                scheme.surfaceContainerLow,
+                scheme.surface,
+            ),
+        )
+    }
+    BoxWithConstraints(modifier = modifier.background(brush)) {
+        val viewportHeight = maxHeight
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = viewportHeight)
+                .navigationBarsPadding()
+                .padding(
+                    horizontal = if (compact) TingBiliDimens.space4 else TingBiliDimens.space6,
+                    vertical = if (compact) TingBiliDimens.space4 else TingBiliDimens.space6,
+                ),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(
+                    if (compact) TingBiliDimens.space3 else TingBiliDimens.space4
+                ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (compact) 48.dp else 64.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Headphones,
+                        contentDescription = null,
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(if (compact) 24.dp else 32.dp),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space2)) {
+                    Text(
+                        text = "登录解锁高音质与字幕",
+                        style = if (compact) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "同步收藏 · 历史 · 稍后再看",
+                        style = if (compact) {
+                            MaterialTheme.typography.bodySmall
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        },
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+            LocalOnlyHint(modifier = Modifier.padding(top = TingBiliDimens.space4))
         }
     }
 }
@@ -299,10 +475,10 @@ private fun LoginMethodSwitch(selected: Int, onSelect: (Int) -> Unit) {
             track = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
         role = Role.Tab,
-        trackRadius = 14.dp,
-        internalPadding = 4.dp,
-        gap = 4.dp,
-        segmentHeight = 48.dp,
+        trackRadius = TingBiliDimens.space3,
+        internalPadding = TingBiliDimens.space1,
+        gap = TingBiliDimens.space1,
+        segmentHeight = TingBiliDimens.space12,
         titleTextStyle = MaterialTheme.typography.labelMedium,
     )
 }
@@ -312,23 +488,24 @@ private fun LoginMethodSwitch(selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 private fun LoginCard(
     compact: Boolean = false,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .animateContentSize(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = TingBiliShapes.xLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = TingBiliElevation.card),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(if (compact) 12.dp else 20.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
+                .padding(TingBiliDimens.space4),
+            verticalArrangement = Arrangement.spacedBy(
+                if (compact) TingBiliDimens.space3 else TingBiliDimens.space4
+            ),
             content = content,
         )
     }
@@ -341,10 +518,13 @@ private fun ErrorNotice(message: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(TingBiliShapes.medium)
             .background(scheme.errorContainer)
-            .border(1.dp, scheme.error.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .border(1.dp, scheme.error.copy(alpha = 0.18f), TingBiliShapes.medium)
+            .padding(
+                horizontal = TingBiliDimens.space3,
+                vertical = TingBiliDimens.space2,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -353,7 +533,7 @@ private fun ErrorNotice(message: String) {
             tint = scheme.onErrorContainer,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(TingBiliDimens.space2))
         Text(
             message,
             style = MaterialTheme.typography.bodySmall,
@@ -384,9 +564,9 @@ private fun PrimaryActionButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
+            .heightIn(min = TingBiliDimens.minTouchTarget),
         enabled = enabled && !loading,
-        shape = RoundedCornerShape(14.dp),
+        shape = TingBiliShapes.large,
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -394,17 +574,17 @@ private fun PrimaryActionButton(
                 strokeWidth = 2.dp,
                 color = LocalContentColor.current,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(TingBiliDimens.space2))
         }
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
-private fun LocalOnlyHint() {
+private fun LocalOnlyHint(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -414,30 +594,30 @@ private fun LocalOnlyHint() {
                 tint = scheme.onSurfaceVariant,
                 modifier = Modifier.size(14.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(TingBiliDimens.space1))
             Text(
                 "凭证仅加密保存在本机",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(TingBiliDimens.space1))
         Text(
             "第三方非官方客户端 · AGPLv3 开源",
             style = MaterialTheme.typography.labelSmall,
-            color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+            color = scheme.onSurfaceVariant,
         )
     }
 }
 
-/** 表单输入的统一外观：填充容器 + 14dp 圆角，跟随主题明暗。 */
+/** 表单输入的统一外观：填充容器 + medium(12dp) 圆角（与全站文本输入一致），跟随主题明暗。 */
 @Composable
 private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.3f),
     focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
     disabledBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
     cursorColor = MaterialTheme.colorScheme.primary,
 )
@@ -451,7 +631,7 @@ private fun QrContent(vm: LoginViewModel, compact: Boolean = false) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(TingBiliDimens.space4),
         ) {
             QrPanel(qr = qr, size = 148.dp)
             QrInfo(vm = vm, qr = qr, compact = true, modifier = Modifier.weight(1f))
@@ -467,21 +647,23 @@ private fun QrContent(vm: LoginViewModel, compact: Boolean = false) {
     }
 }
 
-/** 二维码白卡：永远黑码白底，所以不跟随深色。 */
+/**
+ * 二维码白卡：永远黑码白底，所以不跟随深色（QrCodeSurface/QrCodeBorder 白名单 Token）。
+ * 卡内 loading/成功/失败状态字全部走主题 role（onSurfaceVariant/primary/error/outline）。
+ */
 @Composable
 private fun QrPanel(qr: QrUi, size: Dp) {
-    val scheme = MaterialTheme.colorScheme
     val compact = size <= 160.dp
     Surface(
-        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFEAEAEA)),
+        shape = if (compact) TingBiliShapes.large else TingBiliShapes.xLarge,
+        color = QrCodeSurface,
+        border = BorderStroke(1.dp, QrCodeBorder),
         modifier = Modifier.size(size),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(if (compact) 8.dp else 12.dp),
+                .padding(if (compact) TingBiliDimens.space2 else TingBiliDimens.space3),
             contentAlignment = Alignment.Center,
         ) {
             when (qr) {
@@ -493,18 +675,19 @@ private fun QrPanel(qr: QrUi, size: Dp) {
                             contentDescription = "登录二维码",
                             modifier = Modifier.fillMaxSize(),
                         )
-                        // 中心品牌标记；生成时已用 H 级纠错，遮挡不影响识别
+                        // 中心品牌标记；生成时已用 H 级纠错，遮挡不影响识别。
+                        // 白卡固定底色，图标用固定深色 Token 保证暗色/AMOLED 下对比度。
                         Box(
                             modifier = Modifier
                                 .size(if (compact) 26.dp else 36.dp)
-                                .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
-                                .background(Color.White),
+                                .clip(if (compact) TingBiliShapes.small else TingBiliShapes.medium)
+                                .background(QrCodeSurface),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 Icons.Filled.Headphones,
                                 contentDescription = null,
-                                tint = scheme.primary,
+                                tint = QrCodeOnSurface,
                                 modifier = Modifier.size(if (compact) 15.dp else 20.dp),
                             )
                         }
@@ -512,7 +695,7 @@ private fun QrPanel(qr: QrUi, size: Dp) {
                         Text(
                             "二维码渲染失败，请刷新",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFB3261E),
+                            color = QrCodeError,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -524,13 +707,13 @@ private fun QrPanel(qr: QrUi, size: Dp) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(if (compact) 20.dp else 24.dp),
                         strokeWidth = 2.5.dp,
-                        color = Color(0xFF9AA0A6),
+                        color = QrCodeOnSurfaceVariant,
                     )
-                    Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+                    Spacer(Modifier.height(if (compact) TingBiliDimens.space1 else TingBiliDimens.space2))
                     Text(
                         "正在生成二维码…",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF6B7280),
+                        color = QrCodeOnSurfaceVariant,
                     )
                 }
 
@@ -540,20 +723,20 @@ private fun QrPanel(qr: QrUi, size: Dp) {
                     Icon(
                         Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = Color(0xFF1E8E3E),
+                        tint = QrCodeSuccess,
                         modifier = Modifier.size(if (compact) 28.dp else 34.dp),
                     )
-                    Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                    Spacer(Modifier.height(if (compact) TingBiliDimens.space1 else TingBiliDimens.space2))
                     Text(
                         "扫码成功",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF1E8E3E),
+                        color = QrCodeSuccess,
                     )
                     Text(
                         "正在进入…",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF6B7280),
+                        color = QrCodeOnSurfaceVariant,
                     )
                 }
 
@@ -563,14 +746,14 @@ private fun QrPanel(qr: QrUi, size: Dp) {
                     Icon(
                         Icons.Filled.Schedule,
                         contentDescription = null,
-                        tint = Color(0xFFB3261E),
+                        tint = QrCodeError,
                         modifier = Modifier.size(if (compact) 22.dp else 28.dp),
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(TingBiliDimens.space2))
                     Text(
                         qr.message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFB3261E),
+                        color = QrCodeError,
                         textAlign = TextAlign.Center,
                         maxLines = if (compact) 2 else 3,
                         overflow = TextOverflow.Ellipsis,
@@ -596,7 +779,7 @@ private fun QrInfo(
     ) {
         when (qr) {
             is QrUi.Ready -> {
-                if (!compact) Spacer(Modifier.height(12.dp))
+                if (!compact) Spacer(Modifier.height(TingBiliDimens.space3))
                 LinearProgressIndicator(
                     progress = { qr.secondsLeft / LoginViewModel.QR_TTL_SEC.toFloat() },
                     modifier = Modifier
@@ -626,7 +809,7 @@ private fun QrInfo(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(TingBiliDimens.space1))
                         Text("刷新", style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -642,7 +825,7 @@ private fun QrInfo(
                             tint = scheme.tertiary,
                             modifier = Modifier.size(14.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(TingBiliDimens.space1))
                         Text(
                             it,
                             style = MaterialTheme.typography.bodySmall,
@@ -655,7 +838,7 @@ private fun QrInfo(
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = if (compact) 2.dp else 4.dp),
+                    modifier = Modifier.padding(top = TingBiliDimens.space1),
                 )
             }
 
@@ -664,13 +847,13 @@ private fun QrInfo(
             is QrUi.Success -> Unit
 
             is QrUi.Failed -> {
-                if (!compact) Spacer(Modifier.height(12.dp))
+                if (!compact) Spacer(Modifier.height(TingBiliDimens.space3))
                 Button(
                     onClick = { vm.startQr() },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(14.dp),
+                        .heightIn(min = TingBiliDimens.minTouchTarget),
+                    shape = TingBiliShapes.large,
                 ) {
                     Text("刷新二维码", style = MaterialTheme.typography.labelLarge)
                 }
@@ -706,11 +889,11 @@ private fun SmsContent(vm: LoginViewModel) {
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space4),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TingBiliDimens.space2),
             verticalAlignment = Alignment.Top,
         ) {
             OutlinedTextField(
@@ -720,7 +903,7 @@ private fun SmsContent(vm: LoginViewModel) {
                 label = { Text("区号") },
                 prefix = { Text("+") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = TingBiliShapes.medium,
                 colors = loginFieldColors(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -734,7 +917,7 @@ private fun SmsContent(vm: LoginViewModel) {
                 modifier = Modifier.weight(1f),
                 label = { Text("手机号") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = TingBiliShapes.medium,
                 colors = loginFieldColors(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -747,7 +930,7 @@ private fun SmsContent(vm: LoginViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(TingBiliDimens.space2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
@@ -759,7 +942,7 @@ private fun SmsContent(vm: LoginViewModel) {
                     .focusRequester(codeFocus),
                 label = { Text("验证码") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = TingBiliShapes.medium,
                 colors = loginFieldColors(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -775,11 +958,11 @@ private fun SmsContent(vm: LoginViewModel) {
             FilledTonalButton(
                 onClick = { vm.sendSms(zone.toIntOrNull() ?: 86, tel) },
                 enabled = canSend,
-                shape = RoundedCornerShape(14.dp),
+                shape = TingBiliShapes.large,
                 modifier = Modifier
                     .fillMaxHeight()
                     .widthIn(min = 108.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentPadding = PaddingValues(horizontal = TingBiliDimens.space3),
             ) {
                 Text(
                     text = when {
@@ -832,7 +1015,7 @@ private fun PasswordContent(vm: LoginViewModel) {
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space4),
     ) {
         OutlinedTextField(
             value = username,
@@ -840,7 +1023,7 @@ private fun PasswordContent(vm: LoginViewModel) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("手机号 / 邮箱") },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = TingBiliShapes.medium,
             colors = loginFieldColors(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
@@ -856,7 +1039,7 @@ private fun PasswordContent(vm: LoginViewModel) {
             },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("密码") },
-            shape = RoundedCornerShape(14.dp),
+            shape = TingBiliShapes.medium,
             colors = loginFieldColors(),
             textObfuscationMode = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -904,7 +1087,7 @@ private fun CookieContent(vm: LoginViewModel) {
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space4),
     ) {
         CookieHelp()
         Row(
@@ -931,7 +1114,7 @@ private fun CookieContent(vm: LoginViewModel) {
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(TingBiliDimens.space1))
                 Text("粘贴", style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -944,7 +1127,7 @@ private fun CookieContent(vm: LoginViewModel) {
             placeholder = { Text("SESSDATA=xxx; bili_jct=yyy; DedeUserID=zzz") },
             minLines = 4,
             maxLines = 6,
-            shape = RoundedCornerShape(14.dp),
+            shape = TingBiliShapes.medium,
             colors = loginFieldColors(),
             supportingText = { Text("整段粘贴，不要只复制其中几项，少一项就会登录失败") },
         )
@@ -969,10 +1152,10 @@ private fun CookieHelp() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(TingBiliShapes.large)
             .background(scheme.surfaceContainerHigh.copy(alpha = 0.55f))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(TingBiliDimens.space3),
+        verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space1),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -981,7 +1164,7 @@ private fun CookieHelp() {
                 tint = scheme.primary,
                 modifier = Modifier.size(16.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(TingBiliDimens.space1))
             Text(
                 "如何获取 Cookie",
                 style = MaterialTheme.typography.labelLarge,

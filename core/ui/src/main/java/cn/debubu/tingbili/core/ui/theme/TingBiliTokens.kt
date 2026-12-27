@@ -98,6 +98,22 @@ val MediaScrimSoft = Color(0x59000000)
 /** 媒体遮罩之上的覆盖文字（白），仅用于 MediaScrim* 角标/封面进度文字。 */
 val MediaOnScrim = Color.White
 
+// ---- 白名单例外 Token：登录二维码白卡（UI_DESIGN_SYSTEM §2.4）----
+// 仅用于登录二维码卡：二维码必须黑码白底才能被相机识别，不随深色反转。
+// 白底固定，因此卡内状态色也必须用固定深色（不能跟随深色主题的浅 tone，否则白底对比度不足）。
+/** 二维码白卡底（纯白）。 */
+val QrCodeSurface = Color.White
+/** 二维码白卡 1dp 边框（浅灰，仅作白卡与周围表面的分隔）。 */
+val QrCodeBorder = Color(0xFFEAEAEA)
+/** 白卡上的主文字/图标（近黑，对比度 ≥4.5:1）。 */
+val QrCodeOnSurface = Color(0xFF1F1F1F)
+/** 白卡上的次要文字/加载状态（深灰，对比度 ≥4.5:1）。 */
+val QrCodeOnSurfaceVariant = Color(0xFF5F6368)
+/** 白卡上的失败/错误状态。 */
+val QrCodeError = Color(0xFFB3261E)
+/** 白卡上的成功状态。 */
+val QrCodeSuccess = Color(0xFF146C43)
+
 // ---- 白名单例外 Token：HSV 取色器覆盖层与选环（UI_DESIGN_SYSTEM §2.4）----
 // 仅用于外观页自定义取色浮层的饱和度/明度白黑覆盖层、色相条与选环描边，
 // 以及明暗示意；属取色工具专属色，不随主题/动态取色变化，集中在此管理，不得外溢到普通界面。

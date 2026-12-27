@@ -1189,6 +1189,7 @@
 - **验收补充**：横屏聚焦输入框、添加、保存都在 IME 上方；横竖切换 4 次草稿/输入词保持（复用 B1）；L/H 双卡 chips 可删/加；2x 换行不裁切；不实际保存添加词。
 
 ### 10.25 UP 主主页 `feature/space/SpaceScreen.kt`
+> **R4 修订**：XL 双栏整体居中封顶 `SPACE_SPLIT_MAX_WIDTH = 1320dp`（原「右 3 列 max 1200 居中」在 3×minCell300+2×spacing12+左右 32 = 968dp 右宽需求下 1200-左360=840 放不下 3 列；改 1320 后右约 959→3 列各约 301dp，符合 §6.1 XL max 1320）；H 紧凑双栏登录/资料左宽按扣除 Rail 后容器宽 824→夹 260dp（域内），搜索展开隐藏左资料走全宽并保留页级滚动状态。
 - **审计问题**：单列 840（`:146`）；时长角标/标签写死白/黑与 9sp（`:418,616-620,669`）；资料头与作品列表上下堆叠，宽屏无法固定资料同时浏览作品；H 搜索/排序吸顶与资料头占高需压缩；2x 资料统计 FlowRow 需换行。
 - **竖屏 S 优化**：资料头：头像 64dp 圆 + `primaryContainer` 底/描边、名称 `titleLarge`、认证 `labelSmall`、统计 FlowRow `bodySmall onSurfaceVariant`、签名 `bodyMedium` 最多 4 行；吸顶排序/搜索栏高 44/48dp（`background` + 底分隔），排序用 `FilterChip`/分段，搜索图标 48dp；作品行统一：封面 136×72 圆角 12dp、时长角标 `MediaScrimMedium` + `labelSmall`（删除 9sp）、标题 `titleMedium` 2 行、播放/日期 `bodySmall`；分页 footer；`MiniPlayerClearance`。
 - **视觉/Token/组件**：L 宽「左资料 + 右作品」：左 320–360dp 粘性资料卡（`surfaceContainerLow` 20dp，头像 88dp、名称 `titleLarge`、统计竖排/两行、签名完整多行、扩展信息，可卡内滚）；右弹性：吸顶排序/搜索 + 作品**自适应 2 列卡片网格**（min 300dp，16:9 封面 + 时长 + 标题 2 行 + meta，复用统一封面卡视觉）；XL 左 360 + 右 3 列 max 1200 居中；H 左 240–260dp 紧凑资料（头像 56、签名 2 行可滚）+ 右 560dp 单列视频行，**搜索展开时隐藏左资料、搜索栏/结果占满宽**（沿用现有 compactSearch 语义，IME 不被遮）；2x 回退单列。
@@ -1203,6 +1204,7 @@
 - **验收补充**：L/H 双卡完整、按钮可点（测试只到系统选择器后取消）；替换确认/预览弹层横竖/2x 按钮不重叠、取消无副作用；2x/窄容单列回退；working 不遮按钮；不实际导出/导入。
 
 ### 10.27 登录 `feature/mine/LoginScreen.kt` + `GeetestDialog.kt`
+> **R4 修订**：H 紧凑双栏（内容宽 ≥720，实际 904 窗口扣 Rail 后约 824）左栏按容器宽 31% 夹 260–300 → 取 260dp；**IME 弹出时仅隐藏左品牌侧栏、登录卡保留在同一组合槽位**（不切 Single 重建，避免焦点丢失/键盘抖动；`shouldHideLoginBrandPane` 纯函数 + 单测覆盖）；白卡状态字用白卡专用固定深色 Token（见 `UI_DESIGN_SYSTEM.md` §2.4），非主题浅色角色。
 - **审计问题**：二维码白卡内状态色/边框 9 处写死 hex（`:473,478,509,515-573`）；单列居中 520（`:183`）在 L 仅占中间窄列；S 顶部 Hero 在新用户首屏占高；极验弹层需居中自适应；H IME 下左栏/表单遮挡风险。
 - **竖屏 S 优化**：Hero 收窄为紧凑品牌区（耳机图标 48dp `primaryContainer` 圆 + "登录解锁高音质与字幕" `titleLarge`，减少垂直占位；文案保留）；`LoginCard` `surfaceContainerLow` 圆角 20dp、内边距 16dp；方式切换统一分段（2 项/multi 用 `TingBiliSlidingSegmentedRow` 或 FilterChip 一致）；输入框 `OutlinedTextField` 48dp；二维码白卡保留为 `QrCodeSurface`（`QrCodeBorder` 1dp），卡片内 loading 用 `onSurfaceVariant`、成功 `primary`、失败 `error`（不再写灰/绿/红 hex）；`LocalOnlyHint` `bodySmall onSurfaceVariant`；`imePadding` + 滚动达主按钮；2x 可滚。
 - **视觉/Token/组件**：L 宽「左右双栏」：左 42%（max 420）品牌价值侧栏（`primaryContainer`→`surface` 柔和渐变/组合，耳机图标 + 标题 + "同步收藏 · 历史 · 稍后再看" + 本地凭证提示，不新增功能文案）；右 58% 登录卡 max 480 垂直居中；整页可滚，IME 只影响右侧/整页；极验弹层居中 max 560。H 紧凑双栏左 260–300dp 精简侧栏 + 右卡 max 480、顶栏 40dp；**IME 弹出或 2x 字体时隐藏左栏**，右卡居中/占满宽，QR 148dp 横排或表单可滚；极验居中可取消。
@@ -1766,4 +1768,22 @@
 
 ### [2026-12-27] [R3 文档校正：R3b 留痕勘误]
 - R3b 条目中「本次禁改 `core/ui/theme`、沿用 `Color.White` 白名单」已过时：主智能体在 `core/ui/theme/TingBiliTokens.kt` 新增 `MediaOnScrim = Color.White` 白名单 Token，`HistoryCards.kt` 与 `DetailListItems.kt` 的媒体遮罩覆盖字已改用 `MediaOnScrim`；R3b 文件清单补列该 Token 与 `TingBiliPlayingChip.kt`（改 `MediaScrimStrong`/`TingBiliShapes.extraSmall`）；实际验证与最终门禁以本条及 R3 收尾条为准（旧条目保留作历史记录）。
+
+### [2026-12-27] [R4 首页/首页推荐词/UP 主/备份与恢复/登录重排：实现、审查修复、门禁与真机验收] R4
+- **执行**：compose-ui-dev（两路并行实现：Home/HomeKeywords、Space/Backup/Login）、android-code-reviewer（代码审查）、ui-design-lead（设计复核，只读）、android-device-tester（真机两轮：4 页 + 登录专项三轮）、主智能体（修复、临时登录入口模拟、最终门禁、留痕）
+- **文件**：`feature/home/.../HomeScreen.kt`、`HomeFeedPolicy.kt`（新增）、测试 `HomeFeedPolicyTest.kt`；`feature/mine/.../HomeKeywordsScreen.kt`、`HomeKeywordsLayoutPolicy.kt`（新增）、测试；`feature/space/.../SpaceScreen.kt`、`SpaceLayoutPolicy.kt`（新增）、测试；`feature/mine/.../BackupScreen.kt`、`BackupLayoutPolicy.kt`（新增）、测试；`feature/mine/.../LoginScreen.kt`、`LoginLayoutPolicy.kt`（新增）、测试；`core/ui/.../TingBiliTokens.kt`（新增 `QrCodeOnSurface/QrCodeOnSurfaceVariant/QrCodeError/QrCodeSuccess` 固定深色 Token，原 `QrCodeSurface/QrCodeBorder` 沿用）、`TingBiliContrastTest.kt`（白卡对比度守卫）；docs（§9 本条、§10.25/§10.27 修订、`UI_DESIGN_SYSTEM.md` §2.4/§2.5 同步）。**临时登录测试入口（AppNavHost intent extra 起始目的地 + onSuccess 抑制）仅用于真机验收，验收后已完全移除，最终 `app/` 无 diff。**
+- **方案与决策**：
+  - 首页：容器宽（含 24dp 边距）+ minCell 168/176/184dp + 间距 12dp 封顶 6 列（412→2、640→3、720→3、824→4、1200→6），网格居中 max 1280、搜索区 max 840；搜索框 tonal 胶囊 `surfaceContainerHigh` + `TingBiliShapes.full`，高度 48dp（H 紧凑头含计数行随 fontScale 收缩）；清空键 48×48dp（设计复核 P2，原 44dp 不达标，本轮修）。
+  - 首页推荐词：L 宽 ≥840 双卡（左 0.56/右 0.44）、H 因 904 窗扣 Rail 后约 824dp 改用阈值 760dp（左 0.55），2x（>1.3）回退单列 max 640，宽内容 max 1200；`IntrinsicSize.Min` 等高 + 整页单滚动；保存改顶栏 48dp TextButton。
+  - UP 主：Single/CompactSplit/Split 三模式；H 容器 ≥800 紧凑双栏（左 30% 夹 240–260dp）、L ≥840（左 340 / XL ≥1200 左 360）；右网格 minCell 300 + 左右 16dp + 间距 12dp 封顶 3 列；**XL 双栏整体居中封顶 1320（§10.25 修订：原 max 1200 放不下 3×300+间距）**；H 搜索展开隐藏左资料走全宽 compactSearch；右栏 SortSection 固定顶部；单列居中 max 720。滚动状态（grid/row/profile）提升到页级，H 搜索收起/跨断点不丢位置（代码审查 P2，本轮修）。
+  - 备份与恢复：宽双卡条件 `fontScale≤1.3 && 容器宽≥640`，单列 max 720 / 宽 max 1200；单列说明→导出→恢复三卡、宽双卡等高；导出 Filled、导入 FilledTonal、按钮 48dp 内联 loading；`workingTarget` rememberSaveable 归属卡；SAF 取消时清 `workingTarget`、working 时开关行禁用（代码审查 P2，本轮修）；弹层仍同根 `TingBiliCenteredDialog`，SAF/VM/文案不变。
+  - 登录：Single/CompactWide/Wide；2x>1.3 单列；H（矮窗）容器 ≥720 CompactWide、常规 ≥840 Wide；左栏 Wide 先封顶 1280 再 42% cap 420、CompactWide 31% 夹 260–300（904 窗扣 Rail 后 824→260）；品牌渐变侧栏 + 底部本地凭证提示，右卡 max 480 垂直居中，单列 max 520（H 480）。**审查 P1 修复**：IME 不再切换版式分支（原会销毁登录卡丢焦点致键盘抖动），改为 H 下只隐藏左品牌栏（`shouldHideLoginBrandPane` 纯函数 + 单测）；白卡状态色改固定深色 Token 并加 ≥4.5:1 对比度单测（设计复核 P1：暗色主题浅色角色在白底仅 ~1.6–1.9:1 不可读）。
+- **审查/设计发现与修复**：代码审查 2×P1（登录 IME 焦点循环、白卡状态色对比度）+ 3×P2（Space 滚动状态、网格 key/peek、备份 SAF 取消残留、首页清空 44dp）均已修；设计复核 3×P1（白卡状态色同上、Space XL 未封顶、UP 卡标题无 minLines→补 2 行等高）均已修，输入框圆角/边框统一 `TingBiliShapes.medium` + `outline` 并入本轮。设计复核其余 P2（容器阈值口径说明、登录 2x 分段、HomeKeywords IntrinsicSize 真机确认等）已在真机验证或留 R5，见遗留。
+- **验证结果**：
+  - 定向编译/单测（修复后）：`:core:ui:testDebugUnitTest :feature:home:testDebugUnitTest :feature:space:testDebugUnitTest :feature:mine:testDebugUnitTest` + `:app:compileDebugKotlin` → PASS。
+  - 最终门禁（移除临时入口后复跑，`--no-daemon --console=plain --stacktrace`）：`assembleDebug` PASS；`:core:ui:testDebugUnitTest :feature:home:testDebugUnitTest :feature:space:testDebugUnitTest :feature:mine:testDebugUnitTest :app:testDebugUnitTest` PASS；`:app:lintDebug` PASS（0 error / 2 既有 warning：`MiniPlayerBar.kt:98 ModifierParameter`、`mipmap-anydpi-v26 ObsoleteSdkInt`）；APK 95,509,205B，2026-12-27 08:32:04。无新依赖，未跑 perfDebug（理由同 R3：无 proguard/依赖/序列化变更；临时入口已移除）。
+  - 真机验收（2311DRK48C，407×904dp，S/H rot1+3、1.0/1.3x/2x）→ **5 页全 PASS**：首页 2 列/4 列、48dp 搜索胶囊与清空热区、H 紧凑头不抖、2x 不裁切；推荐词草稿删除未保存（数量不变）、H 双卡等高 55/45、IME 上输入/添加/保存可见；UP 主 H 左 260dp、搜索全宽收起/恢复且滚动复原；备份 SAF 取消无残留、H 双卡等高；登录：S/H/2x 布局与四 tab、密码可见性切换、H IME 只收左栏且焦点稳定（短信续输累积 138000）、QR 白卡状态文案深色可读（「网络波动，自动重试中…」）、旋转保持输入。截图存测试机临时目录（`r4_home_*`、`r4_keywords_*`、`r4_space_*`、`r4_backup_*`、`r4_login_*`）；全程无 FATAL/ANR。
+  - 登录页入口插曲（非产品缺陷）：测试账号已登录时 LoginRoute 不可自然到达；临时入口两度失效的根因是登录页已登录自动 `onSuccess` 弹栈，第三轮抑制后通过；临时代码已移除、不入提交。
+- **副作用与设备恢复**：仅同签名 debug 覆盖安装；未退出/切换账号、未提交登录/搜索、未保存推荐词、未实际导出/导入、未改收藏/历史/排序/落库设置。真机期间一次误触 mini 播放键致当前曲目进度 0:17→0:41（已立即暂停，属播放位置副作用，特此记录）；虚构登录输入仅内存态未提交。已恢复 `font_scale=1.0`、`user_rotation=0`、`accelerometer_rotation`=基线值、force-stop、回桌面；未锁屏。
+- **遗留/风险/回滚**：R4 已满足提交条件。留 R5 的 P2：① 登录 H 1.3x 首屏顶部在截图中轻微裁切（bounds 在屏内、可滚恢复；疑 `verticalScroll + heightIn(min=viewport) + Arrangement.Center` 内容超视口时顶部溢出，建议改外层 Box 居中方案）；② H 2x 浮动 mini 覆盖右下内容（既定宽屏 mini 行为，滚动可避让）；③ 容器阈值口径（双栏按扣 Rail 内容宽 ≥840，实际窗口约 920 才触发）待文档统一说明；④ L 1280×800 / XL 无真机（策略单测 + H 实测覆盖）；⑤ 极验弹层、QR 过期/已扫态、浅色主题未在真机覆盖。回滚整批不影响 R0–R3。
 

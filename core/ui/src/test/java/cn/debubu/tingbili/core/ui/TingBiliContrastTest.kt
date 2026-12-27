@@ -1,6 +1,11 @@
 package cn.debubu.tingbili.core.ui
 
 import androidx.compose.ui.graphics.Color
+import cn.debubu.tingbili.core.ui.theme.QrCodeError
+import cn.debubu.tingbili.core.ui.theme.QrCodeOnSurface
+import cn.debubu.tingbili.core.ui.theme.QrCodeOnSurfaceVariant
+import cn.debubu.tingbili.core.ui.theme.QrCodeSuccess
+import cn.debubu.tingbili.core.ui.theme.QrCodeSurface
 import cn.debubu.tingbili.core.ui.theme.SettingAccentColorFamily
 import cn.debubu.tingbili.core.ui.theme.SettingAccentTokens
 import org.junit.Assert.assertTrue
@@ -28,6 +33,19 @@ class TingBiliContrastTest {
         for ((name, family) in palette) {
             assertAccentContrast("$name light", family.lightTint, family.lightBackground)
             assertAccentContrast("$name dark", family.darkTint, family.darkBackground)
+        }
+    }
+
+    @Test
+    fun `qr code card fixed dark tokens meet 4_5 contrast on white surface`() {
+        val tokens = listOf(
+            "QrCodeOnSurface" to QrCodeOnSurface,
+            "QrCodeOnSurfaceVariant" to QrCodeOnSurfaceVariant,
+            "QrCodeError" to QrCodeError,
+            "QrCodeSuccess" to QrCodeSuccess,
+        )
+        for ((name, color) in tokens) {
+            assertAccentContrast(name, color, QrCodeSurface)
         }
     }
 
