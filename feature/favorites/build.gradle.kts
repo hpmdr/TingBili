@@ -70,6 +70,7 @@ dependencies {
     testImplementation(libs.media3.exoplayer)
     testImplementation(libs.datastore.preferences)
     testImplementation(libs.room.testing)
+    testImplementation(libs.kotlinx.serialization.json)
 }
 
 kotlin {

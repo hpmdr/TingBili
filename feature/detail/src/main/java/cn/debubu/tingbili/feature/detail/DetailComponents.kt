@@ -80,12 +80,15 @@ internal data class DetailInfoActions(
 /**
  * 信息块 items（单列与双栏左栏共用同一份 item 顺序/间距/稳定 key，避免两份布局漂移）：
  * 刷新错误卡（顶部）→ 封面 → 标题 → UP → 统计（可选）→ 操作按钮/提示 → 简介（可选）。
+ * [compactSplit] H 矮窗双栏专门压缩：标题 2 行、间距 8/6/8、UP 副标题 1 行、不渲染按钮下提示行
+ * （长按分P收藏能力与无障碍 onLongClickLabel 仍在按钮上），保证首屏「播放/收藏BV」完整可见。
  * 项数变化时必须同步 [detailSingleTabHeaderIndex]。
  */
 internal fun LazyListScope.detailInfoItems(
     info: DetailInfoState,
     actions: DetailInfoActions,
     coverHeight: Dp,
+    compactSplit: Boolean = false,
 ) {
     info.refreshError?.let { failure ->
         item(key = "refreshError") {
@@ -102,18 +105,23 @@ internal fun LazyListScope.detailInfoItems(
         DetailCoverImage(coverUrl = info.coverUrl, height = coverHeight)
     }
     item(key = "title") {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (compactSplit) 8.dp else 12.dp))
         Text(
             text = info.video.title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 3,
+            maxLines = if (compactSplit) 2 else 3,
             overflow = TextOverflow.Ellipsis,
         )
     }
     item(key = "up") {
-        Spacer(Modifier.height(10.dp))
-        DetailUpRow(video = info.video, subLine = info.subLine, onUpClick = actions.onUpClick)
+        Spacer(Modifier.height(if (compactSplit) 6.dp else 10.dp))
+        DetailUpRow(
+            video = info.video,
+            subLine = info.subLine,
+            onUpClick = actions.onUpClick,
+            compactSplit = compactSplit,
+        )
     }
     if (info.showStats) {
         item(key = "stat") {
@@ -128,14 +136,16 @@ internal fun LazyListScope.detailInfoItems(
         }
     }
     item(key = "actions") {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(if (compactSplit) 8.dp else 14.dp))
         DetailActionRow(info = info, actions = actions)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "长按收藏可挑选分P加入收藏夹",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (!compactSplit) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "长按收藏可挑选分P加入收藏夹",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
     if (info.video.desc.isNotBlank()) {
         item(key = "desc") {
@@ -215,6 +225,7 @@ private fun DetailUpRow(
     video: ViewData,
     subLine: String,
     onUpClick: (Long) -> Unit,
+    compactSplit: Boolean = false,
 ) {
     val imageFormat = LocalImageFormat.current
     val upMid = video.owner?.mid ?: 0L
@@ -273,6 +284,8 @@ private fun DetailUpRow(
                     text = subLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (compactSplit) 1 else Int.MAX_VALUE,
+                    overflow = if (compactSplit) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             }
         }

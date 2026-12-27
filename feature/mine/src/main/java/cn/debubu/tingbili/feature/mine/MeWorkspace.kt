@@ -271,13 +271,24 @@ private fun CompactProfileCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    // H 232dp 左栏文字列仅约 112dp：标签与数值分行，保证数值不被省略
+                    val listen = compactListenDisplay(profile.totalListenMs)
                     Text(
-                        text = compactListenText(profile.totalListenMs),
+                        text = listen.label,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    listen.value?.let { value ->
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(TingBiliDimens.space1))
@@ -589,12 +600,20 @@ private fun OverviewCard(entry: OverviewEntry, modifier: Modifier = Modifier) {
     }
 }
 
-private fun compactListenText(totalListenMs: Long): String {
-    if (totalListenMs <= 0L) return "开始收听，积累你的收听时长"
+/** 宽窗左栏紧凑资料卡收听时长展示：标签与数值分开，避免窄左栏单行省略把数值截掉。 */
+internal data class CompactListenDisplay(
+    val label: String,
+    val value: String?,
+)
+
+internal fun compactListenDisplay(totalListenMs: Long): CompactListenDisplay {
+    if (totalListenMs <= 0L) {
+        return CompactListenDisplay(label = "开始收听，积累你的收听时长", value = null)
+    }
     val hours = totalListenMs / 3600000.0
     val number = if (hours >= 1.0) "%.1f".format(Locale.ROOT, hours) else (totalListenMs / 60000).toString()
     val unit = if (hours >= 1.0) "小时" else "分钟"
-    return "已累计听视频 $number $unit"
+    return CompactListenDisplay(label = "已累计听视频", value = "$number $unit")
 }
 
 private fun buildPlaybackSummary(overview: MeOverviewState): String {

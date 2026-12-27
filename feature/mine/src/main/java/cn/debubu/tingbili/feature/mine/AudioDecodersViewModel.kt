@@ -1,5 +1,6 @@
 package cn.debubu.tingbili.feature.mine
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,6 +19,11 @@ class AudioDecodersViewModel @Inject constructor() : ViewModel() {
 
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
+
+    // 列表滚动位置挂 ViewModel：配置变化/横竖切换跨壳分支时 rememberSaveable 会丢，
+    // 单列（S/H/回退）与宽内容右栏各自保留独立滚动位置。
+    val narrowListState = LazyListState()
+    val wideListState = LazyListState()
 
     init {
         // 启动时 AudioCapability 已汇总过一次，优先直接用，避免进页面又枚举一遍

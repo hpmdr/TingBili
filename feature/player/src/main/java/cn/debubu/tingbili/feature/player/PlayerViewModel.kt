@@ -16,6 +16,7 @@ import cn.debubu.tingbili.core.data.db.DEFAULT_FOLDER_ID
 import cn.debubu.tingbili.core.data.repository.FavoritesRepository
 import cn.debubu.tingbili.core.media.PlaybackMode
 import cn.debubu.tingbili.core.media.PlayerManager
+import cn.debubu.tingbili.core.media.PositionRollback
 import cn.debubu.tingbili.data.bilibili.BiliRepository
 import cn.debubu.tingbili.data.bilibili.SubtitleCache
 import cn.debubu.tingbili.data.bilibili.dto.AudioQuality
@@ -72,6 +73,17 @@ internal fun shouldShowPlaybackErrorDialog(
     (online || autoRetryExhausted || isConnectivityErrorText(errorMessage))
 
 /**
+ * 位置回拨诊断提示只在 debuggable 包（debug）生效：
+ * 正式包 / perfDebug 按 FLAG_DEBUGGABLE=false 注入（见 PlayerModule），不订阅诊断流、
+ * 不弹开发 Snackbar，也不覆盖正式播放提示（正式播放错误仍走 errorMessage 弹窗/横幅）。
+ */
+internal fun shouldShowRollbackDiagnostic(debuggable: Boolean): Boolean = debuggable
+
+/** 位置回拨诊断文案（仅 [shouldShowRollbackDiagnostic] 为 true 时显示）。 */
+internal fun rollbackDiagnosticMessage(rollback: PositionRollback): String =
+    "音频时钟回拨 ${rollback.gapMs}ms（第${rollback.count}次）"
+
+/**
  * 播放信息页展示阶段。判定依据是「有没有读到管线参数」，不是「是否正在播放」：
  * 旧口径用 isPlaying || isLoading，一暂停整组技术行就消失，看不到当前音频的解码/格式/码率。
  * 参数在起播时由系统回调填入，暂停、播完都仍然有效，只有换曲未起播时才真的没有。
@@ -103,20 +115,17 @@ internal fun playbackInfoStatusText(hasTrack: Boolean, isLoading: Boolean, isPla
 
 /**
  * 播放页右侧辅助面板内容（Supporting pane 2.0 / H media console 2.0，R0）：
- * 歌词 / 章节 / 信息共用同一套内容与状态，收起/展开与当前内容挂 ViewModel 跨旋转保持。
- * 切换入口为辅助栏按钮（章节/信息已激活时再按一次回到歌词，2026-12-27 用户定），顶部不再设 Tab 行。
+ * 歌词 / 章节 / 信息 / 定时 / 倍速 / 音质共用同一套内容与状态，收起/展开与当前内容挂 ViewModel 跨旋转保持。
+ * 切换入口为辅助栏按钮（章节等已激活时再按一次回到歌词，2026-12-27 用户定），顶部不再设 Tab 行（故无展示用 label）。
  */
-enum class PlayerSidePaneTab(val label: String) {
-    LYRICS("歌词"),
-    CHAPTERS("章节"),
-    INFO("信息"),
-    TIMER("定时"),
-    SPEED("倍速"),
-    QUALITY("音质"),
+enum class PlayerSidePaneTab {
+    LYRICS,
+    CHAPTERS,
+    INFO,
+    TIMER,
+    SPEED,
+    QUALITY,
 }
-
-/** 固定顺序（歌词为默认态）。 */
-internal val PLAYER_SIDE_PANE_TABS: List<PlayerSidePaneTab> = PlayerSidePaneTab.entries
 
 data class PlayerUiState(
     val isPlaying: Boolean = false,
@@ -179,6 +188,8 @@ class PlayerViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
     /** 字幕管线 IO 调度器（`PlayerModule` 提供 IO；单测传入 StandardTestDispatcher 保虚拟时间确定性） */
     @Named("subtitleIo") private val subtitleIo: CoroutineDispatcher = Dispatchers.IO,
+    /** 是否 debuggable 包（FLAG_DEBUGGABLE，由 `PlayerModule` 注入）：仅 debug 显示位置回拨诊断 */
+    @Named("debuggable") private val debuggable: Boolean = false,
     /** 网络恢复时字幕 Error 态自动重拉（只认断网失败的粘滞标记，不碰其他状态）。放最后：前面全有默认值的历史包袱，positional 调用方不受影响。 */
     private val networkMonitor: NetworkMonitor = AlwaysOnlineNetworkMonitor,
 ) : ViewModel() {
@@ -358,10 +369,13 @@ class PlayerViewModel @Inject constructor(
             .onStart { emit(SubState()) }
 
     init {
-        // 诊断用（扫光回退取证）：位置源自发回拨直接提示，用户目击扫光退格时对照条数即可定案
-        viewModelScope.launch {
-            player.rollbackNotices.collect { r ->
-                _message.value = "音频时钟回拨 ${r.gapMs}ms（第${r.count}次）"
+        // 诊断用（扫光回退取证）：位置源自发回拨直接提示，用户目击扫光退格时对照条数即可定案。
+        // 只限 debug 包：正式包不弹诊断 Snackbar（会遮封面且可能覆盖正式播放提示）。
+        if (shouldShowRollbackDiagnostic(debuggable)) {
+            viewModelScope.launch {
+                player.rollbackNotices.collect { r ->
+                    _message.value = rollbackDiagnosticMessage(r)
+                }
             }
         }
         viewModelScope.launch {

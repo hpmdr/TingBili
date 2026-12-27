@@ -57,11 +57,27 @@ class PlayerLayoutPolicyTest {
     }
 
     @Test
-    fun `side pane contents keep fixed order with lyrics as default`() {
+    fun `side pane tabs keep fixed order with lyrics as default`() {
+        // 顶部 Tab 行已删、展示 label 无用；仍锁定页面清单/顺序与默认页，防误删/换序
         assertEquals(
-            listOf("歌词", "章节", "信息", "定时", "倍速", "音质"),
-            PLAYER_SIDE_PANE_TABS.map { it.label },
+            listOf(
+                PlayerSidePaneTab.LYRICS,
+                PlayerSidePaneTab.CHAPTERS,
+                PlayerSidePaneTab.INFO,
+                PlayerSidePaneTab.TIMER,
+                PlayerSidePaneTab.SPEED,
+                PlayerSidePaneTab.QUALITY,
+            ),
+            PlayerSidePaneTab.entries,
         )
-        assertEquals(PlayerSidePaneTab.LYRICS, PLAYER_SIDE_PANE_TABS.first())
+        assertEquals(PlayerSidePaneTab.LYRICS, PlayerSidePaneTab.entries.first())
+    }
+
+    @Test
+    fun `side pane reserves collapse header only on wide supporting pane`() {
+        // L 宽窗（compact=false）：内容上方预留 48dp 行内放收起键，避免悬浮按钮盖住页头/误触；
+        // H 横屏（compact=true）：无收起态，不占高度。
+        assertEquals(48.dp, sidePaneCollapseHeaderHeight(compact = false))
+        assertEquals(0.dp, sidePaneCollapseHeaderHeight(compact = true))
     }
 }

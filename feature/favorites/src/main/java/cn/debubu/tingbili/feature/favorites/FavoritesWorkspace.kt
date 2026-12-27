@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.db.FavoriteFolderEntity
+import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.component.AdaptiveSplitLayout
 import cn.debubu.tingbili.core.ui.component.CreateFolderDialog
@@ -143,7 +144,9 @@ private fun FavoritesSelectionHint(loaded: Boolean) {
         return
     }
     Box(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 24.dp + MiniPlayerClearance),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -306,7 +309,12 @@ internal fun FavoritesCatalogTopBar(
 /** 占位文本提示（空态居中、不裁切） */
 @Composable
 internal fun FavoritesWorkspaceHint(text: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 24.dp + MiniPlayerClearance),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = text,

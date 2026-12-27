@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,7 +55,6 @@ import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
-import cn.debubu.tingbili.core.ui.adaptive.WindowWidthClass
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButtonOverlay
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
@@ -247,9 +247,9 @@ private fun FavoriteFolderSingleScreen(
     }
 
     val isDefault = folder?.isDefault == true
-    val bannerHeight: Dp = if (window.widthClass == WindowWidthClass.Medium) 200.dp else 240.dp
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val bannerHeight = resolveFavoriteFolderBannerHeight(window, maxHeight)
         TingBiliScaffold(
             topBar = {
                 TingBiliTopAppBar(
@@ -344,7 +344,10 @@ private fun FavoriteFolderSingleScreen(
                     }
                     if (tracks.isEmpty()) {
                         item(key = "empty") {
-                            FavoriteFolderEmptyState(isDefault = current.isDefault)
+                            FavoriteFolderEmptyState(
+                                isDefault = current.isDefault,
+                                compact = window.heightCompact,
+                            )
                         }
                     } else {
                         itemsIndexed(

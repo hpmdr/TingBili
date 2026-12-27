@@ -171,7 +171,10 @@ internal fun FavoriteFolderPane(
             }
             if (tracks.isEmpty()) {
                 item(key = "empty") {
-                    FavoriteFolderEmptyState(isDefault = loadedFolder.isDefault)
+                    FavoriteFolderEmptyState(
+                        isDefault = loadedFolder.isDefault,
+                        compact = compact,
+                    )
                 }
             } else {
                 itemsIndexed(
@@ -451,14 +454,24 @@ internal fun FavoriteFolderPlayButton(
     }
 }
 
-/** 空收藏夹状态（窄/宽共用）：保持既有文案，图标容器走主题色角色。 */
+/**
+ * 空收藏夹状态（窄/宽共用）：保持既有文案，图标容器走主题色角色。
+ * 矮窗 H 下收缩上下留白并在底部预留 [MiniPlayerClearance]，避免空态文案被右下浮动 mini 卡片盖住；
+ * S/M/L 路径保持原 48dp 留白不回归。
+ */
 @Composable
 internal fun FavoriteFolderEmptyState(
     isDefault: Boolean,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
+    val verticalPadding = if (compact) 16.dp else 48.dp
+    val bottomPadding = verticalPadding + if (compact) MiniPlayerClearance else 0.dp
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(top = verticalPadding, bottom = bottomPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(

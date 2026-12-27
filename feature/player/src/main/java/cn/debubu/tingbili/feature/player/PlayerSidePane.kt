@@ -1,6 +1,5 @@
 package cn.debubu.tingbili.feature.player
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,14 +24,24 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.LocalShowQueueNumber
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
-import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleFocusConfig
 import cn.debubu.tingbili.core.ui.subtitle.SubtitleVariant
 import kotlinx.coroutines.flow.StateFlow
+
+/** 宽窗（L）右栏顶部收起条高度：行内放 48dp 收起键，不悬浮覆盖内容。 */
+private val SIDE_PANE_COLLAPSE_HEADER_HEIGHT = 48.dp
+
+/**
+ * 辅助面板顶部收起条占高（纯函数，便于单测）：
+ * 仅宽窗（L，[compact]=false）预留 48dp；横屏（H，[compact]=true）无收起态，占高 0。
+ */
+internal fun sidePaneCollapseHeaderHeight(compact: Boolean): Dp =
+    if (compact) 0.dp else SIDE_PANE_COLLAPSE_HEADER_HEIGHT
 
 /**
  * 播放页右侧辅助面板（L Supporting pane 2.0 / H media console 2.0 共用）：
@@ -54,61 +63,68 @@ internal fun PlayerSidePane(
     val tab = vm.sidePaneTab
     // 切内容不丢各自滚动位置：每个内容独立保存 rememberSaveable 状态。
     // 顶部不再设 Tab 行（2026-12-27 用户定）：切换走辅助栏按钮（已激活再按回歌词、返回键回歌词），
-    // 腾出的约 48dp 高度全给内容区（默认歌词满高）；横屏不再提供收起态（收起=封面展开空页，用户明确不要）。
+    // 腾出的高度全给内容区（默认歌词满高）；横屏不提供收起态（收起=封面展开空页，用户明确不要），
+    // 仅宽窗（L）在内容上方预留 48dp 行内放收起键（不悬浮盖住章节模式按钮等页头控件）。
     val stateHolder = rememberSaveableStateHolder()
     Box(modifier = modifier.fillMaxSize()) {
-        stateHolder.SaveableStateProvider(tab.name) {
-            when (tab) {
-                PlayerSidePaneTab.LYRICS -> PlayerSidePaneLyrics(
-                    trackUi = trackUi,
-                    lyrUi = lyrUi,
-                    progressFlow = progressFlow,
-                    undoJump = undoJump,
-                    actions = actions,
-                    onRetrySubtitles = vm::retrySubtitles,
-                    compact = compact,
-                )
-                PlayerSidePaneTab.CHAPTERS -> PlayerSidePaneChapters(
-                    vm = vm,
-                    trackUi = trackUi,
-                    compact = compact,
-                )
-                PlayerSidePaneTab.INFO -> PlayerSidePaneInfo(
-                    vm = vm,
-                    trackUi = trackUi,
-                )
-                PlayerSidePaneTab.TIMER -> PlayerSidePaneTimer(
-                    vm = vm,
-                    onBackToLyrics = { vm.sidePaneTab = PlayerSidePaneTab.LYRICS },
-                    compact = compact,
-                )
-                PlayerSidePaneTab.SPEED -> PlayerSidePaneSpeed(
-                    trackUi = trackUi,
-                    onCommit = vm::setSpeed,
-                    compact = compact,
-                )
-                PlayerSidePaneTab.QUALITY -> PlayerSidePaneQuality(
-                    vm = vm,
-                    actions = actions,
-                )
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 收起键仅宽窗（L）提供：横屏收起会变成封面展开空页，用户明确不要。
+            // 不再浮在内容右上角覆盖页头（章节模式按钮等会被误触）：统一在内容上方预留 48dp 行放收起键，
+            // 所有右栏页从同一高度开始，触摸目标保持 48dp。
+            val collapseHeaderHeight = sidePaneCollapseHeaderHeight(compact)
+            if (collapseHeaderHeight > 0.dp) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(collapseHeaderHeight)
+                        .padding(end = 4.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    IconButton(onClick = { vm.sidePaneCollapsed = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "收起辅助面板",
+                        )
+                    }
+                }
             }
-        }
-        // 收起键仅宽窗（L）提供：横屏收起会变成封面展开空页，用户明确不要；L 收起仍由返回键/展开条进出
-        if (!compact) {
-            IconButton(
-                onClick = { vm.sidePaneCollapsed = true },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .background(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-                        TingBiliShapes.full,
-                    ),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "收起辅助面板",
-                )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                stateHolder.SaveableStateProvider(tab.name) {
+                    when (tab) {
+                        PlayerSidePaneTab.LYRICS -> PlayerSidePaneLyrics(
+                            trackUi = trackUi,
+                            lyrUi = lyrUi,
+                            progressFlow = progressFlow,
+                            undoJump = undoJump,
+                            actions = actions,
+                            onRetrySubtitles = vm::retrySubtitles,
+                            compact = compact,
+                        )
+                        PlayerSidePaneTab.CHAPTERS -> PlayerSidePaneChapters(
+                            vm = vm,
+                            trackUi = trackUi,
+                            compact = compact,
+                        )
+                        PlayerSidePaneTab.INFO -> PlayerSidePaneInfo(
+                            vm = vm,
+                            trackUi = trackUi,
+                        )
+                        PlayerSidePaneTab.TIMER -> PlayerSidePaneTimer(
+                            vm = vm,
+                            onBackToLyrics = { vm.sidePaneTab = PlayerSidePaneTab.LYRICS },
+                            compact = compact,
+                        )
+                        PlayerSidePaneTab.SPEED -> PlayerSidePaneSpeed(
+                            trackUi = trackUi,
+                            onCommit = vm::setSpeed,
+                            compact = compact,
+                        )
+                        PlayerSidePaneTab.QUALITY -> PlayerSidePaneQuality(
+                            vm = vm,
+                            actions = actions,
+                        )
+                    }
+                }
             }
         }
     }
@@ -300,16 +316,14 @@ private fun PlayerSidePaneSpeed(
             .verticalScroll(rememberScrollState())
             .padding(top = if (compact) 8.dp else 12.dp, bottom = 24.dp),
     ) {
-        // 右侧避让 44dp：宽窗收起箭头浮动右上角会压住头部倍速读数
-        Box(modifier = Modifier.padding(end = 44.dp)) {
-            SpeedSheet(
-                currentSpeed = trackUi.speed,
-                onCommit = onCommit,
-                onDismiss = {},
-                showDoneButton = false,
-                inline = true,
-            )
-        }
+        // 收起键已移到顶部独立 48dp 行，不再需要右侧避让（横屏还可多恢复 44dp 内容宽）
+        SpeedSheet(
+            currentSpeed = trackUi.speed,
+            onCommit = onCommit,
+            onDismiss = {},
+            showDoneButton = false,
+            inline = true,
+        )
     }
 }
 

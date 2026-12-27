@@ -1,6 +1,7 @@
 # 全页面重排式自适应设计方案与验证计划（Reflow Plan）
 
 > 2026-12-26 制定，用户确认后按 R0→R5 阶段实施。各阶段完成记录见 §9 留痕流水（R5 收尾提交后本方案全部完成）。
+> **2026-12-27 补充**：28 页设计审计发现 1 项 P1（设置子页左栏）与若干口径问题；本文件已按设计裁决更新 §2.1/§2.3/§3/§10，并在 §9 末尾追加“修复阶段：设计裁决落地 + 实现/门禁 + R5 留痕勘误”条目（**实现与门禁已回填，真机复验待补**）。
 > 关联文档：`docs/ADAPTIVE_ALL_PAGES_PLAN.md`（上一轮“可用性适配”完成记录）、`docs/ADAPTIVE_PLAN.md`、`docs/CONVENTIONS.md`。
 > 本方案不推翻上一轮成果（不裁切、状态连续、安全区、mini 避让、大字体全部保留），而是在此基础上把“限宽/缩放”升级为**信息架构级重排**。
 
@@ -87,7 +88,7 @@
 ### 2.2 页面级状态与返回
 
 - 宽窗右栏/选中项/折叠状态/当前 Tab 上提至 ViewModel 或 `SavedStateHandle`；
-- 跨断点时：L 双栏 → S/M 单栏，保留当前选中项（详情路由或页内状态）；S 单栏 → L 时自动并排显示当前详情（或默认第一个选中项）；
+- 跨断点时（**2026-12-27 统一口径**）：L 双栏 → S/M 单栏，保留当前选中项，**右栏有有效选中详情时自动进入该详情**（收藏/B站收藏在 Tab 页一次性跳转对应详情路由，返回回列表）；S 单栏 → L 时自动并排显示当前详情（或默认第一个选中项），详情路由宽窗直接复用 List-Detail，不自动 push/pop。仅从双栏变单栏且列表已加载、非排序模式时触发一次；冷启动/首次单列不触发；详见 `UI_DESIGN_SYSTEM.md` §6.2 B 与 §9 2026-12-27 修复裁决；
 - **返回键/Predictive Back**：L/H 双栏优先收右栏/关闭详情面板；再按一次返回上一页；
 - 路由方案：沿用现有 `Routes.kt`，尽量不新增路由；采用 **master-detail 路由复用**——进入详情路由时，若窗口够宽则在同一页面内左侧渲染对应列表 pane（复用列表 composable/VM），窄窗只渲染详情；设置页采用 **SettingsWorkspace** 左侧导航空壳包裹每个设置页，宽窗显示左导航，窄窗隐藏。避免为了双栏重写整套导航。
 - 若后续发现列表重复加载造成闪烁，再将列表 VM 提升到父 navigation graph 共享（Phase 1 实测后决定）。
@@ -104,7 +105,7 @@
    - 提供 `PaneHeader`（pane 内标题/返回/关闭/动作）、`RememberPaneScrollState` 等。
 3. **`AdaptivePreviewControlPage`**（core/ui）：`preview` + `controls` 双栏（内容容器 ≥720dp 且高 ≥480dp 时启用），左固定/粘性，右侧滚动；窄内容自动单列。
 4. **`AdaptiveSettingsWorkspace`**（app/navigation 或 feature:mine 共享）：
-   - 左栏 300–340dp（H 为 228–240dp）：个人资料摘要 + 四宫格紧凑版 + 分类导航（外观/播放设置/存储与缓存/其他设置/关于 + 登录/退出）+ 明暗快捷切换；
+   - 左栏 300–340dp（H 为 232dp，XL 360dp）：**「我的」概览页**显示个人资料摘要 + 四宫格紧凑版 + 分类导航（外观/播放设置/存储与缓存/其他设置/关于）+ 登录/退出卡 + 明暗快捷切换；**11 个设置子页仅显示 5 类分类导航**（不重复资料/四宫格/账号卡；2026-12-27 设计裁决，见 §9；实现为 `SettingsSubpageScaffold` 不传 header/footer、`MeWorkspace` 传）；
    - 右栏：`Me` 概览仪表盘或当前子页内容；当前项高亮；
    - S/M：不显示左栏，保持原整页流程；H + fontScale≥1.5 单栏回退。
    - 各设置页只负责“右栏内容”，通过 `AppNavHost` 传入 `onOpenXxx` 导航回调（沿用现有路由，不新增路由；`NavigationTest` 需覆盖回调/高亮）。
@@ -203,12 +204,12 @@
 | L | **List-detail 工作区**（L+ 默认启用）：左栏 340–360dp = 收藏目录（我的最爱、B站收藏入口、各收藏夹/BV 条目；排序模式在此栏拖拽；左上更名/新建菜单保留）；右栏 = 当前选中收藏夹的完整内容（复用 `FavoriteFolderPane`：紧凑 header + 全部播放 + 集列表 + 定位当前 + 更多重命名/删除）。默认选中“我的最爱”（无则提示）；点击左栏切换右栏；左侧当前项高亮并显示来源标记；点击 BV 项仍进视频详情路由；B站收藏入口进 B站收藏页。页级顶栏：左栏标题“收藏” + 操作；右栏 `PaneHeader` 文件夹名 + 全部播放/更多。底部 mini 避让放右栏 |
 | H | 紧凑 List-detail（fontScale≤1.3）：左栏 300dp（紧凑文件夹行：64×36 封面 + 1 行名称 + 1 行“N集 · 最近”）；右栏 524dp（紧凑 header 56dp：72×40 封面 + 名称/集数 + 播放图标；集列表行高 ~52dp）。排序模式仍限左栏。2x 字体回退单列列表 + 点击进详情路由 |
 
-**交互/状态**：宽窗选中 `selectedFolderId` 存 `FavoritesViewModel`（或 `SavedStateHandle`），旋转保持；排序模式/新建/删除/取消收藏弹层状态已有；定位当前分别在左栏（来源项）与右栏（当前集）出现；空收藏夹右栏显示 EmptyFolderState；跨断点从 L 切 S：保持当前详情？若 L 选中了收藏夹而切到 S，可自动打开该收藏夹详情路由（或回列表；推荐自动进入详情，保留用户上下文）。
+**交互/状态**：宽窗选中 `selectedFolderId` 存 `FavoritesViewModel`（或 `SavedStateHandle`），旋转保持；排序模式/新建/删除/取消收藏弹层状态已有；定位当前分别在左栏（来源项）与右栏（当前集）出现；空收藏夹右栏显示 EmptyFolderState；**跨断点统一口径（2026-12-27 裁决）**：L→S 若右栏有有效选中收藏夹（含默认选中）且确实发生 split→single 变化，自动打开该收藏夹详情路由 `FavoriteFolderRoute(id)`（返回回列表）；S→L 自动并排并保持同一选中；仅在从双栏变单栏且列表已加载、非排序模式时触发一次，冷启动/首次单列不触发；详见 §9 修复裁决。
 
 **验证要点**
 - L 1280×800：左栏列表 + 右栏集列表并排；点击多个收藏夹右栏切换无整页重建；排序模式拖拽只影响左栏；重命名/删除确认居中且取消无副作用；
 - H 904×407（1x/1.3x）：左右栏完整可见、右栏头部/列表可滚、定位当前按钮不被 mini 遮；
-- 旋转 L→S→L 保持选中项/滚动；2x H 回退单列正常；
+- 旋转 L→S→L 保持选中项/滚动；**L→S 自动进入当前收藏夹详情、返回回列表；S→L 自动并排且高亮同一夹**；2x H 回退单列正常；
 - 新建收藏夹输入横屏 IME 不遮输入/按钮；无崩溃。
 
 ---
@@ -231,7 +232,7 @@
 **交互/状态**：删除单条/清空确认后刷新；播放续播跳播放页；滚动位置/分组由 VM/`rememberSaveable` 保持；旋转保持；封面预取维持可见才拉取。
 
 **验证要点**
-- 412/720/904/1280 下列数 1/2/2/3，卡片不拉伸变形；
+- 列数按**内容容器宽**：412/720/904/1280（1x）→ 1/2/2/3 列（复用 minCell 340 + 间距 12，实际边界 692/1044）；按**窗口宽**口径：412（无 Rail）→1、M 720（扣 80dp Rail 后 640）→1、H 904（扣 Rail 后 824）→2、L 1280（扣 Rail 后 1200）→3；两种口径不得混写（见 §9 2026-12-27 勘误）；
 - 清空弹窗取消不删、确认后空态出现；单条删除正常；
 - 点击续播进播放页；旋转/跨断点滚动位置保持；2x 标题/日期/进度不重叠；mini 避让正常。
 
@@ -482,13 +483,13 @@
 |---|---|
 | S | 保持现有单列；空/错误/未登录门禁沿用（居中限宽 420）；刷新顶栏 |
 | M | 单列居中 max 720 |
-| L | **List-detail**：左栏 340–360dp = 目录（稍后再看入口、默认收藏夹、我创建的收藏夹；紧凑文件夹行/卡，选中高亮）；右栏 = 选中收藏夹的视频列表（复用 `BiliFavDetailPane`：pane 标题 + 数量 + 刷新 + `BiliVideoList` + 定位当前）；默认选中默认收藏夹（无则第一项）；点击左栏切换右栏；未登录门禁居中卡片；底部 mini 避让右栏 |
+| L | **List-detail**：左栏 340–360dp = 目录（稍后再看入口、默认收藏夹、我创建的收藏夹；紧凑文件夹行/卡，选中高亮）；右栏 = 选中收藏夹的视频列表（复用 `BiliFavDetailPane`：pane 标题 + 数量 + `BiliVideoList` + 定位当前；**右上刷新统一在页级顶栏，右栏不再放第二个刷新键**）；默认选中默认收藏夹（无则第一项）；点击左栏切换右栏；未登录门禁居中卡片；底部 mini 避让右栏 |
 | H | 紧凑 List-detail（fontScale≤1.3）：左栏 300dp（稍后再看 + 分区标题 + 紧凑文件夹行）；右栏 524dp 视频列表（行紧凑，封面 104×58）；2x 字体回退单列列表，点击进详情路由 |
 
-**交互/状态**：宽窗选中 `selectedFolderId` 存 VM/`SavedStateHandle`；刷新按钮刷新目录与当前详情；点击视频进详情路由；截断/空态/错误横幅保持；旋转保持选中与滚动。
+**交互/状态**：宽窗选中 `selectedFolderId` 存 VM/`SavedStateHandle`；**每页只有一个刷新入口**：宽窗刷新在页级顶栏（刷新目录 + 当前右栏详情并回顶），右栏 `PaneHeader` 不放刷新键；点击视频进详情路由；截断/空态/错误横幅保持；旋转保持选中与滚动；**跨断点统一口径（2026-12-27）**：L→S 自动进入当前选中收藏夹的 `BiliFavDetailRoute(mediaId, title)`（返回回列表），S→L 自动并排并保持同一选中；冷启动/首次单列、未加载完不触发（详见 §9）。
 
 **验证要点**
-- L 目录与视频列表并排，切换文件夹右栏加载正常；H 1x/1.3x 左右栏可滚、行不重叠；未登录门禁（可用现有测试手段或代码路径）居中；2x H 回退单列；刷新/定位当前/分页正常；无数据新增。
+- L 目录与视频列表并排，切换文件夹右栏加载正常；H 1x/1.3x 左右栏可滚、行不重叠；未登录门禁（可用现有测试手段或代码路径）居中；2x H 回退单列；**H/L 宽窗同屏仅顶栏一个「刷新」入口（刷新目录+当前详情，右栏列表回顶）**、定位当前/分页正常；**L→S 自动进入当前夹详情、返回回列表；S→L 自动并排保持选中**；无数据新增。
 
 ---
 
@@ -503,13 +504,13 @@
 | 档位 | 布局 |
 |---|---|
 | S/M | 单列列表（S 全宽，M max 720）；顶栏标题 + 返回；分页加载更多/自动；空态/错误块居中；mini 避让 |
-| L | 宽窗（从 B站收藏进入或深链独立打开）呈 **列表 + 详情**：左栏 340dp = B站收藏目录（复用 BiliFavorites 列表 pane），右栏 = 本页视频列表（pane 标题 = 收藏夹名 + 数量 + 刷新按钮；列表滚动、定位当前、分页）；独立打开时返回键回上一页；从列表点击切换时先 pop 到目录或替换：建议宽窗点击目录使用页内切换，不再 push 多层 |
+| L | 宽窗（从 B站收藏进入或深链独立打开）呈 **列表 + 详情**：左栏 340dp = B站收藏目录（复用 BiliFavorites 列表 pane），右栏 = 本页视频列表（pane 标题 = 收藏夹名 + 数量；**刷新统一在页级顶栏，刷新目录+当前右栏并回顶，PaneHeader 不重复放刷新**；列表滚动、定位当前、分页）；独立打开时返回键回上一页；从列表点击切换时先 pop 到目录或替换：建议宽窗点击目录使用页内切换，不再 push 多层 |
 | H | 同 L 紧凑版：左 300 / 右 524；视频行紧凑；2x 字体回退单列详情（带返回）；列表底部 mini 避让 |
 
-**交互/状态**：`mediaId` 切换时重置列表/分页（现有 VM）；刷新保留当前位置/回到顶部策略（重新加载后回顶，提示）；旋转保持列表滚动/当前播放标记；空收藏夹显示“该收藏夹暂无视频”。
+**交互/状态**：`mediaId` 切换时重置列表/分页（现有 VM）；刷新保留当前位置/回到顶部策略（重新加载后回顶，提示）；旋转保持列表滚动/当前播放标记；**跨断点保持当前收藏夹**：宽→窄沿用 `favoritesVm.selectedFolderId`（不退回路由旧夹）或初始 `mediaId`；窄→宽自动并排并高亮同一夹；空收藏夹显示“该收藏夹暂无视频”。
 
 **验证要点**
-- L 切换不同收藏夹右栏正确加载、分页/加载更多正常；H 列表可滚、定位按钮不被 mini 遮；深链/独立打开返回正常；2x H 单列；不产生收藏数据变更。
+- L 切换不同收藏夹右栏正确加载、分页/加载更多正常；**宽窗页级顶栏唯一刷新入口（刷新目录+当前右栏并回顶）**；H 列表可滚、定位按钮不被 mini 遮；深链/独立打开返回正常；2x H 单列；不产生收藏数据变更。
 
 ---
 
@@ -560,7 +561,7 @@
 | H | 紧凑 List-detail（fontScale≤1.3）：左 300 目录（紧凑行 64×36 封面）；右 524 内容（header 64dp：72×40 封面 + 名称/集数 + 播放圆钮；集列表行高 ~52dp；定位按钮右栏底部）；2x 字体回退单列详情（带返回） |
 | XL | 左 360 + 右 max 900 居中，列表行不拉满超宽 |
 
-**交互/状态**：宽窗左栏选中/高亮；右栏滚动独立；全部播放状态文案（正在播放/继续播放/全部播放）与当前一致；重命名草稿/删除确认状态已有 VM；跨断点保持当前收藏夹/滚动；删除后回列表。
+**交互/状态**：宽窗左栏选中/高亮；右栏滚动独立；全部播放状态文案（正在播放/继续播放/全部播放）与当前一致；重命名草稿/删除确认状态已有 VM；**跨断点统一口径（2026-12-27）**：宽→窄保持当前实际打开的收藏夹（不退回列表/旧路由夹），窄→宽自动并排并高亮同一夹，不自动 push/pop；滚动位置按容器各自保持；删除当前夹回退默认收藏夹或返回上一页。
 
 **验证要点**
 - L/H：左右栏并排、切换收藏夹、全部播放/继续播放/集点击、定位当前出现时机与不被 mini 遮；重命名横竖屏保留草稿且取消不改；删除确认取消不删；2x H 回退；无数据副作用（测试只点取消）。
@@ -721,14 +722,14 @@
 | S | 保持单列：16:9 封面 → 标题/UP/统计 → 双按钮 → 简介 → 吸顶 Tab → 分P/相关列表；定位当前按钮底部右；弹层居中/单列表；mini 避让 |
 | M | 单列 max 720；封面 16:9 且高度封顶约 300dp（避免占半屏）；其余同 S |
 | L | **Supporting / 双栏**：页级顶栏（返回 + “视频详情” + 更多）跨两栏；下方 Row：左栏 ~54–56%（min 420，弹性，可滚）= 封面（16:9，高封顶 ~44% 视口）→ 标题/UP/统计 → 播放全部/收藏按钮（可并排固定宽）→ 简介全文；右栏 ~44–46%（min 400）= 吸顶 Tab 栏（分P N / 相关推荐）→ 列表（分P 行：序号/标题/时长/进度/当前播放高亮；相关推荐行）→ 定位当前按钮（仅分P Tab 且当前行不可见时，右下）→ 列表底部 mini 避让；两栏独立滚动；分隔线；点击分P → 播放并进播放页；点击相关 → 新详情路由；更多菜单不变 |
-| H | 页级 40dp 顶栏（返回/标题/更多）；下方左右双栏（1.3x 及以下）：左 42%（~346dp，可滚）= 紧凑封面（高 104–112dp 居中 16:9）→ 标题（≤3 行）→ UP 行（紧凑）→ 统计 1 行 → 按钮行 → 简介（可滚）；右 58%（~478dp）= 吸顶 Tab（36–40dp）+ 分P/相关列表滚动 + 定位当前右下 + mini 避让；2x 字体回退单列紧凑布局（现 B5：封面 124dp 居中 + 单列滚动）；弹层仍居中 |
+| H | 页级 40dp 顶栏（返回/标题/更多）；下方左右双栏（**2x 也保持双栏**，按 §7-3）：左 42%（~346dp，可滚）= 紧凑封面（**高 88dp 居中 16:9**）→ 标题（**最多 2 行**）→ UP 行（紧凑，副标题 1 行省略）→ 统计 1 行（**1.3x 起隐藏**，1x 保留）→ 按钮行（**首屏完整可见，不依赖滚动**；H 紧凑隐藏按钮下方“长按收藏…”提示行，长按语义保留于 `onLongClickLabel`）→ 简介（可滚）；右 58%（~478dp）= 吸顶 Tab（36–40dp）+ 分P/相关列表（**H 紧凑容器底部按 `MiniPlayerClearance` 预留，任意滚动位置不被浮动 mini 覆盖**）+ 定位当前右下（`MiniPlayerClearance + 12dp`）；**内容宽不足两栏最小宽（600–640dp 区间）时回退单列**（2026-12-27 例外，见 `UI_DESIGN_SYSTEM.md` §6.3）；弹层居中且最大宽 **560dp**。
 | XL | 左 56% max 760 + 右 44% max 560，整体居中 1320 |
 
 **交互/状态**：`selectedTab` 已在 VM，旋转保持；左右栏滚动独立；刷新浮条盖左栏顶部或全宽（不顶动布局）；收藏夹多选/新建弹层：宽屏仍居中/页内浮层（不强制侧栏，因为操作一次即关），保留选择/草稿 VM；定位当前；返回时弹层优先级（先关弹层再退页）；当前播放行高亮/进度；相关推荐加载/错误/重试；无副作用（测试不收藏/不播放或播放后暂停）。
 
 **验证要点**
 - L：封面/信息/操作左栏与分P/相关右栏并排，切 Tab 不重置左栏滚动；分P 列表定位当前/播放/行高亮；相关推荐加载/错误；收藏夹多选弹层横竖屏不丢选择、取消无数据变更；
-- H 904×407：首屏同时可见封面/标题/主按钮或右侧分P列表；左右栏独立滚动；定位按钮不被 mini 遮；2x 单列回退正常；
+- H 904×407：首屏同时可见封面/标题/主按钮或右侧分P列表；**左栏「播放全部/收藏BV」bounds 完整在屏内（1.0x/1.3x 不依赖滚动）**；**右栏任意滚动位置与滚到底最后一项不被浮动 mini 覆盖**，定位按钮位于 mini 上方；左右栏独立滚动；2x 保持双栏（隐藏统计）、按钮可滚可达；弹层宽 ≤560dp；
 - 旋转保持选中 Tab/滚动/弹层；cutout/inset；无崩溃/ANR；测试后不产生收藏/播放副作用。
 
 ---
@@ -1019,6 +1020,7 @@
 > 规范来源：`docs/design/UI_DESIGN_SYSTEM.md`（下称「系统」）§2 色彩 Token、§3 字阶、§4 间距/圆角/动效、§5 组件、§6 五类原语、§7 无障碍。
 > 每页字段：**审计问题**（现状审美/竖屏/证据）→ **竖屏 S 优化** → **视觉/Token/组件** → **设计决策与取舍** → **验收补充**。
 > 优先级：R0 播放页；R1 视频详情/评论/评论详情；R2 我的+设置（5–16）；R3 列表（3,4,17–21）；R4 首页/推荐词/UP/备份/登录（1,24–27）；R5 全量回归与 Token 收敛。
+> **证据口径（2026-12-27 补注）**：本节逐页验收条目默认以真机 S 407×904 / H 904×407（rot1/3）/ fontScale 1.0/1.3/2x 为证据来源；**L 1280×800、XL、M 720 无真机/模拟器覆盖**（仅策略单测/宽度推算），任何 L/XL 条目不得视为真机通过，待补测后关闭。2026-12-27 修复裁决与 R5 留痕勘误见 §9 末尾条目。
 
 ### 10.1 首页（推荐/搜索）`feature/home/HomeScreen.kt`
 - **审计问题**：卡片时长角标写死 `Color(0x99000000)`/`Color.White`/9sp（`HomeScreen.kt:911-913`）；搜索区与网格都用 `centeredContentWidth()` 默认 840dp（`:359`、`:609`）但网格本身满宽，L/XL 对齐基准不一致；XL 无列数上限易过密；S 头部品牌字+搜索两行偏高、滚动收缩时可能有跳动感。
@@ -1040,19 +1042,19 @@
 - **竖屏 S 优化**：卡片统一 `surfaceContainerLow` 圆角 20dp、无外边框；封面 72dp→80dp 圆角 12dp；标题 `titleMedium` 2 行；进度行 `primary` `bodySmall` + 4dp 细条；来源标签 `labelSmall` 用 `surfaceContainerHighest` 胶囊（不额外强调色）；排序态显示拖拽把手 48dp 热区与"完成排序"主按钮；顶栏紧凑 meta "N 个收藏夹 · N 个 BV"。
 - **视觉/Token/组件**：L/H 复用 List-Detail：左目录 340–360dp（H 300）行高 56/48dp、选中 `TingBiliSelectionBrush` + 左侧 3dp `primary` 指示；右栏 `PaneHeader` + 复用 `FavoriteFolderPane`；空态 `TingBiliStateBlock`；排序拖拽只作用左栏。
 - **设计决策与取舍**：选 List-Detail（目录↔文件夹内容层级天然）而非卡片网格（网格无法承载排序+子内容）；拒绝在宽屏把目录做成 2 列卡片（失去主从关系）；H 2x 回退单列路由，保当前选中 id。
-- **验收补充**：左栏选中高亮 + 右栏切换；返回先收右栏；删除/重命名弹层居中且取消不落库；2x 左栏行高自然增长；无硬编码色/字号。
+- **验收补充**：左栏选中高亮 + 右栏切换；返回先收右栏；**L→S 自动进入当前选中收藏夹详情（`FavoriteFolderRoute`，返回回列表）；S→L 自动并排并保持选中**；删除/重命名弹层居中且取消不落库；2x 左栏行高自然增长；无硬编码色/字号。
 
 ### 10.4 历史 Tab `feature/history/HistoryScreen.kt`
 - **审计问题**：进度轨道/角标/百分比写死 `Color.White/Black` 与 10sp/12sp（`HistoryScreen.kt:253-272`）；"清空"当前无二次确认（§3）；单列 840 宽屏浪费；S 行信息（书名/章节/UP/日期/进度/删除）密集但缺视觉分组；日期分组头弱。
 - **竖屏 S 优化**：行使用 **无卡片列表**（背景 surface + 分隔 `outlineVariant 0.55`）或轻卡片二选一——统一采用**圆角 16dp `surfaceContainerLow` 卡片行**与收藏/搜索列表拉开身份；封面 136×72 圆角 12dp；标题 `titleMedium` 2 行；章节/UP `bodySmall` 2 行内；日期 `bodySmall` 放进度右；进度条 4dp `primary` 轨 `outlineVariant`（不再白色）；删除图标 48dp 热区、`contentDescription="删除记录"`；日期头 `labelLarge onSurfaceVariant` + 粘性；清空改 `TingBiliConfirmDialog`。
 - **视觉/Token/组件**：L/H 改 `AdaptiveCardGrid`（min 340dp，L 2–3 列、XL 3 列封顶；H 824 宽 2 列紧凑卡）：卡片封面 16:9 或 104×58 紧凑、标题 2 行、meta 1 行；日期头全宽 item；`MediaScrimStrong` + `labelSmall` 用于封面百分比/时长。
 - **设计决策与取舍**：采用自适应卡片网格而非 List-Detail（历史无"列表→详情"子层级，点击即续播）；拒绝 M 720 也硬拆 2 列（保持单列减少扫描跳跃）；2x H 回退 1 列。
-- **验收补充**：412/720/904/1280 列数 1/2/2/3；清空取消不删、确认后空态；卡片无写死黑白；百分比 `labelSmall`；滚动位置/分组/旋转保持。
+- **验收补充（2026-12-27 口径校正）**：列数按**内容容器宽** 412/720/904/1280 → 1/2/2/3（复用 minCell 340 + 间距 12，实际边界 692/1044）；按窗口宽口径：M 720 扣 Rail 后容器 640 → 1 列、H 904 扣 Rail 后 824 → 2 列、L 1280 扣 Rail 后 1200 → 3 列；清空取消不删、确认后空态；**清空确认框走 `TingBiliCenteredDialog`，H/L 宽窗最大宽 560dp（见 §9 修复裁决）**；卡片无写死黑白；百分比 `labelSmall`；滚动位置/分组/旋转保持。
 
 ### 10.5 我的 `feature/mine/MeScreen.kt`
 - **审计问题**：四宫格两项写死紫/琥珀 hex（`MeScreen.kt:472-478`）、卡片容器手写 `#121212/#1E1E1E`（`:489`）；7 处散落 22/20/14/13/12/10sp（`:234,295,365,375,407,560,570`）；S 渐变头 + 四宫格 + 长设置列表视觉重量集中在上半屏；L 单列 840（`:138`）大块留白。
 - **竖屏 S 优化**：头部渐变改为 `primaryContainer`→`surface` 柔和渐变（角色参与，动态色/纯黑自动跟），头像 64dp 圆 + `outlineVariant` 描边；四宫格卡统一 `surfaceContainerHigh` 圆角 20dp、图标底统一 `TingBiliAccentContainer`（四项同配方不同 accent）；设置行统一 `SettingRow` 图标底；收听时长/登录状态用 `bodyMedium`，删除手写 sp；退出/登录卡独立 `surfaceContainerLow`；底部 `MiniPlayerClearance`。
-- **视觉/Token/组件**：L/XL `SettingsWorkspace` 左栏 300–360dp（H 228–240）：紧凑资料 + 四宫格 2×2 + 5 类设置导航 + 退出卡；右栏 `surface` 上的概览仪表盘（卡片 `surfaceContainerLow` 圆角 20dp、标题 `titleMedium`、摘要 `bodyMedium/bodySmall`、右侧箭头）；导航当前项高亮用 `TingBiliSelectionBrush`。
+- **视觉/Token/组件**：L/XL `SettingsWorkspace` 左栏 300–360dp（H 232dp）：**仅「我的」页**显示紧凑资料 + 四宫格 2×2 + 5 类设置导航 + 退出卡（`MeWorkspace` 传 header/footer）；**11 个设置子页左栏仅保留 5 类分类导航**（`SettingsSubpageScaffold` 不传 header/footer；2026-12-27 裁决，理由见 §9 与 `UI_DESIGN_SYSTEM.md` §5.2）；右栏 `surface` 上的概览仪表盘（卡片 `surfaceContainerLow` 圆角 20dp、标题 `titleMedium`、摘要 `bodyMedium/bodySmall`、右侧箭头）；导航当前项高亮用 `TingBiliSelectionBrush`。
 - **设计决策与取舍**：采用左导航常驻 + 右概览/子页（用户确认，对照 Android Settings）；拒绝把设置行保留单列 840（浪费 L 空间）；拒绝给四宫格四种写死色（与动态主题冲突，统一配方保留 accent 分类）。
 - **验收补充**：5 个分类入口高亮/返回概览；右栏摘要与各设置页一致；无 `Color(0x)`/`fontSize=sp`；深色/AMOLED/自定义色头部渐变可读；2x H 回退单列。
 
@@ -1136,16 +1138,16 @@
 ### 10.17 B 站收藏 `feature/favorites/BiliFavoritesScreen.kt`
 - **审计问题**：单列 840（`:150`）；已登录列表与收藏夹详情串成两级路由，宽屏无法并排；未登录门禁 `BiliAccountUi.kt:235` 限宽 840 居中（S 可接受，L 双栏中需居中门禁卡）；分区标题/文件夹卡层级可更清晰。
 - **竖屏 S 优化**：未登录门禁用居中 `surfaceContainerLow` 卡（宽 ≤420，图标 `primaryContainer` 圆 + 标题 `titleMedium` + 说明 + 主按钮）；已登录列表行统一 `surfaceContainerLow` 圆角 16dp 或分组行，稍后再看入口置顶带图标底；文件夹行：名称 `bodyLarge Medium`、数量 `bodyMedium onSurfaceVariant`、箭头；刷新顶栏 48dp；空/错态 `TingBiliStateBlock`。
-- **视觉/Token/组件**：L/H List-Detail：左 340–360dp（H 300）目录（稍后再看入口 + 分区标题 + 文件夹/卡，选中 `TingBiliSelectionBrush`）；右 `PaneHeader`（收藏夹名 + 数量 + 刷新）+ 复用 `BiliVideoList` + 定位当前；未登录时门禁居中右栏/整页；底部 mini 避让。
-- **设计决策与取舍**：选 List-Detail（目录→视频列表是典型主从）；拒绝把目录做大卡片网格（左栏 340dp 下卡片收益低）；复用 `BiliFavDetailPane` 避免两套列表样式漂移；2x H 回退单列路由。
-- **验收补充**：左右并排、切换文件夹右栏加载正常；未登录门禁居中；H 1x/1.3x 可滚；2x 回退；不修改 B 站数据。
+- **视觉/Token/组件**：L/H List-Detail：左 340–360dp（H 300）目录（稍后再看入口 + 分区标题 + 文件夹/卡，选中 `TingBiliSelectionBrush`）；右 `PaneHeader`（收藏夹名 + 数量，**不放刷新键**）+ 复用 `BiliVideoList` + 定位当前；**页级顶栏唯一刷新键**（刷新目录 + 当前右栏详情，重置右栏回顶）；未登录时门禁居中右栏/整页；底部 mini 避让。
+- **设计决策与取舍**：选 List-Detail（目录→视频列表是典型主从）；拒绝把目录做大卡片网格（左栏 340dp 下卡片收益低）；复用 `BiliFavDetailPane` 避免两套列表样式漂移；**单屏只保留一个刷新入口（页级顶栏），避免双刷新语义混淆**；2x H 回退单列路由；跨断点 L→S 自动进入选中夹详情、S→L 并排保持选中（见 §9）。
+- **验收补充**：左右并排、切换文件夹右栏加载正常；**宽窗同屏仅一个刷新键（顶栏）且刷新后目录+右栏一致、右栏回顶**；未登录门禁居中；H 1x/1.3x 可滚；2x 回退；**L→S 自动进入当前选中夹详情、返回回列表；S→L 并排保持选中**；不修改 B 站数据。
 
 ### 10.18 B 站收藏夹详情 `feature/favorites/BiliFavDetailScreen.kt`
 - **审计问题**：单列 840 列表，与收藏目录割裂；从目录进入后宽屏无法同时看目录与视频列表；顶栏标题+返回与 `PaneHeader` 关系需明确；错误/空态块样式未统一。
 - **竖屏 S/M 优化**：保持单列 max 720；顶栏标题 `titleLarge` + 返回；`BiliVideoList` 行统一：封面 120/136dp 圆角 12dp、标题 `titleMedium` 2 行、UP/时长 `bodySmall`；空态"该收藏夹暂无视频"用 `TingBiliStateBlock`；错误加重试按钮；底部 `MiniPlayerClearance`。
-- **视觉/Token/组件**：L 宽 `List-Detail`：左栏复用 B 站收藏目录（340dp，H 300），右栏 = 本页视频列表（`PaneHeader` 收藏夹名 + 数量 + 刷新 + 定位当前）；宽窗点击左栏页内切换不 push 多层；H 行紧凑 52dp；2x 回退单列详情带返回。
-- **设计决策与取舍**：与 10.17 同一套 List-Detail 与目录组件（路由复用，保持返回栈浅）；拒绝独立页仍单列限宽（概念上仍是目录-详情）；分页/刷新加载后回顶提示沿用现有 VM。
-- **验收补充**：L 切换收藏夹右栏正确加载、分页正常；H 列表可滚、定位按钮不被 mini 遮；深链/独立打开返回正常；2x 单列；不产生收藏数据变更。
+- **视觉/Token/组件**：L 宽 `List-Detail`：左栏复用 B 站收藏目录（340dp，H 300），右栏 = 本页视频列表（`PaneHeader` 收藏夹名 + 数量 + 定位当前，**不放刷新键**；刷新统一页级顶栏 = 刷新目录+当前右栏并回顶）；宽窗点击左栏页内切换不 push 多层；H 行紧凑 52dp；2x 回退单列详情带返回。
+- **设计决策与取舍**：与 10.17 同一套 List-Detail 与目录组件（路由复用，保持返回栈浅）；拒绝独立页仍单列限宽（概念上仍是目录-详情）；**宽窗刷新入口归并到页级顶栏（单入口）**；分页/刷新加载后回顶提示沿用现有 VM；跨断点宽→窄保持当前选中夹（`favoritesVm.selectedFolderId` 优先于路由旧夹，已修），窄→宽并排高亮同一夹。
+- **验收补充**：L 切换收藏夹右栏正确加载、分页正常；**宽窗仅页级顶栏一个刷新键（刷新目录+右栏并回顶）**；H 列表可滚、定位按钮不被 mini 遮；深链/独立打开返回正常；**宽→窄保持当前夹（不退回路由旧夹），窄→宽并排保持同一夹**；2x 单列；不产生收藏数据变更。
 
 ### 10.19 B 站历史 `feature/mine/BiliHistoryScreen.kt`
 - **审计问题**：未登录门禁 + 已登录单列 840 `BiliVideoList`；B 站历史是纯平坦列表，无详情层级，宽屏单列浪费；空态"暂无 B 站历史"与门禁样式需统一。
@@ -1166,7 +1168,7 @@
 - **竖屏 S 优化**：240dp 横幅（优先 `primaryContainer`/封面 + 渐变罩，无封面时唱片占位，禁止写死渐变粉）→ 名称 `titleLarge`、N 集 · 日期 `bodySmall`；"全部播放"通栏主按钮 `Button` 48dp 高、20dp 圆角；集列表行用 `TingBiliTrackRow`/`FavoriteTrackRow` 统一（序号 `primary`、标题 2 行、上次听到 `primary` 小字）；定位按钮右下避让 mini；重命名/删除 `TingBiliCenteredDialog`/确认框。
 - **视觉/Token/组件**：L/H List-Detail：左栏 340–360dp（H 300）复用收藏目录（含排序入口）；右栏紧凑 header 120dp（H 64dp：72×40 封面 + 名称/集数 + 播放圆钮）→ 集列表 → 定位当前；XL 左 360 + 右内容 max 900 居中不拉满；`MiniPlayerClearance`。
 - **设计决策与取舍**：与 10.3 同一套 List-Detail 与左目录（路由复用）；H 压缩 header 到 64dp 把高度让给集列表；删除/重命名弹层保持同窗口居中，取消无副作用。
-- **验收补充**：L/H 并排切换收藏夹、全部播放/继续播放/集点击、定位当前不被 mini 遮；重命名草稿旋转保持、取消不改；删除确认取消不删；2x 回退单列。
+- **验收补充**：L/H 并排切换收藏夹、全部播放/继续播放/集点击、定位当前不被 mini 遮；**宽→窄保持当前打开的收藏夹（不退回列表/旧路由夹）、窄→宽并排并高亮同一夹（不自动 push/pop）**；重命名草稿旋转保持、取消不改；删除确认取消不删；2x 回退单列。
 
 ### 10.22 评论 `feature/detail/CommentScreen.kt` + `CommentWidgets.kt`
 - **审计问题**：单列 840（`:137`/`:181`）长评在宽屏行宽偏大（>75 字符风险）；评论→楼中楼是典型主从但宽屏无法并排；排序栏/expand/回复预览视觉层级较平；顶栏与视频标题上下文在矮窗需要补标题。
@@ -1214,10 +1216,10 @@
 
 ### 10.28 视频详情 `feature/detail/DetailScreen.kt`
 - **审计问题**：单列 840（`:443`）宽屏浪费；时长角标写死 `Color(0x99000000)`/`Color.White` 4dp 圆角（`:837-846`）；封面/标题/UP/统计/双按钮/简介/吸顶 Tab/分P/相关 全竖排，L/H 需双栏；H 矮窗封面 124dp 居中单列虽然可用，但首屏能看到的信息有限；收藏多选/新建弹层需保持选择态。
-- **竖屏 S 优化**：16:9 封面圆角 16dp（`large`）、无硬阴影，底部可选叠 `primary` 低透明度渐变（不写死黑）；标题 `titleLarge` 最多 3 行；UP 行头像 36dp + `UP: 名` `bodyMedium` + 分区/日期 `bodySmall onSurfaceVariant`；统计行 `bodySmall` 用 `·` 分隔；双按钮并排（播放全部 `Button` 权重 1，收藏 `FilledTonalButton`/描边，高 48dp）；简介 `bodyMedium`（可展开）；吸顶 Tab `PrimaryTabRow`/`SecondaryTabRow` 48dp；分P 行用 `TingBiliTrackRow` 统一当前/进度；相关推荐卡片行封面 136×72 圆角 12dp；时长角标 `MediaScrimMedium` + `labelSmall`；定位当前按钮右下避让 mini；收藏多选/新建弹层 `SheetOverlayHost` 居中 max 640dp。
-- **视觉/Token/组件**：L 宽「Supporting 双栏」：**页级顶栏（返回 + "视频详情" + 更多）跨两栏**；左 54–56%（min 420）：封面 16:9 高封顶 ~44% 视口 → 标题/UP/统计 → 播放全部/收藏按钮（可并排固定宽）→ 简介全文（可滚）；右 44–46%（min 400）：吸顶 Tab（分P N / 相关推荐）→ 列表（分P 行当前高亮 `TingBiliTrackRow`，相关推荐行）→ 定位当前（仅分P Tab 且当前不可见时右下）→ mini 避让；两栏独立滚动 + 1dp `outlineVariant` 分隔；分隔线与左右内边距统一 16dp。H 页级 40dp 顶栏 + 下方左右双栏（左 42% ~346dp、右 58% ~478dp，1.3x 及以下）：左紧凑封面 104–112dp + 标题 ≤3 行 + UP 紧凑 + 统计 1 行 + 按钮 + 简介可滚；右吸顶 Tab 36–40dp + 列表 + 定位 + mini 避让；2x 回退单列紧凑；XL 左 56% max 760 + 右 44% max 560 整体居中 1320。
-- **设计决策与取舍**：选 Supporting/双栏而非 List-Detail（左不是列表而是信息舞台，右是分P/相关列表，符合官方 Supporting pane + 行业 PiliPlus/B 站 HD）；双栏采用"页级顶栏跨栏"避免两个全高顶栏；拒绝在 H 单列（首屏效率低）；收藏多选仍居中弹层（一次性操作，不强行侧栏）；Tab 状态存 VM（`selectedTab`），左右滚动独立。
-- **验收补充**：L 左右并排独立滚动、切 Tab 不重置左栏滚动；分P 定位当前/播放/当前行高亮；相关推荐加载/错误重试；收藏多选弹层横竖屏选择不丢、取消无副作用；H 首屏见封面/标题/主按钮或右侧分P；2x 单列回退；旋转保持 Tab/滚动/弹层；cutout/inset；测试不产生收藏/播放副作用。
+- **竖屏 S 优化**：16:9 封面圆角 16dp（`large`）、无硬阴影，底部可选叠 `primary` 低透明度渐变（不写死黑）；标题 `titleLarge` 最多 3 行；UP 行头像 36dp + `UP: 名` `bodyMedium` + 分区/日期 `bodySmall onSurfaceVariant`；统计行 `bodySmall` 用 `·` 分隔；双按钮并排（播放全部 `Button` 权重 1，收藏 `FilledTonalButton`/描边，高 48dp）；简介 `bodyMedium`（可展开）；吸顶 Tab `PrimaryTabRow`/`SecondaryTabRow` 48dp；分P 行用 `TingBiliTrackRow` 统一当前/进度；相关推荐卡片行封面 136×72 圆角 12dp；时长角标 `MediaScrimMedium` + `labelSmall`；定位当前按钮右下避让 mini；收藏多选沿用 `SheetOverlayHost` 底部表 max 640dp；新建收藏夹/确认框居中弹层 max 560dp。
+- **视觉/Token/组件**：L 宽「Supporting 双栏」：**页级顶栏（返回 + "视频详情" + 更多）跨两栏**；左 54–56%（min 420）：封面 16:9 高封顶 ~44% 视口 → 标题/UP/统计 → 播放全部/收藏按钮（可并排固定宽）→ 简介全文（可滚）；右 44–46%（min 400）：吸顶 Tab（分P N / 相关推荐）→ 列表（分P 行当前高亮 `TingBiliTrackRow`，相关推荐行）→ 定位当前（仅分P Tab 且当前不可见时右下）→ mini 避让（L/XL 内容 padding `MiniPlayerClearance`）；两栏独立滚动 + 1dp `outlineVariant` 分隔；分隔线与左右内边距统一 16dp。H 页级 40dp 顶栏 + 下方左右双栏（左 42% ~346dp、右 58% ~478dp；**2x 也保持双栏**，按 §7-3）：左紧凑封面 **88dp** + 标题 **≤2 行** + UP 紧凑（副标题 1 行）+ 统计（1x 1 行，**≥1.3x 隐藏**）+ 按钮行（**首屏完整可见，H 隐藏下方提示行，长按语义由 `onLongClickLabel` 承担**）+ 简介可滚；右吸顶 Tab 36–40dp + 列表（**H 紧凑容器底部按 `MiniPlayerClearance` 预留，任意滚动位置不被浮动 mini 覆盖**）+ 定位（`MiniPlayerClearance + 12dp`）；XL 左 56% max 760 + 右 44% max 560 整体居中 1320；收藏多选/新建弹层沿用 `SheetOverlayHost`，居中弹层最大宽 **560dp**。
+- **设计决策与取舍**：选 Supporting/双栏而非 List-Detail（左不是列表而是信息舞台，右是分P/相关列表，符合官方 Supporting pane + 行业 PiliPlus/B 站 HD）；双栏采用"页级顶栏跨栏"避免两个全高顶栏；拒绝在 H 单列（首屏效率低）；H 优先保证左栏主按钮首屏完整（压缩封面 108→88、标题 ≤2 行、1.3x 隐藏统计、隐藏提示行），右栏以容器预留而非仅内容 padding 躲避浮动 mini（H 高度紧，覆盖不可恢复）；收藏多选仍弹层（一次性操作，不强行侧栏）；Tab 状态存 VM（`selectedTab`），左右滚动独立；2x 按 §7-3 保持双栏（隐藏统计/可滚），**但内容宽 600–640dp 不满足两栏最小宽时回退单列**（2026-12-27 例外，见 §9 与 `UI_DESIGN_SYSTEM.md` §6.3）。
+- **验收补充**：L 左右并排独立滚动、切 Tab 不重置左栏滚动；分P 定位当前/播放/当前行高亮；相关推荐加载/错误重试；收藏多选弹层横竖屏选择不丢、取消无副作用、居中宽度 ≤560dp；H 首屏见封面/标题/**完整主按钮**或右侧分P（1x/1.3x 按钮 bounds 不裁切，不靠滚动）；**右栏任意位置与最后一项不被浮动 mini 遮挡**、定位按钮在 mini 上方；2x 保持双栏（隐藏统计）按钮可滚可达；旋转保持 Tab/滚动/弹层；cutout/inset；测试不产生收藏/播放副作用。
 
 ### [2026-12-26] [R0 基础设施：Token 层与窗格策略] 待提交
 - **执行**：UI Design Lead（前置设计/规范）、compose-ui-dev（实现）
@@ -1877,4 +1879,158 @@
 - **未覆盖**：倒序选中态、随机/单曲循环模式文案、播放态、大字体（视觉高为 min 高、2x 时随内容自然长高，代码保证不裁切但未实测）、L 宽屏。
 - **副作用**：仅覆盖安装，未点顺序/模式/章节行，进度未动；设备已恢复基线、force-stop 回桌面。
 - **回滚**：单文件三处结构，回滚本提交即恢复 48dp 胖胶囊版。
+
+---
+
+### [2026-12-27] [修复阶段：设计裁决落地 + 播放/详情/收藏/UI/我的修复 + R5 留痕勘误] 已实现 · 门禁 PASS，真机复验待回填
+- **状态**：设计裁决与实现/门禁已回填；**真机复验待 android-device-tester 完成后回填**（尚未执行，不得视为真机通过）。
+- **执行**：UI Design Lead（设计裁决、口径与留痕回填）、compose-ui-dev（实现与修复）、android-gate-verifier（门禁）；android-device-tester（真机复验待补）。
+- **背景**：基于 2026-12-27 全 28 页设计审计（0 P0 / 1 P1 / 5 P2）、代码审查修复要求与用户反馈；设计裁决先定案，随后 compose-ui-dev 按裁决实施并回填本条；本次文档修复只改 `docs/**`。
+
+#### 裁决 1（P1）：设置子页左栏只保留分类导航（正式采纳现状；方案②待用户另行拍板）
+- **决定**：采用**方案①**——`SettingsSubpageScaffold`/`SettingsNavPane`（`feature/mine/.../SettingsWorkspace.kt:250-257`）在 11 个设置子页宽窗左栏**只保留 5 类分类导航**（外观/播放/存储/其他/关于）；个人资料摘要、四宫格快捷、登录/退出卡**只属于「我的」页宽窗左栏**（`MeWorkspace.kt:109-138` 传 header/footer）。
+- **理由**：H 左栏仅 232dp 宽、可用高约 350dp；5 项导航 5×48dp + insets/间距已≈满高，加入资料卡+四宫格（≥180dp）会把分类导航推出首屏；四宫格/账号卡属于「我的」概览语义，在子页重复会形成第二套入口与误触退出风险；避免 11 子页共享 Me 概览数据/状态造成复杂度与高频重组。**被否决的方案②（补回 header/footer）** 属结构改动且需重排 H 左栏，若用户坚持需另立设计变更并重测 H/2x。
+- **文档落点**：`UI_DESIGN_SYSTEM.md` §5.2（SettingsWorkspace 左栏内容裁决）、§6.2；本文档 §2.3 第 4 条、§10.5。
+- **实现/验收**：按裁决无需改页（现状代码即目标）；真机复核（H 232dp 左栏 5 项导航完整、无滚动即可见、选中态正常）待真机回填；若未来用户拍板方案②，再评估 H 左栏可滚动/认证布局后另立变更。
+
+#### 裁决 2（P2）：收藏/B站收藏跨断点统一为“L→S 保持选中并自动进入详情”
+- **冲突**：`UI_DESIGN_SYSTEM.md` §6.2 B 原写 L→S 自动打开详情；本文档 §3 页 3 原写“可自动打开详情路由或回列表；推荐自动进入详情”；R3a 实现与留痕（§9 R3a 遗留）采取保守回列表。
+- **唯一口径**：**L→S 若右栏存在有效选中详情且发生 split→single 变化，自动进入该详情；返回键回列表。S→L 自动并排并保持同一选中；详情路由在宽窗直接复用 List-Detail，不自动 push/pop。** 仅一次触发；冷启动/首次单列、列表未加载完、排序模式中不触发。收藏 Tab 跳 `FavoriteFolderRoute(id)`；B站收藏页跳 `BiliFavDetailRoute(mediaId, title)`；收藏夹详情/B站收藏夹详情路由在窄→宽/宽→窄均保持当前夹（现有实现已做，仅补复核）。
+- **理由**：对齐 M3 canonical List-Detail（展开→紧凑时详情变成主内容、返回回列表）与系统原口径，保留用户上下文；避免旋转后右栏内容消失。
+- **文档落点**：`UI_DESIGN_SYSTEM.md` §6.2 B；本文档 §2.1、§3 页 3/17/18/21、§10.3/§10.17/§10.18/§10.21。
+- **改动要求（历史草案，仅留痕；已由 §9:1963 的 `CollapseAutoOpenEffect` + `FavoritesWorkspacePolicy.advanceCollapseAutoOpen` `pending` 状态机取代，现行口径见 `:1963` 与 `:1980`，下方 1–4 条旧描述不再作为实现/验收依据）**：
+  1. `feature/favorites/.../FavoritesScreen.kt`：记录上一帧 split（如 `remember`/`rememberSaveable` 保存 `lastSplit`）；仅在观察到 `split` 由 true→false、`loaded == true`、`!sortMode` 且 `resolvedSelectedId != null`（存在于 `folders`）时调用 `onFolderClick(id)`（`MainTabsPager` 已接 `navController.navigate(FavoriteFolderRoute(id))`）一次，并消费触发标志；首次进入为单列不得触发；避免因 folders 变化重复 push。`selectedFolderId` 继续存 `FavoritesViewModel`。
+  2. `feature/favorites/.../BiliFavoritesScreen.kt`：同法；仅当 split 由 true→false、已登录、`folders` 非空、`resolvedSelectedId != null` 且非首帧加载时，调用 `onFolderClick(resolvedSelectedId, folders.firstOrNull { it.id == resolvedSelectedId }?.title.orEmpty())`（已接 `BiliFavDetailRoute(id, title)`）一次；“稍后再看”入口不触发（不是右栏详情）。`selectedFolderId` 保持 VM。
+  3. `FavoriteFolderScreen.kt`/`BiliFavDetailScreen.kt`：无需新增跳转；复核窄→宽复用 List-Detail 并高亮同一夹、宽→窄仍显示当前打开/选中夹（不退回旧路由夹），不出现自动 push/pop。
+  4. ~~若实现发现旋转（Activity 重建）导致 `rememberSaveable` 的 `lastSplit` 保留为 true 而新帧 split=false 引发非预期 push：以“同一组合实例内观察到 true→false”为准（初始化取当前 split，仅通过 `LaunchedEffect(split, ...)` 在变化时触发），并在真机 L↔S 旋转验证不重复入栈。~~（已废止：该“同组合实例 true→false”方案无法覆盖“L→S 旋转仍应触发一次”，现由 §9:1963 的 `CollapseAutoOpenEffect` + `advanceCollapseAutoOpen` `pending` 状态机取代；`lastSplit`/模板描述仅作历史记录，不删原文。）
+- **验收**：L（可用桌面/分屏等效宽窗并注明方式）与 H 2x 回退：L 选中第二收藏夹→窄窗自动打开该夹详情且返回回收藏列表；再转宽窗并排并高亮同夹；冷启动单列进收藏页不自动跳；排序模式下旋转不跳转；B站收藏同样（含默认选中收藏夹场景）。
+
+#### 裁决 3：B站收藏双刷新合并为页级单入口
+- **决定**：**合并**。宽窗 B站收藏页与宽窗 B站收藏夹详情页各自只在**页级顶栏**保留一个刷新图标键（`contentDescription="刷新"`，48dp 热区）：点击刷新目录 `favoritesVm.load()` + 当前右栏 `detailVm.load()` + 右栏列表回顶（`refreshToken++`）；右栏 `PaneHeader`（`BiliFavoritesWorkspace.kt:465-480`）**移除刷新 IconButton**。窄窗 B站收藏页顶栏刷新保留（`vm.load()`）；窄窗 B站收藏夹详情维持原样（无新功能）。
+- **理由**：同屏两个相同图标刷新（顶栏=刷新目录+当前详情；右栏=仅当前详情）语义重叠且右栏刷新与目录计数可能不同步；列表页刷新归属页级，右栏仅负责标题/数量/列表；`BiliFavDetailRoute` 宽窗原来没有页级刷新，将刷新从 PaneHeader 移到其顶栏是等价能力迁移而非新增功能。
+- **改动要求（已实施，见下方“本轮实现与验证”）**：
+  1. `BiliFavoritesScreen.kt` 宽窗顶栏刷新保持（`vm.load(); detailVm.load(); refreshToken++`）；确认 `refreshToken` 经 `BiliFavoritesWorkspace` 传给 `BiliFavDetailPane` 的 `key(folderId, refreshToken)` 以回顶。
+  2. `BiliFavoritesWorkspace.kt`：`BiliFavDetailPane` 删除 PaneHeader `trailing` 内的刷新 `IconButton` 与本地 `refreshKey`（行内错误重试的 `onRetry` 保留）；`PaneHeader` 只显示标题（收藏夹名 · N 个视频）。
+  3. `BiliFavDetailScreen.kt` `BiliFavDetailSplitScreen`：新增 `refreshToken` 状态，宽窗页级 `TingBiliTopAppBar` actions 增加刷新 `IconButton`（`onClick = { favoritesVm.load(); detailVm.load(); refreshToken += 1 }`），并将 `refreshToken` 传入 `BiliFavoritesWorkspace`。
+  4. 复核 `BiliFavDetailSingleScreen`/`BiliFavoritesSingleScreen` 窄窗行为不变（后者顶栏仍 `vm.load()`）。
+- **验收**：H/L B站收藏页与 B站收藏夹详情宽窗全屏仅 1 个“刷新”控件；点击后目录/计数/当前右栏列表均更新且右栏回顶；断网行内错误重试仍可用；窄窗刷新正常。
+
+#### 裁决 4：视频详情 H 左栏按钮首屏完整 + 右栏不被浮动 mini 遮挡
+- **A. 左栏首屏主按钮（P2，R5 记录「仅露上沿」）**：决定按 **H 专门压缩**保证 1x/1.3x 首屏「播放全部/收藏BV」两键完整可见、不依赖滚动（2x 保持双栏、可滚但按钮不被裁切）。
+- **改动要求（已实施，见下方“本轮实现与验证”；文件：`DetailLayoutPolicy.kt` / `DetailComponents.kt` / `DetailContent.kt`）**：
+  1. `DetailLayoutPolicy.kt`：`COMPACT_COVER_HEIGHT` 108→**88dp**（H 双栏左栏封面高；L 保持 44% 视口规则）；`shouldShowDetailStats` 的 H 门控从 `fontScale > 1.3f` 改为 `fontScale >= 1.3f`（1.3x 也隐藏统计行）。
+  2. `DetailComponents.kt`：`detailInfoItems` 在 H 双栏（`compactSplit=true`）时：标题 `maxLines=2`（非 H 保持 3）；标题上间距 12→8dp、UP 上间距 10→6dp、按钮上间距 14→8dp；UP 行的 `subLine` 在 H 下 `maxLines=1 + Ellipsis`；`DetailActionRow` 下方「长按收藏可挑选分P加入收藏夹」提示行在 H 紧凑**不渲染**（长按能力/无障碍 `onLongClickLabel="选择分P和收藏夹"` 保留；S/M/L 保留提示）；按钮行保持 `heightIn(min=48dp)`、双按钮并排不缩。
+  3. 预算参考（H 内容视口约 300–310dp）：1x 有统计 ≈ 88+8+标题2行(~56)+6+UP(~48)+统计(24)+8+按钮 48 ≈ 286dp；1.3x 无统计 ≈ 88+8+标题2行(~73)+6+UP(~52)+8+按钮 48 ≈ 283dp；均 ≤ 视口，按钮完整露出。实现后以真机 bounds 验证而非仅推算。
+- **B. 右栏分P列表被浮动 mini 遮挡（P2，R5 记录 H 2x / 实测 H 也可见）**：
+  - **根因**：`MainTabsScaffold` 宽屏 mini 为 `BottomEnd` 16dp、宽 320dp 浮动卡（`TabletMiniPlayer`），覆盖右栏下部；`DetailSplitRightPane` 目前只在 `LazyColumn` 的 `contentPadding.bottom` 放 `MiniPlayerClearance`，只能让“滚到底”的末项抬高，**首屏/中间任意滚动位置的行仍被卡片压住**。
+  - **决定（仅 H 紧凑 `compactSplit=true`）**：右栏列表容器底部按 `MiniPlayerClearance` **真实预留**（缩小列表视口，而非只加内容 padding），使任何滚动位置都不与浮动 mini 相交；L/XL 维持现状（内容 padding 避让，保留大屏密度）。仅当 mini 实际可见时预留（避免无播放时白占高度）：可由 `DetailContent` 用现有 `playingTrackFlow` 收集的当前曲目非空判断（低频状态，允许；**不得**在页面顶层订阅 progress/position 高频流），或由壳层提供 `LocalMiniPlayerVisible`（若新增须保证不在壳层订阅播放进度）。
+  - **改动要求（已实施；`DetailContent.kt`）**：
+    1. `DetailSplitRightPane` 接收 `reserveMiniSpace`（实际实现 `compactSplit && hasCurrentTrack`，`hasCurrentTrack` 由 `playingTrackFlow` 当前曲目非空推断，低频）；`Box` 外层保持满高用于定位按钮，`LazyColumn` 加 `Modifier.padding(bottom = if (reserveMiniSpace) MiniPlayerClearance else 0.dp)`，同时把 `contentPadding.bottom` 改为 `if (reserveMiniSpace) 16.dp else MiniPlayerClearance`（避免双重叠加）；保留末尾 spacer 24dp（H 可缩为 12dp）。
+    2. 定位按钮保持 `bottom = MiniPlayerClearance + 12.dp`（已满足），不随列表 padding 下移；`showLocateCurrent`/滚动定位仍用 right list state。
+    3. 2x 时 `MiniPlayerClearance` 已按实测高度×fontScale 下发，预留随动，确保 H 2x 同样不被遮挡。
+    4. L/XL 分支保持原 `contentPadding.bottom = MiniPlayerClearance`（不缩视口）。
+- **验收**：H 904×407 rot1/3，1.0/1.3x：左栏“播放全部/收藏BV”两键 bounds 底部 ≤ 左栏内容底（不裁切）；标题 ≤2 行；1.3x 统计隐藏；2x 保持双栏、封面 88、统计隐藏、按钮滚动可达不被裁；右栏（有 mini 播放中）任意滚动位置可点行/最后一项完整露出在 mini 上方（行 bottom ≤ mini top）；定位按钮在 mini 上方；无 mini 播放时右栏可视高度正常；L 双栏无回归、无裁切。
+
+#### 裁决 5：历史 H 清空确认框采用居中弹层 560dp 口径
+- **现状/根因**：历史清空确认走 `TingBiliConfirmDialog` → `TingBiliCenteredDialog` → `SheetOverlayHost(centered=true)`。`TingBiliBottomSheet.kt:137` 居中 `panelMaxWidth = 480.dp`（规范应 560dp），且 `Surface` 链为 `.fillMaxWidth(1f).widthIn(max = panelMaxWidth)`，`fillMaxWidth` 在外把宽度锁成父可用宽，导致 H/L 宽窗居中弹层被拉满（H 904 窗约 856dp，违反规范且与真机目测一致）。底部表（非居中）不受影响，仍 max 640dp。
+- **决定**：**统一居中弹层最大宽 560dp**，实际宽 = `min(560dp, 可用宽 − 48dp)`；H/L 宽窗居中面板不得拉满全宽；S/窄分屏不超可用宽。
+- **实现（已完成，2026-12-27）**（`core/ui/.../TingBiliBottomSheet.kt`）：
+  1. 居中 `panelMaxWidth` 已改为 **560dp**（底部表保持 640dp）。
+  2. 宽度约束顺序已改为 `Modifier.widthIn(max = panelMaxWidth).fillMaxWidth()`（先限最大宽再填充，窄窗自然收缩）；不再使用 `.fillMaxWidth(1f).widthIn(max = ...)`。
+  3. 圆角已 Token 化：居中/底部面板 28→`TingBiliShapes.xxLarge`、拖拽条 50→`full`、其余映射见下方勘误（仅余 `TingBiliSlidingSegmentedRow` 3 处变量派生圆角与 `SHEET_TOP_SHAPE` 结构值例外）；所有居中弹层（历史/收藏确认框、新建收藏夹、更新提示、备份预览、极验、播放错误）共用该外壳。
+  4. 真机复测（H 历史清空框宽 ≤560dp、S 359dp、极验/新建收藏夹/备份弹层不溢出）**待回填**。
+- **验收（真机待补）**：真机 H 904×407 历史「清空」→ 确认框外框宽 ≤560dp（像素按 density 换算且居中），S 407 宽保留左右 24dp 边距（≤359dp）；文字可滚、取消/清空按钮 48dp 可达、取消后记录数不变；L/XL 若可测同为 560dp；新建收藏夹/极验/备份预览无布局溢出。
+
+#### 本轮实现与验证（按 §8 模板回填，2026-12-27）
+- **改造前证据**：
+  - 播放页：L 右栏收起键为悬浮按钮覆盖内容；H 进度线/时间行层级不清（时间行叠 surface 背景）；顶栏无障碍描述不准确；回拨诊断 Snackbar 未按 debuggable 门控（release 风险）；`PLAYER_SIDE_PANE_TABS`/label 死代码残留。
+  - 视频详情：`alwaysSplit` 缺两栏最小宽前提（内容宽 600–640dp 矮窗仍强拆双栏被压窄）；H 左栏“播放全部/收藏BV”仅露上沿、右栏分P列表被浮动 mini 遮挡（前次审计 P2/R5 记录）；右栏 H mini 预留若订阅 playback 高频流有性能风险。
+  - 收藏/历史：收藏夹 H 单列横幅按 200/240dp 固定过高（未按容器高 ≤35%）；空态未消费 `MiniPlayerClearance`；`FavoriteFolderViewModel` 切夹时旧 `playAll` 可能启动旧夹；`BiliFavDetailViewModel` 缺竞态单测；跨断点自动进详情 Gate 缺当前页/生命周期活跃判断；B站宽窗顶栏与右栏 PaneHeader 双刷新语义重复。
+  - core/ui：居中弹层 `panelMaxWidth=480dp` 且 `.fillMaxWidth(1f).widthIn(...)` 顺序致 H/L 被拉满；圆角数值散落（`SettingGroup`/`TingBiliTrackRow`/`TingBiliSnackbarHost`/`TingBiliBottomSheet`）；Snackbar 规范口径 14dp 需收敛。
+  - 我的：极验弹层带拖拽手柄占高、错误行高度未按实测；H 聆听时长未分行；解码器宽窄切换未保持滚动位置。
+  - 文档：§9 新条目停留在“待实现”，与已实施变更不一致；§5.6 Snackbar 圆角与 core/ui 圆角现状口径过时。
+- **方案权衡**：
+  - 播放 L 右栏收起：改右栏内独立 48dp 收起行（移除悬浮覆盖），内容不再被盖且触控达标；H 进度线贴底、时间行移出 surface 背景，提升对比且不加新控件；诊断 Snackbar 以 debuggable 门控隔离 release；死代码直接删除不保留兼容。
+  - 视频详情始终分栏：保留 2x 不因字体回退，但增加两栏最小宽前提——**内容宽 600–640dp 不满足时回退单列**（对齐 §2.1 H pane 最小宽、§6.3）；H 左栏用固定压缩（封面 88dp、标题 2 行、间距 8/6/8、UP 副标题 1 行、提示行省略、1.3x 隐藏统计）而非整体缩放；右栏 H mini 预留以 `DetailViewModel.kt:189-196` 的 `hasCurrentTrack` 近似（直接 `player.state.map { currentTrack != null }`，与 `playingTrackFlow` 按来源 BV 过滤语义不同；低频布尔状态，不新增壳层可见性状态、不在页面顶层订阅进度）。
+  - 收藏/历史：收藏夹 H 单列横幅改 **120dp 且 ≤35% 容器高**；空态补 `MiniPlayerClearance`；切夹取消旧 `playAll` 并补 `BiliFavDetailViewModel` 竞态单测；跨断点自动进详情 Gate 增加当前页/生命周期活跃判断（避免后台/非当前页误跳）；B站宽窗刷新合并到页级顶栏（刷新目录+当前详情+右栏回顶，PaneHeader 不再放刷新键）。
+  - core/ui：居中弹层统一 560dp 并改 `widthIn(max).fillMaxWidth()`；圆角映射 28→`xxLarge`、50→`full`、16→`large`、4→`extraSmall`、20→`xLarge`、10→`medium`、14→12（Snackbar 一致）；`TingBiliSlidingSegmentedRow` 3 处变量派生圆角与 `SHEET_TOP_SHAPE` 结构值保留为文档化例外。
+  - 我的：极验去拖拽手柄 + `weight`/滚动 + 错误行实测高度；H 聆听时长时间分行；解码器 VM 持双 `LazyListState` 保持滚动。
+- **实际改动（按模块）**：
+  - `feature/player`：L 右栏独立 48dp 收起行（移除悬浮覆盖）；H 进度线贴底且时间行上移去 `surface` 背景；顶栏 `contentDescription="更多"`；回拨诊断 Snackbar 加 debuggable 门控并调整 `PlayerModule`/`PlayerViewModel`；清理 `PLAYER_SIDE_PANE_TABS`/label 死代码。
+  - `feature/detail`：`DetailLayoutPolicy` 的 `alwaysSplit` 增加两栏最小宽前提（内容宽 600–640dp 回退单列）；H 封面 88dp / 标题 2 行 / 间距 8-6-8 / UP 单行省略 / 按钮提示行省略 / 统计 1.3x 隐藏；`DetailContent` 右栏 H mini 预留改用 `hasCurrentTrack`（`DetailViewModel.kt:189-196` 直接 `player.state.map { currentTrack != null }`，非 `playingTrackFlow` 过滤来源 BV 语义）。
+  - `feature/favorites`（含收藏夹/历史）：`FavoriteFolderScreen` H 单列横幅 120dp ≤35% 容器、空态 `MiniPlayerClearance`；`FavoriteFolderViewModel` 切夹取消旧 `playAll`；`BiliFavDetailViewModel` 补竞态单测；跨断点自动进详情 Gate 加当前页/生命周期活跃判断；B站宽窗顶栏唯一刷新合并目录+详情+回顶（`BiliFavoritesScreen`/`BiliFavoritesWorkspace`/`BiliFavDetailScreen`）。
+  - `app/.../navigation/MainTabsPager.kt`：`FavoritesScreen` 新增 `isActive` 参数（默认 `true`），`MainTabsPager` 给 `FavoritesScreen(isActive = ...)` 传入当前页活跃状态；配合 `FavoritesScreen` 跨断点 Gate。
+  - 收藏折叠自动打开门控（已实现）：新增共用组件 `feature/favorites/.../CollapseAutoOpenEffect.kt` 与 `FavoritesWorkspacePolicy.kt` 的 `advanceCollapseAutoOpen` 状态机——`pending` 置真条件 `active && RESUMED && split`；`active && RESUMED && !split` 且 `pending` 时触发一次并清 `pending`；`active = false` 清 `pending`；`active && !RESUMED` 保留不消费；被覆盖时入口 `ON_PAUSE` 且宿主仍 `RESUMED` 且非 config change 清 `pending`。调用点：`FavoritesScreen` 传 `active = isActive`（移除旧 `lastSplit`/`lifecycleStarted`）、`BiliFavoritesScreen` 传 `active = true`（覆盖 S→L→S 折叠自动进详情且生命周期/当前页安全）；`FavoritesWorkspacePolicyTest:166-296` 覆盖状态机与目标解析矩阵（含 B站目标 `BiliFavDetailRoute` 等）。
+  - `core/ui`：`TingBiliBottomSheet` 居中弹层 560dp + modifier 顺序 + 圆角 Token 化；`SettingGroup`/`TingBiliTrackRow`/`TingBiliSnackbarHost` 圆角映射（28/50/16/4/20/10/14→12），仅保留上述两项结构/几何例外。
+  - `feature/mine`：`GeetestDialog` 去手柄 + `weight`/滚动 + 错误行实测高度；我的 H 聆听时长分行；解码器 VM 双 `LazyListState` 滚动保持。
+  - docs：`UI_DESIGN_SYSTEM.md` §5.6（Snackbar 12dp）、§6.3（详情矮窗两栏最小宽例外）、§8.2（圆角现状）；本文档 §3 页 28 / §10.28、§9 本条（回填）。
+- **完成效果（代码层，视觉待真机复核）**：
+  - 播放页：L 右栏收起不再悬浮盖内容、5 键/收起 48dp 可达；H 进度线贴底、时间行独立可读；顶栏无障碍语义准确；release 不出现回拨诊断 Snackbar；死代码清除。
+  - 详情 H：左栏首屏按压缩预算可完整露出“播放全部/收藏BV”（1x/1.3x）；右栏按 `hasCurrentTrack` 预留底部空间，不被浮动 mini 压住；内容宽 600–640dp 不再强拆两栏，自动单列可读。
+  - 收藏/历史：收藏夹 H 单列横幅不超容器 35%（120dp 上限）、空态避让 mini；切夹不会旧夹起播；跨断点自动进详情仅在当前活跃页触发一次；B站宽窗全屏仅一个刷新且目录/详情同步回顶。
+  - core/ui：H/L 居中弹层宽 ≤560dp（不再拉满）；圆角除标注例外全部走 `TingBiliShapes`；Snackbar 圆角 12dp 与规范一致。
+  - 我的：极验去手柄后高度更紧、错误行完整可见；H 聆听时长分行不挤压；解码器切换宽窄滚动位置保持。
+- **验证结果**：
+  - 门禁（已完成）：`assembleDebug` **PASS**；`compileDebugUnitTestKotlin` **PASS**；5 模块定向 `testDebugUnitTest` **PASS**（含新增 `BiliFavDetailViewModel` 竞态单测与布局策略断言）；`:app:lintDebug` **PASS**（0 error / 3 warning，依据 `app/build/reports/lint-results-debug.txt` 原文三条：① `gradle/wrapper/gradle-wrapper.properties:3` `[AndroidGradlePluginVersion]`——提示 Gradle 9.9.2 可升 9.9.4，报告指向第 3 行 `distributionUrl`（虽 ID 名为 AndroidGradlePluginVersion，实际告警是 wrapper 的 Gradle 版本，非 AGP 版本行）；② `app/src/main/java/cn/debubu/tingbili/navigation/MiniPlayerBar.kt:98` `[ModifierParameter]`；③ `app/src/main/res/mipmap-anydpi-v26` `[ObsoleteSdkInt]`（minSdk 29 下 v26 目录多余）。三条均属本轮未改动文件既有告警；此前“既有 2”误记已更正）。
+  - 真机复验：**待回填（未执行，不得视为通过）**——S 407×904 / H 904×407 rot1/3、fontScale 1.0/1.3/2x；重点：播放 L 收起行/H 进度时间行、详情 H 左栏按钮与右栏 mini 避让、详情 600–640dp 单列回退、收藏夹 H 横幅/空态/切夹旧 playAll、跨断点自动进详情与生命周期 Gate、B站唯一刷新、居中弹层 560dp、极验去手柄/错误行、我的 H 聆听时长、解码器滚动保持；L/XL 仍无真机（需模拟器/等效宽窗并注明方式）。
+- **副作用与设备恢复**：
+  - 本轮未运行真机/模拟器，无设备状态、播放进度或落库数据改动；仅构建、单测与 lint。播放页回拨诊断 Snackbar 仅 debuggable 生效，release 无可见副作用；后续真机复验按既有基线恢复 `font_scale`/rotation、停止播放并 force-stop。
+- **遗留/风险/回滚**：
+  - **待真机项**：L/XL 布局（含播放 L 右栏收起、详情 L 双栏、居中弹层 L 宽）、极验去手柄与错误行实测高度、2x 详情/播放/收藏/我的、居中弹层 H 实宽 ≤560dp、解码器滚动保态；未验证前均不得标 PASS。
+  - **`rememberSaveable` 边界**：跨断点自动进详情由 `CollapseAutoOpenEffect` + `advanceCollapseAutoOpen` 的 `pending` saveable 状态机门控（`active`/`RESUMED`/`split` 置位与消费规则见上）；Activity 重建/进程恢复或配置变更时不重复入栈（入口 `ON_PAUSE` 且宿主仍 `RESUMED` 且非 config change 才清 `pending`），后台/非当前页不误跳；仍需真机旋转/折叠复验（S/H rot1/3）。
+  - **复审建议真机必测两项（待 android-device-tester 复验，未测前不得判 PASS）**：① L 下进详情（收藏夹/B站收藏夹详情路由）→旋转至 S→返回，不应补推 `FavoriteFolderRoute`/`BiliFavDetailRoute`（即不重复入栈/不跳回旧夹）；② 在当前页 L→S 旋转仍自动进入详情一次（`pending` 置真后消费一次，非仅同组合实例 true→false 才触发）。
+  - **`hasCurrentTrack` 近似**：详情右栏 H 预留以 `DetailViewModel.kt:189-196` 的 `hasCurrentTrack`（`player.state.map { currentTrack != null }`，与 `playingTrackFlow` 按来源 BV 过滤语义不同）近似浮动 mini 可见；无曲目、播放页垫底或状态不同步时可能略多留/少留底部空间，需真机目视确认；未引入壳层新可见性本地、未在页面顶层订阅进度。
+  - **圆角例外**：`TingBiliSlidingSegmentedRow` 3 处变量派生圆角（建议默认 `TingBiliShapes.medium`）与 `SHEET_TOP_SHAPE` 结构值未 Token 化，保留文档化例外。
+  - **回滚**：改动集中在 `feature:player`/`feature:detail`/`feature:favorites`/`feature:mine`/`core:ui` + docs，无数据迁移/路由变更，可按模块回滚或整批回退；回退将恢复旧 UI 缺陷与居中弹层宽度问题，docs 历史保留并另记回退。
+
+#### R5 留痕口径勘误（补注，不删除历史）
+1. **“27 页 PASS” vs “28 页结论”**：R5 条目（§9 R5 收尾）写“真机全量回归→27 页 PASS”又写“28 页真机回归无 P0/P1”。准确口径：**27 页主回归（不含登录）+ 登录专项两轮（临时入口，§9 对应条目）= 28 页合计覆盖**；但“PASS”仅代表覆盖到的 S/H（407×904 / 904×407 rot1+3、1.0/1.3x/2x）与当时已知项，**不得把登录 B4 遗留/极验网页资源/QR 过期已扫态/真实扫码成功/浅色主题以及 L/XL/M 当作真机通过**。R5 条目中“28 页真机回归”应读作“28 页功能/回归覆盖（登录走专项）”。
+2. **历史列数验证口径**：§3 页 4 与 §10.4 原“412/720/904/1280 → 1/2/2/3”是**内容容器宽**口径（`resolveAdaptiveGridColumns` 复用 `minCell 340 + spacing 12`，实际边界 692/1044）；按**窗口宽**口径（Tab 页扣 80dp Rail）应为 412→1、720→1（内容 640）、904→2（824）、1280→3（1200）。已在 §3 页 4/§10.4 同步双口径，复测记录须注明所用口径。
+3. **数值圆角现状（2026-12-27 修复后更新）**：R5 收尾称“全仓数值 `RoundedCornerShape` 归零”当时不实——`feature/**`、`app/**` 为 0，但 `core/ui` 共享组件有 14 行/15 处未改（数字字面量 9 处：`SettingGroup` 4、`TingBiliSnackbarHost` 1、`TingBiliTrackRow` 2、`TingBiliBottomSheet` 2；另含命名参数 28dp、percent 50、`TingBiliSlidingSegmentedRow` 变量半径 3 处）。**本轮修复已 Token 化**：28/50→`xxLarge`/`full`（BottomSheet），16/4→`large`/`extraSmall`（TrackRow），20/10→`xLarge`/`medium(12)`（SettingGroup），14→12/`medium`（Snackbar，`UI_DESIGN_SYSTEM.md` §5.6 同步 12dp）；现状仅余 `TingBiliSlidingSegmentedRow.kt` 3 处变量派生圆角（几何派生，建议默认 `TingBiliShapes.medium`，标注例外）与 `SHEET_TOP_SHAPE` 结构值未 Token 化；其余 `core/ui`/`feature`/`app` 圆角均已走 `TingBiliShapes`。不得再称“全仓归零”，复测以 grep 现状为准。
+4. **L/XL 未真机覆盖**：R5 已记录“L/XL 无真机（策略单测 + H/S 实测代偿）”，重申所有 L/XL 相关设计审校/验收一律标“待真机/模拟器截图验证”，不得写 PASS；§10 全局证据口径已补注。
+
+#### 文档变更与待补
+- 本次文档修正：`docs/design/UI_DESIGN_SYSTEM.md` §5.6（Snackbar 圆角 12dp/`TingBiliShapes.medium`）、§6.3/§7（视频详情矮窗 600–640dp 两栏最小宽例外）、§8.2（圆角 Token 化现状）、§9；`docs/ADAPTIVE_REFLOW_PLAN.md` §3 页 28、§10.28、§9 本条（回填实现/门禁结果、裁决 5 现状、勘误 3 圆角现状）。
+- **待补（仅真机复验）**：android-device-tester 的 S/H（含 rot1/3、1.0/1.3/2x）与 L（模拟器/分屏等效）证据、真机验收结论；完成后回填“验证结果/真机”段并更新本条状态。
+
+### [2026-12-27] [真机复验第 A/B/C/D 批 + 新增 P1 修复（B站收藏折叠自动进详情门控）] 真机部分复验 PASS，剩余页面与 L/XL 待复验
+- **状态**：真机部分复验 PASS（A 批整体 PASS；B 批已测项 PASS/部分未覆盖；C 批已测项 PASS/部分未覆盖；D 批已测项 PASS/部分未覆盖，2x 档仅测 1.5x）；新增 B站收藏折叠 P1 已实现，门禁 PASS + 代码复审 PASS + 真机 H→S 自动进详情 PASS；**剩余页面与 L/XL、2x/主题轴等待复验**（不得把未覆盖项计为通过）。
+- **执行**：android-device-tester（真机复验、证据截图/描述）、compose-ui-dev（P1 修复与单测）、android-gate-verifier（门禁）；UI Design Lead（设计裁决与留痕）。
+- **环境/包**：最新 debug 包，红米 904×407（H，rot1/rot3）；A 批含 S 407×904 对照。
+- **真机复验第 A 批（PASS）**：
+  - 播放页 H：进度条粉色已播段清晰可见、时间行可读；S 无回归；顶栏右上 `content-desc="更多"`（48dp 热区）。
+  - 收藏 Tab：H 选中“测试收藏夹”→转 S 自动进入该收藏夹详情；返回一次直接回收藏列表（无多推层）；H 空收藏夹“我的最爱”空态文案完整可见、不再被浮动 mini 遮挡。
+  - 历史：H「清空」确认弹层居中宽度约 560dp（此前约 856dp）；点取消关闭且历史 12 条未变动。
+- **真机复验第 B 批（部分）**：
+  - B站收藏 H：宽窗 List-Detail 顶栏仅 1 个刷新按钮、右栏页头无第二个刷新；刷新后右栏回顶且目录选中/滚动保持 → **PASS**。
+  - 视频详情 H：左栏「播放」「收藏BV」按钮首屏完整可见不被裁切（1x 与 1.3x）；1.3x 统计隐藏、标题 2 行省略、按钮仍完整 → **PASS**；右栏分P仅 1 项，滚动避让**未覆盖**。
+  - 我的 H：左栏资料卡“已累计听视频 38.9 小时”完整显示不再省略 → **PASS**。
+  - **未覆盖（中断）**：解码器滚动保持、我的 S 新包对照（C 批补测 PASS）；多 P 视频详情右栏滚动避让（C 批部分覆盖，最末项仍待补，见下）。
+- **真机复验第 C 批（部分）**：
+  - 解码器滚动保持：S→H→S 保持锚点 `OMX.google.aac.decoder` → **PASS**（`C2_*`）。
+  - 我的 S 对照：资料卡“已累计听视频 38.9 小时”完整显示 → **PASS**（`C3_me_S.png`）。
+  - 多 P 视频详情 H（分P 88）：左栏「播放」「收藏BV」按钮首屏完整；右栏分P列表可独立滚动（`C4_*`），但未滚到最底——**“最末项不被浮动 mini 遮挡”未覆盖**，记入待补。
+- **真机复验第 D 批（部分）**：
+  - 收藏夹详情 H 1.5x（`D1_favfold_H_1.5x.png`）：H 下回退单列时横幅约 27% 屏高（≤35%，不再占半屏），集列表与首项可见 → **PASS**；1x H 双栏右栏标题紧凑（`D1_favfold_H_1x.png`）。
+  - B站收藏夹详情 H 宽窗（`D3_bilifavdetail_H.png`）：S 进详情后转 H 显示 List-Detail、顶栏仅 1 个刷新按钮、右栏页头无第二刷新 → **PASS**；刷新点击无异常且数据未变，但“滚动后回顶”未单独验证 → 记待补。
+  - 设置子页 H 左栏（`D4_settings_H.png`）：5 项导航完整可点/高亮，右栏内容正常；我的 H 双栏正常（`D4_me_H.png`）；裁决 1「左栏仅分类导航」真机验证 → **PASS**。
+  - 登录页 + 极验弹层：当前已登录且我的/5 个设置子页无登录入口、未执行退出登录 → **未覆盖**（`GeetestDialog` 改无手柄/自适应高度仍待有登录态机会时真机补测，记入未覆盖，不视为通过）。
+- **真机发现 P1 与修复（B站收藏折叠自动进详情）**：
+  - **现象/证据**：B站收藏 H 选中“小说”转 S 未自动进入详情（`B1_bili_S_auto_detail.png` 停留目录列表；手动点击可进入详情）。
+  - **根因**：转屏重建组合后 `LaunchedEffect(session?.uid) { vm.load() }` 重跑把 `_loading = true`，此时 `biliAutoOpenTarget(loading = true)` 返回 null，且折叠边沿已被消费，导致自动进详情失效。
+  - **方案权衡**：不改公共 `CollapseAutoOpenEffect`（其 pending 状态机已在收藏 Tab 验证通过）；问题在 B站目录数据层把“重建重载中”误判为“无有效目标”。在 `BiliFavoritesViewModel` 引入“已加载/在途/uid 代次”状态，使重建不重发请求、强制刷新/重试语义不变、uid 切换数据隔离；并为竞态与目标解析补单测（而非仅真机手测）。
+  - **实际改动**：
+    - `feature/favorites/.../BiliFavoritesViewModel`：新增 `loaded`/`loadedUid`/`loadJob`/`loadGeneration`/`loadingUid`/`stateUid` 与 `ensureLoaded()`——首次必加载；同 uid 已加载/在途跳过；`load()` 保持强制刷新/重试语义；uid 切换清 `_folders`/`_error`/`_loaded`/`loadedUid`/`selectedFolderId` 并取消旧 job；旧 generation 晚到结果不覆盖当前状态。
+    - `feature/favorites/.../BiliFavoritesScreen`：`LaunchedEffect` 改调 `ensureLoaded()`；`BiliFavDetailSplitScreen` 入口改调 `favoritesVm.ensureLoaded()`。
+    - 测试：新增 `BiliFavoritesViewModelTest`（覆盖首次加载/重建跳过/失败不重试/手动重试/在途去重/旧 generation 丢弃/uid A→B→A/折叠目标解析）+ `FavoritesTestSupport` Fake 注入。
+- **验证结果**：
+  - 真机：A 批 PASS；B 批已测项 PASS；C 批已测项 PASS（解码器滚动保持、我的 S 对照；多 P 最末项避让未覆盖）；D 批已测项 PASS（收藏夹详情 H 1.5x 单列横幅 ≤35%、B站收藏夹详情 H 宽窗单刷新、设置子页/我的 H 左栏；登录+极验未覆盖、B站刷新滚动回顶未单独验证、2x 档仅测 1.5x）；**B站收藏折叠 P1 复验 PASS**——H 选中“小说”→S 自动进入 B站收藏夹详情、返回一次回目录（证据 `C1_bili_S_auto_detail.png`、`C1_bili_S_after_back.png`）。
+  - 门禁（已完成）：`assembleDebug` **PASS**；`feature:favorites` 定向单测（含新增 `BiliFavoritesViewModelTest`）**PASS**；`:app:lintDebug` **PASS**（新增 0 / 既有 3 warning，三条与上条 `:1974` 一致）。
+  - 代码复审：**PASS**（仅余可选 P2 简化：`BiliFavoritesViewModel` 的 `loadedUid`/`loadingUid` 与 `stateUid` 存在重复表达，未处理，记录为可选清理项）。
+- **完成效果（代码层 + P1 真机已 PASS）**：B站收藏转屏/组合重建时不再把 `loading=true` 误判为无目标，`biliAutoOpenTarget` 在已加载数据上可解析出目标（真机 H 选“小说”→S 自动进详情、返回一次回目录已验证）；同 uid 重建不重发请求；手动刷新/重试与 uid 切换（旧请求晚到不覆盖）语义保持；折叠自动进详情在 B站收藏与收藏 Tab 共用同一 `pending` 状态机语义。
+- **副作用与设备恢复**：真机仅覆盖安装最新 debug 包（同签名 versionCode=1），测试涉及收藏夹选择、历史清空弹层（取消）、转屏，未清空任何历史/收藏数据；已恢复竖屏基线、暂停播放并退离测试页。无数据迁移/路由变更。
+- **遗留/风险/回滚**：
+  - **同类遗留**：`BiliToviewScreen.kt:111` 同类 `LaunchedEffect(Unit) { vm.load() }` 未修——转屏会重发请求、错误态转屏可重试，但无折叠自动进详情，不构成 P1，记遗留后续处理。
+  - **未覆盖/待补清单**：登录页 + 极验弹层几何/`GeetestDialog` 无手柄（当前已登录、无登录入口，未执行退出登录，未真机）；2x 档（D 批仅测 1.5x；收藏夹详情 H 2x 横幅本轮未真机）与主题轴（浅色/AMOLED/动态色）；L/XL（仍未真机，需模拟器/等效宽窗并注明方式）；多 P 详情右栏滚到最底（最末项不被 mini 遮挡，C 批仅部分覆盖）；B站收藏刷新后“滚动回顶”强验证（D 批仅测刷新无异常/数据未变）；评论详情；其余未复测页面（设置子页 11 项/图片格式/关于/默认音质/播放封面/字幕设置/随机与循环/B站历史/稍后再看/首页推荐词/UP 主/备份恢复）；`BiliToviewScreen.kt:111` 同类 `LaunchedEffect(Unit) { vm.load() }` 遗留；极验换网络复测、C19 长文章样本仍遗留。（已覆盖并移出：收藏夹详情 H 1.5x 单列横幅、B站收藏夹详情 H 顶栏单刷新、设置子页 H 左栏 5 项、我的 H/S 对照、解码器滚动保持。）
+  - **回滚**：P1 修复集中于 `BiliFavoritesViewModel`/`BiliFavoritesScreen`/`BiliFavDetailScreen` + 测试与 docs，无数据/路由变更；可单独回退到修复前实现（会恢复 B站收藏转屏不自动进详情缺陷）。
 

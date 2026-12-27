@@ -10,6 +10,7 @@ import cn.debubu.tingbili.core.ui.adaptive.resolvePanePolicy
 import cn.debubu.tingbili.data.bilibili.dto.BiliFavFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -160,6 +161,156 @@ class FavoritesWorkspacePolicyTest {
         assertEquals(10L, resolveBiliSelectedFolderId(null, noDefault))
         assertEquals(7L, resolveBiliSelectedFolderId(7L, emptyList()))
         assertEquals(null, resolveBiliSelectedFolderId(null, emptyList()))
+    }
+
+    @Test
+    fun `collapse auto open state machine triggers once after active resumed split seen`() {
+        // 冷启动/首帧单列：pending=false 不触发
+        var state = advanceCollapseAutoOpen(
+            pending = false,
+            split = false,
+            active = true,
+            resumed = true,
+        )
+        assertFalse(state.pending)
+        assertFalse(state.shouldTrigger)
+
+        // 在活跃+RESUMED 见过 L/H 双栏 → 记 pending
+        state = advanceCollapseAutoOpen(state.pending, split = true, active = true, resumed = true)
+        assertTrue(state.pending)
+        assertFalse(state.shouldTrigger)
+
+        // 折叠成单栏 → 触发一次并清 pending
+        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
+        assertFalse(state.pending)
+        assertTrue(state.shouldTrigger)
+
+        // 后续重组/同帧再跑：不重复触发
+        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
+        assertFalse(state.pending)
+        assertFalse(state.shouldTrigger)
+
+        // 再次 S→L 记 pending，之后 L→S 是新一次折叠
+        state = advanceCollapseAutoOpen(false, split = true, active = true, resumed = true)
+        assertTrue(state.pending)
+        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
+        assertFalse(state.pending)
+        assertTrue(state.shouldTrigger)
+    }
+
+    @Test
+    fun `collapse auto open keeps pending across non-resumed transition frames`() {
+        // 重建/回前台/分屏 resize 过渡态 RESUMED=false：保留 pending、不消费、不丢正常触发
+        var state = advanceCollapseAutoOpen(
+            pending = true,
+            split = false,
+            active = true,
+            resumed = false,
+        )
+        assertTrue(state.pending)
+        assertFalse(state.shouldTrigger)
+
+        // 恢复 RESUMED 仍为单栏 → 正常触发一次
+        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
+        assertFalse(state.pending)
+        assertTrue(state.shouldTrigger)
+
+        // 未 RESUMED 时不观察双栏、不设 pending（等 RESUMED 后同帧再判定）
+        state = advanceCollapseAutoOpen(pending = false, split = true, active = true, resumed = false)
+        assertFalse(state.pending)
+        assertFalse(state.shouldTrigger)
+        state = advanceCollapseAutoOpen(state.pending, split = true, active = true, resumed = true)
+        assertTrue(state.pending)
+    }
+
+    @Test
+    fun `collapse auto open clears pending on inactive page and does not trigger on return`() {
+        // 离屏 Tab 预组合页旋转 L→S：active=false 直接清 pending，不触发
+        var state = advanceCollapseAutoOpen(
+            pending = true,
+            split = false,
+            active = false,
+            resumed = true,
+        )
+        assertFalse(state.pending)
+        assertFalse(state.shouldTrigger)
+
+        // 离屏时即使仍双栏也不记 pending
+        state = advanceCollapseAutoOpen(pending = true, split = true, active = false, resumed = true)
+        assertFalse(state.pending)
+        assertFalse(state.shouldTrigger)
+
+        // 之后切回单栏 Tab：pending 已清，不补触发
+        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
+        assertFalse(state.pending)
+        assertFalse(state.shouldTrigger)
+
+        // 被详情页覆盖期间 UI 层清 pending（模拟 clear 后返回单栏）→ 不补推
+        state = advanceCollapseAutoOpen(pending = false, split = false, active = true, resumed = true)
+        assertFalse(state.pending)
+        assertFalse(state.shouldTrigger)
+    }
+
+    @Test
+    fun `favorite auto open target requires single loaded non-sort valid selection`() {
+        val folders = listOf(summary(1, isDefault = true), summary(2))
+        assertEquals(
+            2L,
+            favoriteAutoOpenTarget(
+                split = false,
+                loaded = true,
+                sortMode = false,
+                selectedId = 2L,
+                folders = folders,
+            ),
+        )
+        // 双栏/未加载完/排序模式/无选中/选中已删/目录为空均不触发
+        assertNull(favoriteAutoOpenTarget(true, true, false, 2L, folders))
+        assertNull(favoriteAutoOpenTarget(false, false, false, 2L, folders))
+        assertNull(favoriteAutoOpenTarget(false, true, true, 2L, folders))
+        assertNull(favoriteAutoOpenTarget(false, true, false, null, folders))
+        assertNull(favoriteAutoOpenTarget(false, true, false, 99L, folders))
+        assertNull(favoriteAutoOpenTarget(false, true, false, 2L, emptyList()))
+    }
+
+    @Test
+    fun `bili auto open target requires single login loaded valid folder`() {
+        val folders = listOf(biliFolder(10), biliFolder(20, isDefault = true))
+        assertEquals(
+            20L,
+            biliAutoOpenTarget(
+                split = false,
+                loggedIn = true,
+                loading = false,
+                selectedId = 20L,
+                folders = folders,
+            ),
+        )
+        // 双栏/未登录/加载中/无选中/选中不存在/目录为空均不触发
+        assertNull(biliAutoOpenTarget(true, true, false, 20L, folders))
+        assertNull(biliAutoOpenTarget(false, false, false, 20L, folders))
+        assertNull(biliAutoOpenTarget(false, true, true, 20L, folders))
+        assertNull(biliAutoOpenTarget(false, true, false, null, folders))
+        assertNull(biliAutoOpenTarget(false, true, false, 99L, folders))
+        assertNull(biliAutoOpenTarget(false, true, false, 20L, emptyList()))
+    }
+
+    @Test
+    fun `folder banner stays S 240 M 200 and tightens in compact height 2x`() {
+        assertEquals(240.dp, resolveFavoriteFolderBannerHeight(window(412, 904)))
+        assertEquals(200.dp, resolveFavoriteFolderBannerHeight(window(720, 1280, 2.0f)))
+        // H 904×407 / 824×367 在 fontScale≥1.5 回退单列：横幅收紧且不占半屏
+        val h15 = window(904, 407, 1.5f)
+        assertFalse(resolveFavoritesWorkspaceSplit(h15))
+        val h2x = window(904, 407, 2.0f)
+        assertFalse(resolveFavoritesWorkspaceSplit(h2x))
+        assertEquals(120.dp, resolveFavoriteFolderBannerHeight(h15))
+        assertEquals(120.dp, resolveFavoriteFolderBannerHeight(h2x))
+        assertTrue(resolveFavoriteFolderBannerHeight(h2x) < 407.dp / 2)
+        assertEquals(120.dp, resolveFavoriteFolderBannerHeight(window(824, 367, 2.0f)))
+        // 容器高更矮时按 35% 进一步收紧
+        assertEquals(105f, resolveFavoriteFolderBannerHeight(h2x, containerHeight = 300.dp).value, 0.05f)
+        assertEquals(84f, resolveFavoriteFolderBannerHeight(h2x, containerHeight = 240.dp).value, 0.05f)
     }
 
     @Test

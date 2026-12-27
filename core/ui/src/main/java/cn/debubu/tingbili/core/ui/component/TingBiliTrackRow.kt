@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.ui.formatDurationMs
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 
 /**
  * 统一播放列表行（播放页章节 / 详情分P / 手动收藏夹共用骨架）：
@@ -50,7 +50,7 @@ fun TingBiliTrackRow(
     titleMaxLines: Int = 1,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = TingBiliShapes.large
     val cardHighlighted = selected || emphasized
     val highlight = if (cardHighlighted) {
         Modifier
@@ -105,7 +105,7 @@ fun TingBiliTrackRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(TingBiliShapes.extraSmall)
                             .background(MaterialTheme.colorScheme.primaryContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )

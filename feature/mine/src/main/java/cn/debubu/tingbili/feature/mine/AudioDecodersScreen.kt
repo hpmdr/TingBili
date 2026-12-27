@@ -136,6 +136,7 @@ fun AudioDecodersScreen(
                     }
                     // 35+ 项滚动顺滑：右栏独立 LazyColumn，稳定 key，底部避让 mini 条
                     LazyColumn(
+                        state = vm.wideListState,
                         modifier = Modifier
                             .width(widths.controlsWidth)
                             .fillMaxHeight(),
@@ -159,6 +160,7 @@ fun AudioDecodersScreen(
             } else {
                 // 窄内容：保持原单列 LazyColumn 顺序与文案；主入口在顶栏，列表底部保留次按钮。
                 LazyColumn(
+                    state = vm.narrowListState,
                     modifier = Modifier
                         .fillMaxHeight()
                         .centeredContentWidth(),

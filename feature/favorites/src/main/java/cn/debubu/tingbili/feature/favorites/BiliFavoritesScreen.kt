@@ -62,6 +62,7 @@ import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import cn.debubu.tingbili.data.bilibili.dto.BiliFavFolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,11 +79,21 @@ class BiliFavoritesViewModel @Inject constructor(
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
+    /** 目录是否已完成过一次加载（成功/失败均置 true，避免重建/重试循环自动重复请求）。 */
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
     private val _folders = MutableStateFlow<List<BiliFavFolder>>(emptyList())
     val folders: StateFlow<List<BiliFavFolder>> = _folders.asStateFlow()
+
+    private var loadJob: Job? = null
+    private var loadGeneration = 0
+    private var stateUid: Long? = null
+    private var loadedUid: Long? = null
+    private var loadingUid: Long? = null
 
     /**
      * 宽窗 List-Detail 当前选中的收藏夹 id（窄窗不消费）。
@@ -95,16 +106,61 @@ class BiliFavoritesViewModel @Inject constructor(
         selectedFolderId = folderId
     }
 
+    /**
+     * 组合进入/重建时调用：已为当前会话加载过则不再重跑，避免转屏重建把 _loading 重新置 true
+     * 导致折叠自动进详情判定拿不到已加载目录；同会话在途请求也不重复发。
+     * 注意新建 VM 时 _loading 初始为 true 不代表已有请求，首次仍必须加载（不看 _loading 判断）。
+     */
+    fun ensureLoaded() {
+        val uid = auth.sessionFlow.value?.uid ?: return
+        // 在途请求属于其它账号（A→B 切回 A）：必须重新 load() 取消旧请求并清状态，
+        // 不能因 _loaded+loadedUid 命中 A 就直接返回，否则 B 的晚到响应会写串目录。
+        if (loadJob?.isActive == true && loadingUid != uid) {
+            load()
+            return
+        }
+        if (_loaded.value && loadedUid == uid && stateUid == uid) return
+        if (loadJob?.isActive == true && loadingUid == uid) return
+        load()
+    }
+
+    /** 强制重新加载（顶栏刷新/错误重试）：显示 loading 并重拉目录；uid 变化时先清空旧账号状态。 */
     fun load() {
         val uid = auth.sessionFlow.value?.uid ?: return
+        val gen = ++loadGeneration
+        if (stateUid != uid) {
+            // 切账号：立即清空旧账号缓存，避免新账号加载期间短暂展示上一账号目录/错误/选中夹；
+            // 同 uid 的转屏/重组/强制刷新不清，保留已有目录与选中。
+            stateUid = uid
+            _folders.value = emptyList()
+            _error.value = null
+            _loaded.value = false
+            loadedUid = null
+            selectedFolderId = null
+        }
+        loadJob?.cancel()
+        loadingUid = uid
         _loading.value = true
         _error.value = null
-        viewModelScope.launch {
-            when (val result = repo.getAllFavFolders(uid)) {
-                is Result.Success -> _folders.value = result.data
-                is Result.Error -> _error.value = result.msg.ifBlank { "加载失败" }
+        loadJob = viewModelScope.launch {
+            try {
+                when (val result = repo.getAllFavFolders(uid)) {
+                    is Result.Success -> if (gen == loadGeneration) _folders.value = result.data
+                    is Result.Error -> if (gen == loadGeneration) {
+                        _error.value = result.msg.ifBlank { "加载失败" }
+                    }
+                }
+                // 成功/失败都算“已加载过”，避免 ensureLoaded 在错误页反复自动请求
+                if (gen == loadGeneration) {
+                    _loaded.value = true
+                    loadedUid = uid
+                }
+            } finally {
+                if (gen == loadGeneration) {
+                    _loading.value = false
+                    if (loadingUid == uid) loadingUid = null
+                }
             }
-            _loading.value = false
         }
     }
 }
@@ -113,7 +169,7 @@ class BiliFavoritesViewModel @Inject constructor(
  * B 站收藏页：
  * - S/M（或 2x 回退）：沿用单列路由列表，点击收藏夹 `onFolderClick(id, title)` 进详情路由；
  * - L/H（panePolicy 双栏且 fontScale ≤1.3）：List-Detail —— 左栏 [BiliFavDirectoryPane]（稍后再看 +
- *   默认收藏夹 + 我创建的收藏夹），右栏 [BiliFavDetailPane]（视频列表 + 刷新/定位/分页），
+ *   默认收藏夹 + 我创建的收藏夹），右栏 [BiliFavDetailPane]（视频列表 + 定位/分页，刷新仅在页级顶栏），
  *   顶栏「B站收藏 + 返回 + 刷新」：刷新目录并重载当前右栏；点收藏夹只切右栏不 push；
  *   未登录门禁保持 [BiliNoAuthGate]（居中限宽 420）。
  */
@@ -133,9 +189,34 @@ fun BiliFavoritesScreen(
         return
     }
 
-    LaunchedEffect(session?.uid) { vm.load() }
+    LaunchedEffect(session?.uid) { vm.ensureLoaded() }
     val window = LocalWindowLayout.current
-    if (resolveBiliFavoritesWorkspaceSplit(window)) {
+    val split = resolveBiliFavoritesWorkspaceSplit(window)
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val resolvedSelectedId = resolveBiliSelectedFolderId(vm.selectedFolderId, folders)
+
+    // 跨断点裁决：只有曾在该路由活跃+RESUMED 见过 L/H 双栏，折叠到单栏时才自动进详情一次；
+    // 被详情页覆盖期间旋转返回不补推，未登录/加载中/无有效选中不跳转，重组不重复 push。
+    CollapseAutoOpenEffect(
+        split = split,
+        active = true,
+        onCollapsed = {
+            val targetId = biliAutoOpenTarget(
+                split = split,
+                loggedIn = session != null,
+                loading = loading,
+                selectedId = resolvedSelectedId,
+                folders = folders,
+            )
+            if (targetId != null) {
+                val title = folders.firstOrNull { it.id == targetId }?.title.orEmpty()
+                onFolderClick(targetId, title)
+            }
+        },
+    )
+
+    if (split) {
         BiliFavoritesSplitScreen(
             window = window,
             onBack = onBack,

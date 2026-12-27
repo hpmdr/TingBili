@@ -1,8 +1,11 @@
 package cn.debubu.tingbili.feature.player.di
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Named
 import javax.inject.Singleton
@@ -18,4 +21,15 @@ object PlayerModule {
     @Singleton
     @Named("subtitleIo")
     fun provideSubtitleIo(): CoroutineDispatcher = Dispatchers.IO
+
+    /**
+     * 是否 debuggable 包（debug=true；perfDebug/release=false）。
+     * 与 DatabaseModule 同口径走 ApplicationInfo.FLAG_DEBUGGABLE，不用 library 模块不可靠的 BuildConfig.DEBUG。
+     * 供播放页位置回拨诊断 Snackbar 门控用（只在 debug 包生效）。
+     */
+    @Provides
+    @Singleton
+    @Named("debuggable")
+    fun provideDebuggable(@ApplicationContext context: Context): Boolean =
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 }

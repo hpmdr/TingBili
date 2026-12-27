@@ -229,6 +229,7 @@
 - **H 紧凑顶栏**（高 <480dp 非播放页）：40dp 常驻单行 `CompactPinnedTopAppBar`（`titleMedium` SemiBold + inline `compactMeta` bodySmall），可点击区 48dp；不设副标题第二行；`compactScrollAway=false` 时把壳层共享滚动偏移归零（现有实现保留）。
 - **双栏页级顶栏**：跨两栏的常规/紧凑顶栏；右栏不再放第二个顶栏；pane 内用 48dp `PaneHeader`（`titleMedium` + 关闭/动作）或 40dp `PaneHeaderCompact`（H）。
 - **SettingsWorkspace 右栏**：保留子页紧凑顶栏（返回/关闭 + 标题）；左栏无顶栏。
+- **SettingsWorkspace 左栏内容（2026-12-27 设计裁决）**：**仅「我的」页**宽窗左栏显示资料摘要 + 四宫格快捷 + 5 类分类导航 + 登录/退出卡（`MeWorkspace.kt:109-138` 传 `header`/`footer`）；**11 个设置子页**宽窗左栏只保留 5 类分类导航（`SettingsSubpageScaffold` → `SettingsNavPane(current, onOpenSection)`，不传 header/footer）。理由：H 左栏仅 232dp 宽、可用高约 350dp，5 项导航（5×48dp + 间距/insets）已接近满高，塞入资料/四宫格会把分类导航推出首屏；四宫格与登录/退出属于「我的」概览语义，在子页重复会引入第二套入口与误触退出风险。若未来需在子页恢复资料/四宫格，须由用户确认后另立设计变更。
 
 ### 5.3 导航（壳层唯一）
 
@@ -258,9 +259,9 @@
 
 ### 5.6 顶栅提示与反馈
 
-- **Snackbar**：全局唯一 `GlobalSnackbarHost`，样式 `TingBiliSnackbarHost`（`surfaceContainerHigh` 圆角 14dp、1dp 描边 `onSurface 0.08`、动作 `primary`）；显示位置顶栏下沿（`GlobalSnackbarTopOffset = 64.dp`，或按当前顶栏高度）；支持"撤销"（如歌词点行跳播 4s 撤销，沿用现有时长与文案）；不遮挡 IME/主行动。
+- **Snackbar**：全局唯一 `GlobalSnackbarHost`，样式 `TingBiliSnackbarHost`（`surfaceContainerHigh` 圆角 12dp（`TingBiliShapes.medium`）、1dp 描边 `onSurface 0.08`、动作 `primary`）；显示位置顶栏下沿（`GlobalSnackbarTopOffset = 64.dp`，或按当前顶栏高度）；支持"撤销"（如歌词点行跳播 4s 撤销，沿用现有时长与文案）；不遮挡 IME/主行动。
 - **Toast/消息**：短反馈走全局 Snackbar/消息总线；不改成弹窗（删除/清空/替换等危险操作除外，统一 `TingBiliConfirmDialog`）。
-- **弹层/底部表**：`SheetOverlayHost` 同窗口覆盖，居中弹层 `TingBiliCenteredDialog`（圆角 28dp、最大宽 560dp、内容可滚、按钮 `FlowRow` 换行、`imePadding`）；列表选择类底部表最大宽 640dp、顶部圆角 24dp、内容单一 `LazyColumn`（避免嵌套滚动冲突）；取消/确认顺序保持"取消在左、确认在右"；危险确认 `destructive = true`。
+- **弹层/底部表**：`SheetOverlayHost` 同窗口覆盖；居中弹层 `TingBiliCenteredDialog`（圆角 28dp、最大宽 **560dp**、内容可滚、按钮 `FlowRow` 换行、`imePadding`；实际宽 = `min(560dp, 可用宽 − 48dp)`，窄窗/分屏不得超出可用宽，H/L 宽窗不得拉满全宽）；列表选择类底部表最大宽 640dp、顶部圆角 24dp、内容单一 `LazyColumn`（避免嵌套滚动冲突）；取消/确认顺序保持"取消在左、确认在右"；危险确认 `destructive = true`。所有居中弹层（确认框/新建收藏夹/极验/更新提示/备份预览）共用这一 560dp 口径；实现须保证 `widthIn(max)` 在 `fillMaxWidth()` 外层，避免宽窗被撑满（详见 `ADAPTIVE_REFLOW_PLAN.md` §9 2026-12-27 修复裁决）。
 
 ### 5.7 三态（加载/空/错误）与占位
 
@@ -291,18 +292,18 @@
 | 原语 | 页面 | 骨架 | 选中/高亮 | 返回 | 滚动/落盘 |
 |---|---|---|---|---|---|
 | **A 舞台 + 辅助窗格**（Supporting） | 播放页、视频详情 | L/H：左主舞台 + 右常驻辅助栏；页级顶栏跨两栏；中间 1dp 分隔；左右独立滚动；H 左栏信息压缩、右栏 Tab 常驻 | 右栏 Tab 当前项 `primary` 指示；章节/分P 当前行 `TingBiliTrackRow` 高亮；左栏封面/主按钮不压缩可点 | 先收弹层/全屏歌词 → 再收右栏（如可收起）→ 退页 | Tab/收起态/左右滚动位置存 VM/`SavedStateHandle`；H 不整页滚动（左栏一屏内），右栏独立滚 |
-| **B List-Detail** | 收藏、B站收藏、B站收藏详情、收藏夹详情、评论、评论详情、设置工作区（我的+设置） | L/H：左 320–440dp 列表/目录 + 右详情（每栏独立滚动）；窄窗保持现路由单栏；左栏选中项高亮；空选中占位/默认选中第一项 | 左栏当前项 `secondaryContainer` 或 `primary` 浅底 + 左侧 3dp 指示/加粗；右栏标题用 `PaneHeader` | 右栏打开时返回先回列表/收右栏；路由复用避免堆栈 | 选中 id/排序/滚动位置存 VM；跨断点保持当前选中并自动打开详情（L→S）或自动并排（S→L） |
+| **B List-Detail** | 收藏、B站收藏、B站收藏详情、收藏夹详情、评论、评论详情、设置工作区（我的+设置） | L/H：左 320–440dp 列表/目录 + 右详情（每栏独立滚动）；窄窗保持现路由单栏；左栏选中项高亮；空选中占位/默认选中第一项 | 左栏当前项 `secondaryContainer` 或 `primary` 浅底 + 左侧 3dp 指示/加粗；右栏标题用 `PaneHeader` | 右栏打开时返回先回列表/收右栏；路由复用避免堆栈 | 选中 id/排序/滚动位置存 VM；跨断点保持当前选中：**L→S 当右栏有有效选中详情时自动进入该详情（返回回列表；收藏/B站收藏在 Tab 页用一次性路由跳转），S→L 自动并排并保持同一选中（详情路由宽窗直接复用 List-Detail，不 push/pop）**；冷启动/首次单列、未加载完、排序模式不触发；详见 `ADAPTIVE_REFLOW_PLAN.md` §9 2026-12-27 修复裁决 |
 | **C 预览 + 控件**（Preview + Controls） | 外观、字幕设置、存储缓存、播放封面、图片格式（可选播放设置） | 宽内容（容器 ≥720dp 且高 ≥480）：左 38–52% 粘性预览/摘要（`surfaceContainerLow` 卡），右滚动控件列；窄内容自动单列 | 预览随控件即时更新（主题/字幕参数/缓存条/封面示意） | 无特殊；弹层仍居中 | 草稿/弹层/预览状态沿用现有 VM；旋转/跨断点保持；不新增落库语义 |
 | **D Feed / Grid** | 首页/搜索、历史、B站历史、稍后再看、UP 主作品 | S/M：单列（M 可 2 列）；L：`AdaptiveCardGrid` 2–3 列（minCell 300–340dp，XL 封顶 3–4）；H：824 宽 2 列紧凑卡（或紧凑列表行，见页面蓝图）；全宽分组头 | 当前播放大卡用角标/主色进度；无卡片选中态（点击即进） | 正常退页 | 滚动位置 `rememberLazyGridState`/paging 状态；分组头吸顶；网格列数纯函数可测 |
 | **E 表单/工具** | 登录、备份恢复、首页推荐词、默认音质、其他设置、解码器、弹层类 | 窄：单列 max 520–720 居中；宽内容：双卡/左右面板（如登录左右、备份双卡、推荐词双卡）；根 `imePadding` + 可滚 | 单选/开关/分段沿用 M3；主行动唯一 | 未保存草稿返回丢弃（现有语义）；IME 弹出时主按钮保持可见 | 草稿/输入/弹层状态存 VM；旋转保持；IME 焦点不丢；H 2x 回退单列 |
 
 ### 6.3 统一规则
 
-- **高度紧凑 H**：非播放页顶栏 40dp 常驻；内容一屏优先，次要信息收进滚动；`fontScale≥1.5` 时文本双栏一律回退单列；播放/视频详情始终可双栏（左栏压缩/隐藏次要元素，2x 时保证播放键 48dp + 进度可点）。
+- **高度紧凑 H**：非播放页顶栏 40dp 常驻；内容一屏优先，次要信息收进滚动；`fontScale≥1.5` 时文本双栏一律回退单列；播放/视频详情可保持双栏（左栏压缩/隐藏次要元素，2x 时保证播放键 48dp + 进度可点）。**视频详情矮窗两栏最小宽例外（2026-12-27 裁决）**：`alwaysSplit` 只取消字体回退，仍须满足两栏最小宽前提；**内容宽不足（600–640dp 区间）时即使 1x/2x 也回退单列**，避免两栏被压坏（对齐 §2.1 H 双栏最小宽：pane ≥300dp / 文本 ≥320dp；与 §7-3 的 2x 保持双栏不矛盾——2x 以宽度足够为前提）。
 - **双栏不双份顶栏**：页级顶栏跨栏或每栏仅 `PaneHeader`；设置工作区左栏无顶栏。
 - **窗口判定单点**：页面只消费 `LocalWindowLayout` / `BoxWithConstraints` 容器约束，不读方向/设备类型；断点常量集中纯函数并单测。
 - **空态/错误/加载**：每个窗格独立处理，不因右栏加载影响左栏（反之亦然）。
-- **mini 播放条**：`MiniPlayerClearance` 动态下发；双栏时右栏/滚动容器底部避让；宽屏左下/右下浮动卡 320dp（现有 `TabletMiniPlayer`）不遮主行动；点击进播放页，不形成"播放页→二级页→mini→播放页"环（现有 `playerBelowTop` 规则保留）。
+- **mini 播放条**：`MiniPlayerClearance` 动态下发；双栏时右栏/滚动容器底部避让；宽屏左下/右下浮动卡 320dp（现有 `TabletMiniPlayer`）不遮主行动；点击进播放页，不形成"播放页→二级页→mini→播放页"环（现有 `playerBelowTop` 规则保留）。**H 紧凑视频详情右栏例外（2026-12-27 裁决）**：浮动卡与右栏高度重叠不能只靠内容 padding 躲避，右栏列表容器底部按 `MiniPlayerClearance` 预留（详见 `ADAPTIVE_REFLOW_PLAN.md` §3 页 28 / §9）；L/XL 保持内容 padding 避让以保留密度。
 
 ---
 
@@ -316,7 +317,7 @@
   - 滑杆带 `progressBarRangeInfo` + `setProgress`（现有 `TingBiliStepSlider` 已做）；进度条 `ProgressBarRangeInfo`；
   - 居中对齐的装饰性空态图标 `contentDescription = null`，标题文字承担语义。
 - **对比度**：正文/标题 `onSurface` on `surface`/`surfaceContainer*` ≥4.5:1；次要文字 `onSurfaceVariant` ≥4.5:1；禁用 0.38 不要求但不得更淡；`SettingAccent` tint on background 图标 ≥3:1、小字 ≥4.5:1（加单测）；深色/AMOLED/动态色/自定义 seed（含高亮黄、深蓝）都要可读——由 `contentColor()` 自动黑/白 + 主题角色保证。
-- **2x 字体**：禁止固定高度容器装文字；用 `heightIn(min=...)`、行数省略、`FlowRow` 换行；标题 2 行省略，设置值 2 行省略；H 文本双栏按 `fontScale≤1.3` 门控，≥1.5 单列；播放/详情 H 保持双栏但左栏封面等比缩小、隐藏次要行，播控键 48dp 不缩小；底部/按钮不被裁切、不重叠。TalkBack/2x 均不得丢行动。
+- **2x 字体**：禁止固定高度容器装文字；用 `heightIn(min=...)`、行数省略、`FlowRow` 换行；标题 2 行省略，设置值 2 行省略；H 文本双栏按 `fontScale≤1.3` 门控，≥1.5 单列；播放/详情 H 保持双栏但左栏封面等比缩小、隐藏次要行，播控键 48dp 不缩小（**视频详情内容宽不足 600–640dp 两栏最小宽时回退单列，见 §6.3**）；底部/按钮不被裁切、不重叠。TalkBack/2x 均不得丢行动。
 - **安全区与 cutout**：全 App edge-to-edge；顶栏处理 status bar + `displayCutout` 水平方向（现有）；壳层内容区接收系统栏/挖孔/底部安全区；横屏 rotation1/3 挖孔 120px 不遮返回/标题/内容/mini；H 非播放页状态栏显示，播放页沉浸（进入隐藏、退出恢复原行为，保存原 `WindowInsetsControllerCompat` 行为）；弹层在独立 Dialog 窗口时用 `TingBiliBottomSheet`/`applyWindowInsets` 同窗处理，不闪状态栏。
 - **IME**：搜索/推荐词/登录/UP 搜索/新建收藏夹等输入页 `imePadding`/`adjustResize`，聚焦输入框与主按钮滚入键盘上方；H 登录/UP 搜索在 IME 时收起左栏（见页面蓝图）；弹层内输入同样处理。
 - **mini 条避让**：`LocalMiniPlayerClearance` 动态高度（含 fontScale ≥1 与宽屏 16dp）已下发；新双栏/网格页所有滚动容器底部必须消费；悬浮定位按钮 `bottom = MiniPlayerClearance + 12dp`。
@@ -344,7 +345,7 @@
 - `core/ui/theme/SettingAccentTokens.kt`：迁出 `SettingAccent` 色板并补对比度单测（`TingBiliContrastTest`）。
 - `app/.../navigation/WindowLayout.kt`：`AppWindowLayout` + `LocalWindowLayout` + 纯函数 `resolvePanePolicy` 与其单测（`AdaptiveLayoutPolicyTest`）。
 - `core/ui/component/`：`AdaptiveSplitLayout`（或官方 scaffold 封装）、`PaneHeader`、`AdaptiveCardGrid`、`TingBiliStateBlock`、`TingBiliTabRow`（如 M3 TabRow 不足时统一封装）；原有 `TingBiliTopAppBar`、`SettingsGroup`、`TingBiliTrackRow`、`TingBiliStepSlider`、`TingBiliSlidingSegmentedRow` 保持 API 兼容并改用 Token。
-- 清理：`MeScreen`、`QualityScreen`、`HistoryScreen`、`SpaceScreen`、`LoginScreen`、`AppearanceScreen` 等 §2.5 清单；先在 R0/R2 触及页面同步替换，其余随 R2–R4 页面阶段收敛。**R5 全量 `git grep` 复查结论（2026-12-27）**：feature/app/core 业务代码无新增硬编码色/字号/圆角；剩余命中仅白名单 Token 文件（`TingBiliTokens`/`SettingAccentTokens`/`IllustrationTokens`/`Theme`）与文档化例外——`SubtitleStage` 用户可调字幕字号、`PlayerComponents` 歌词标题 `TextAutoSize` 步进参数、`TingBiliPlayingChip` 行高修剪对齐、`KaraokeSweep` 扫字遮罩渐变黑——均非样式写死，不得外溢出上述语境。
+- 清理：`MeScreen`、`QualityScreen`、`HistoryScreen`、`SpaceScreen`、`LoginScreen`、`AppearanceScreen` 等 §2.5 清单；先在 R0/R2 触及页面同步替换，其余随 R2–R4 页面阶段收敛。**R5 全量 `git grep` 复查结论（2026-12-27，经 2026-12-27 设计审计勘误）**：`feature/**`、`app/**` 业务代码无新增硬编码色/字号/圆角；剩余颜色/字号命中仅白名单 Token 文件（`TingBiliTokens`/`SettingAccentTokens`/`IllustrationTokens`/`Theme`）与文档化例外——`SubtitleStage` 用户可调字幕字号、`PlayerComponents` 歌词标题 `TextAutoSize` 步进参数、`TingBiliPlayingChip` 行高修剪对齐、`KaraokeSweep` 扫字遮罩渐变黑——均非样式写死，不得外溢出上述语境。**圆角现状（2026-12-27 修复后更新）**：`feature/**`、`app/**` 为 0；`core/ui` 共享组件已完成 Token 化（`TingBiliBottomSheet` 28/50→`xxLarge`/`full`、`SettingGroup` 20/10→`xLarge`/`medium`、`TingBiliTrackRow` 16/4→`large`/`extraSmall`、`TingBiliSnackbarHost` 14→12/`medium`，见 §5.6）；**仅余 `TingBiliSlidingSegmentedRow` 3 处变量派生圆角（几何派生，默认 `trackRadius` 建议 `TingBiliShapes.medium`）与 `SHEET_TOP_SHAPE` 结构值未 Token 化**，属文档化例外，不得再称“全仓归零”。
 - 单测：`ThemeTest` 扩展 AMOLED/动态回退；`SettingAccent` 对比度；断点/pane 策略；网格列数纯函数；高频订阅回归（沿用 FIX_PLAN 埋点，仅临时）。
 
 ---
@@ -359,6 +360,8 @@
 | 页面状态 | 默认 / 加载 / 空 / 错误 / 禁用 / 长标题 / 2x / 无封面 / 选中态 |
 | 状态连续 | 旋转/跨断点/折叠：Tab、选中项、右栏、展开、草稿、输入、滚动、播放进度 |
 | 证据 | 控件树 bounds + 关键状态截图（仅 UI 验收时按 `android-device-tester` 视觉验收模式）；记录在 `ADAPTIVE_REFLOW_PLAN.md` §9 |
+
+> **证据口径补注（2026-12-27）**：截至 R5 真机仅覆盖 S 407×904 / H 904×407（rotation1/3）/ fontScale 1.0–2x；M 720、L 1280×800、XL 1600×1000 未有真机/模拟器截图覆盖（仅策略单测与宽度推算），不得当作真机通过；所有涉及 L/XL 的验收项待补测后关闭。
 
 ---
 

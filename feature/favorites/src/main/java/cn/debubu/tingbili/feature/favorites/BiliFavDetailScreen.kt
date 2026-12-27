@@ -4,10 +4,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -152,8 +159,9 @@ class BiliFavDetailViewModel @Inject constructor(
 /**
  * B 站收藏夹详情页（`BiliFavDetailRoute(mediaId, title)`）：
  * - 窄窗 / 2x：保留「收藏夹标题 + 返回」单列 [BiliVideoList]（宽度限 readingMaxWidth 居中）；
- * - 宽窗 L/H：List-Detail —— 页级顶栏「B站收藏 + 返回」，左栏 [BiliFavDirectoryPane]（高亮当前
- *   folderId，来自 [BiliFavoritesViewModel]），右栏 [BiliFavDetailPane]（刷新 + 定位当前）；
+ * - 宽窗 L/H：List-Detail —— 页级顶栏「B站收藏 + 返回 + 刷新（目录 + 当前右栏 + 回顶）」，左栏
+ *   [BiliFavDirectoryPane]（高亮当前 folderId，来自 [BiliFavoritesViewModel]），右栏
+ *   [BiliFavDetailPane]（标题/数量 + 列表 + 定位当前；刷新统一在页级顶栏，右栏不再重复）；
  *   点左栏收藏夹只更新选中并 `bind(newId)`，不 push 路由；初始标题取自路由参数。
  */
 @Composable
@@ -217,7 +225,8 @@ private fun BiliFavDetailSplitScreen(
     detailVm: BiliFavDetailViewModel,
     favoritesVm: BiliFavoritesViewModel,
 ) {
-    LaunchedEffect(Unit) { favoritesVm.load() }
+    // 首次进入/转屏重建都只补一次目录：VM 已加载则跳过，避免重建强制 loading 闪烁/禁用刷新
+    LaunchedEffect(Unit) { favoritesVm.ensureLoaded() }
     // 进入详情时高亮当前收藏夹（路由参数 mediaId）；旋转后 VM 已保留选中，不覆盖用户后续切换
     LaunchedEffect(mediaId) {
         if (favoritesVm.selectedFolderId == null) favoritesVm.selectFolder(mediaId)
@@ -230,6 +239,9 @@ private fun BiliFavDetailSplitScreen(
             favoritesVm.selectFolder(selectedId)
         }
     }
+    val foldersLoading by favoritesVm.loading.collectAsStateWithLifecycle()
+    val detailLoading by detailVm.loading.collectAsStateWithLifecycle()
+    var refreshToken by remember { mutableIntStateOf(0) }
 
     TingBiliScaffold(
         topBar = {
@@ -237,6 +249,18 @@ private fun BiliFavDetailSplitScreen(
                 title = "B站收藏",
                 navigationIcon = { BackNavIcon(onBack = onBack) },
                 compactScrollAway = false,
+                actions = {
+                    IconButton(
+                        onClick = {
+                            favoritesVm.load()
+                            detailVm.load()
+                            refreshToken += 1
+                        },
+                        enabled = !foldersLoading && !detailLoading,
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                    }
+                },
             )
         },
     ) { padding ->
@@ -246,6 +270,7 @@ private fun BiliFavDetailSplitScreen(
                 favoritesVm = favoritesVm,
                 detailVm = detailVm,
                 selectedFolderId = selectedId,
+                refreshToken = refreshToken,
                 fallbackTitle = title.ifBlank { "收藏详情" },
                 onSelectFolder = { favoritesVm.selectFolder(it.id) },
                 onToviewClick = onToviewClick,

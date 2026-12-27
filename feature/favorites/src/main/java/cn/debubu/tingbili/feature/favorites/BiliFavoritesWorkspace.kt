@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,13 +24,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -158,7 +153,6 @@ internal fun BiliFavoritesWorkspace(
                             isPlaying = isPlaying,
                             compact = window.heightCompact,
                             refreshToken = refreshToken,
-                            onRefresh = { detailVm.load() },
                             onRetry = { detailVm.load() },
                             onLoadMore = { detailVm.loadMore() },
                             onItemClick = { onVideoClick(it.bvid) },
@@ -419,7 +413,9 @@ private fun BiliFavoritesEmptyDetail(
         }
         error != null && !hasFolders -> BiliErrorBox(message = error, onRetry = onRetry)
         else -> Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 24.dp + MiniPlayerClearance),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -433,8 +429,9 @@ private fun BiliFavoritesEmptyDetail(
 }
 
 /**
- * B 站收藏夹详情右栏：PaneHeader（收藏夹名 + 数量 + 刷新）+ 视频列表（L 复用 BiliVideoList，
- * H 紧凑 104×58 封面行）+ 分页加载更多 + 空/错/加载态；刷新通过 key 重置列表滚动回顶。
+ * B 站收藏夹详情右栏：PaneHeader（仅收藏夹名 + 数量；刷新统一由页级顶栏提供）+ 视频列表
+ * （L 复用 BiliVideoList，H 紧凑 104×58 封面行）+ 分页加载更多 + 空/错/加载态；
+ * 页级刷新通过 refreshToken 重置列表滚动回顶，行内错误重试仍走 onRetry。
  */
 @Composable
 internal fun BiliFavDetailPane(
@@ -449,14 +446,12 @@ internal fun BiliFavDetailPane(
     currentBvid: String?,
     isPlaying: Boolean,
     compact: Boolean,
-    onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onItemClick: (BiliSpaceVideo) -> Unit,
     modifier: Modifier = Modifier,
     refreshToken: Int = 0,
 ) {
-    var refreshKey by remember(folderId) { mutableIntStateOf(0) }
     val paneTitle = remember(title, count) {
         val base = title.ifBlank { "收藏夹" }
         if (count != null) "$base · $count 个视频" else base
@@ -465,18 +460,6 @@ internal fun BiliFavDetailPane(
         PaneHeader(
             title = paneTitle,
             compact = compact,
-            trailing = {
-                IconButton(
-                    onClick = {
-                        refreshKey += 1
-                        onRefresh()
-                    },
-                    enabled = !loading,
-                    modifier = Modifier.requiredWidth(48.dp).requiredHeight(48.dp),
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                }
-            },
         )
         // 已有列表时刷新/翻页失败：行内提示 + 重试，不清空当前列表
         if (error != null && list.isNotEmpty()) {
@@ -507,7 +490,7 @@ internal fun BiliFavDetailPane(
                     onRetry = onRetry,
                 )
 
-                else -> key(folderId, refreshToken, refreshKey) {
+                else -> key(folderId, refreshToken) {
                     if (compact) {
                         BiliCompactVideoList(
                             list = list,
@@ -548,7 +531,10 @@ private fun BiliCompactVideoList(
     isPlaying: Boolean,
 ) {
     if (list.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(bottom = MiniPlayerClearance),
+            contentAlignment = Alignment.Center,
+        ) {
             Text("该收藏夹暂无视频", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return

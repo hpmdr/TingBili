@@ -36,6 +36,41 @@ class DetailLayoutPolicyTest {
     }
 
     @Test
+    fun `compact height does not force split below two pane minimum widths`() {
+        // 矮窗双栏下限 = paneMinWidth * 2 + 1 = 641dp；600–640 内容宽硬拆每栏不足 320dp
+        assertEquals(PanePolicy.Single, resolveDetailPanePolicy(600.dp, 360.dp, 1f))
+        assertEquals(PanePolicy.Single, resolveDetailPanePolicy(640.dp, 360.dp, 1f))
+        assertEquals(PanePolicy.Single, resolveDetailPanePolicy(640.dp, 360.dp, 2f))
+        assertEquals(PanePolicy.Single, resolveDetailPanePolicy(560.dp, 367.dp, 2f))
+        // 刚好满足两栏最小宽 320/320 的 641dp 仍保持矮窗双栏
+        assertEquals(PanePolicy.CompactSplit, resolveDetailPanePolicy(641.dp, 360.dp, 1f))
+        val boundary = resolveDetailSplitWidths(641.dp, compactHeight = true)
+        assertDp(320f, boundary.left)
+        assertDp(320f, boundary.right)
+        // 现有 H 窗口（824 内容宽 / 904 窗口）行为不变
+        assertEquals(PanePolicy.CompactSplit, resolveDetailPanePolicy(824.dp, 367.dp, 1f))
+        assertEquals(PanePolicy.CompactSplit, resolveDetailPanePolicy(824.dp, 407.dp, 2f))
+    }
+
+    @Test
+    fun `compact height shell window below two pane minimums falls back to single`() {
+        val narrowCompact = AppWindowLayout(
+            widthDp = 600.dp,
+            heightDp = 360.dp,
+            fontScale = 2f,
+            widthClass = WindowWidthClass.Medium,
+            heightCompact = true,
+            panePolicy = PanePolicy.Single,
+        )
+        assertEquals(PanePolicy.Single, resolveDetailPanePolicy(narrowCompact))
+        // 窄窗即使用户强制传壳层 CompactSplit（旧数据）也按本页公式重算为 Single
+        assertEquals(
+            PanePolicy.Single,
+            resolveDetailPanePolicy(narrowCompact.copy(panePolicy = PanePolicy.CompactSplit)),
+        )
+    }
+
+    @Test
     fun `detail policy follows shell conservative single until measured outside compact height`() {
         val unmeasured = AppWindowLayout(
             widthDp = 1280.dp,
@@ -103,18 +138,37 @@ class DetailLayoutPolicyTest {
         assertDp(213.75f, resolveDetailSingleCoverHeight(380.dp, compactHeight = false))
         // 688*9/16=387 > 300 封顶
         assertDp(300f, resolveDetailSingleCoverHeight(688.dp, compactHeight = false))
-        assertDp(108f, resolveDetailSplitCoverHeight(314.dp, 343.dp, compactHeight = true))
+        assertDp(88f, resolveDetailSplitCoverHeight(314.dp, 343.dp, compactHeight = true))
         // 627.45*9/16=352.94；712*0.44=313.28
         assertDp(313.28f, resolveDetailSplitCoverHeight(627.45.dp, 712.dp, compactHeight = false))
     }
 
     @Test
-    fun `H dense font hides stats while L keeps them`() {
+    fun `H dense font hides stats at 1_3x while L keeps them`() {
         assertFalse(shouldShowDetailStats(compactSplit = true, fontScale = 2f, hasStat = true))
         assertFalse(shouldShowDetailStats(compactSplit = true, fontScale = 1.5f, hasStat = true))
-        assertTrue(shouldShowDetailStats(compactSplit = true, fontScale = 1.3f, hasStat = true))
+        // 1.3x 起一并隐藏统计行，守住 H 首屏主按钮可见预算
+        assertFalse(shouldShowDetailStats(compactSplit = true, fontScale = 1.3f, hasStat = true))
+        assertTrue(shouldShowDetailStats(compactSplit = true, fontScale = 1.29f, hasStat = true))
         assertTrue(shouldShowDetailStats(compactSplit = false, fontScale = 2f, hasStat = true))
         assertFalse(shouldShowDetailStats(compactSplit = false, fontScale = 1f, hasStat = false))
+    }
+
+    @Test
+    fun `H compact right pane reserves mini space only when playing`() {
+        assertTrue(shouldReserveMiniPlayerSpace(compactSplit = true, hasCurrentTrack = true))
+        assertFalse(shouldReserveMiniPlayerSpace(compactSplit = true, hasCurrentTrack = false))
+        // L/XL 不缩视口（内容 padding 避让保留大屏密度）
+        assertFalse(shouldReserveMiniPlayerSpace(compactSplit = false, hasCurrentTrack = true))
+
+        // H 真实预留：容器 padding = clearance，contentPadding.bottom=16dp 防双重叠加
+        assertDp(120f, detailRightListOuterBottomPadding(reserveMiniSpace = true, miniPlayerClearance = 120.dp))
+        assertDp(16f, detailRightListContentBottomPadding(reserveMiniSpace = true, miniPlayerClearance = 120.dp))
+        // 无曲目/L/XL：不缩视口，仅内容 padding 避让
+        assertDp(0f, detailRightListOuterBottomPadding(reserveMiniSpace = false, miniPlayerClearance = 120.dp))
+        assertDp(120f, detailRightListContentBottomPadding(reserveMiniSpace = false, miniPlayerClearance = 120.dp))
+        assertDp(12f, detailRightTrailingSpacer(compactSplit = true))
+        assertDp(24f, detailRightTrailingSpacer(compactSplit = false))
     }
 
     @Test

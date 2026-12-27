@@ -66,6 +66,7 @@ fun DetailScreen(
     val pendingIndex by viewModel.pendingIndex.collectAsStateWithLifecycle()
     val focus by viewModel.focus.collectAsStateWithLifecycle()
     val historyPoint by viewModel.historyPoint.collectAsStateWithLifecycle()
+    val hasCurrentTrack by viewModel.hasCurrentTrack.collectAsStateWithLifecycle()
     val related by viewModel.related.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val selectedTab = viewModel.selectedTab
@@ -219,6 +220,7 @@ fun DetailScreen(
                         historyPoint = historyPoint,
                         progressFlow = viewModel.progress,
                         playingTrackFlow = viewModel.playingTrack,
+                        hasCurrentTrack = hasCurrentTrack,
                         related = related,
                         selectedTab = selectedTab,
                         onTabSelected = { viewModel.selectedTab = it },

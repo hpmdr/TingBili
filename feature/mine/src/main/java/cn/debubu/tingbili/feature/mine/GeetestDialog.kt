@@ -15,21 +15,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import cn.debubu.tingbili.core.ui.component.SheetOverlayHost
+import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import org.json.JSONObject
 
 /**
@@ -50,40 +58,71 @@ fun GeetestDialog(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val html = remember(gt, challenge) { buildGeetestHtml(gt, challenge) }
 
-    // 与页面同窗口的居中弹层：矮窗自动限高，取消固定可见，WebView 按剩余高度自适应
-    SheetOverlayHost(onDismiss = onCancel, centered = true) {
+    // 与页面同窗口的居中弹层（无拖拽手柄）：标题与取消行固定，
+    // 错误行 + WebView 共享剩余高度预算，WebView 高度按剩余空间自适应；
+    // 极小窗/大字体/IME 挤压时中段可滚动兜底，取消按钮不被裁切。
+    SheetOverlayHost(onDismiss = onCancel, centered = true, showHandle = false) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val webHeight = (maxHeight - 148.dp).coerceIn(140.dp, 400.dp)
+            val boundedHeight = constraints.hasBoundedHeight
+            val density = LocalDensity.current
+            var errorHeightPx by remember { mutableIntStateOf(0) }
+            val errorHeight = if (error == null) {
+                0.dp
+            } else {
+                with(density) { errorHeightPx.toDp() }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .padding(
+                        horizontal = TingBiliDimens.space5,
+                        vertical = TingBiliDimens.space4,
+                    ),
             ) {
                 Text(
                     text = "安全验证",
                     style = MaterialTheme.typography.titleLarge,
                 )
-                error?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                var webView by remember { mutableStateOf<WebView?>(null) }
-                DisposableEffect(Unit) {
-                    onDispose {
-                        webView?.destroy()
-                        webView = null
-                    }
-                }
-                AndroidView(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(webHeight),
-                    factory = { ctx ->
+                        .then(if (boundedHeight) Modifier.weight(1f, fill = false) else Modifier),
+                ) {
+                    val webHeight = resolveGeetestWebHeight(
+                        availableHeight = maxHeight,
+                        errorHeight = errorHeight,
+                        spacing = TingBiliDimens.space1,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxHeight)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        error?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { size -> errorHeightPx = size.height }
+                                    .padding(top = TingBiliDimens.space1),
+                            )
+                        }
+                        Spacer(Modifier.height(TingBiliDimens.space1))
+                        var webView by remember { mutableStateOf<WebView?>(null) }
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                webView?.destroy()
+                                webView = null
+                            }
+                        }
+                        AndroidView(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(webHeight),
+                            factory = { ctx ->
                         WebView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -147,12 +186,14 @@ fun GeetestDialog(
                             )
                             loadDataWithBaseURL("https://passport.bilibili.com", html, "text/html", "UTF-8", null)
                         }.also { webView = it }
-                    },
-                )
+                            },
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = TingBiliDimens.space2),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -167,6 +208,22 @@ fun GeetestDialog(
         }
     }
 }
+
+private val GEETEST_WEB_MIN_HEIGHT = 140.dp
+private val GEETEST_WEB_MAX_HEIGHT = 400.dp
+
+/**
+ * 极验 WebView 高度：按中段可用高度减去错误行与间距后的剩余空间自适应，
+ * 限制在 140–400dp；高度不足时由外层滚动兜底（不再写死 148dp 预留）。
+ */
+internal fun resolveGeetestWebHeight(
+    availableHeight: Dp,
+    errorHeight: Dp,
+    spacing: Dp,
+): Dp = (availableHeight - errorHeight - spacing).coerceIn(
+    GEETEST_WEB_MIN_HEIGHT,
+    GEETEST_WEB_MAX_HEIGHT,
+)
 
 // 注意：构造参数绝不能与方法同名——Kotlin 里 onMessage(msg) 会优先解析成
 // 方法自身的递归调用（而不是参数 lambda），之前因此 StackOverflow，桥直接死亡。

@@ -305,7 +305,8 @@ private fun CompactTopBar(
         IconButton(onClick = actions.onMoreClick) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
-                contentDescription = "播放设置",
+                // 实际打开「更多操作」弹层，与顶栏/设计规范「更多」一致
+                contentDescription = "更多",
             )
         }
     }

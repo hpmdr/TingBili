@@ -17,6 +17,7 @@ import cn.debubu.tingbili.core.media.PlayerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -138,6 +139,10 @@ class FavoriteFolderViewModel @Inject constructor(
     private val _startingPlay = MutableStateFlow(false)
     private val _pendingIndex = MutableStateFlow<Int?>(null)
 
+    // 起播任务与代次：切夹取消旧取轨任务，旧任务 finally 不得清掉新任务状态
+    private var playJob: Job? = null
+    private var playGeneration = 0
+
     val startingPlay: StateFlow<Boolean> =
         combine(_startingPlay, player.state) { starting, s -> starting || s.isLoading }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -194,11 +199,23 @@ class FavoriteFolderViewModel @Inject constructor(
     fun openFolder(id: Long) {
         if (id <= 0L || activeFolderId.value == id) return
         activeFolderId.value = id
-        _pendingIndex.value = null
+        cancelPendingPlay()
         showRename = false
         renameDraft = ""
         showDelete = false
         removeTarget = null
+    }
+
+    /**
+     * 取消旧夹的取轨/起播任务并复位「准备中」：切夹后旧夹结果不得落地，
+     * 也不能让旧任务占着 startingPlay 阻塞新夹起播。
+     */
+    private fun cancelPendingPlay() {
+        playGeneration += 1
+        playJob?.cancel()
+        playJob = null
+        _startingPlay.value = false
+        _pendingIndex.value = null
     }
 
     fun consumeMessage() {
@@ -209,13 +226,15 @@ class FavoriteFolderViewModel @Inject constructor(
         if (_startingPlay.value) return
         val activeId = activeFolderId.value
         if (activeId <= 0L) return
-        viewModelScope.launch {
-            _pendingIndex.value = startIndex
-            _startingPlay.value = true
+        playJob?.cancel()
+        val generation = ++playGeneration
+        _pendingIndex.value = startIndex
+        _startingPlay.value = true
+        playJob = viewModelScope.launch {
             try {
                 val entities = repo.getTracks(activeId)
-                // 切夹竞态：加载期间若已切到别的夹，放弃旧夹起播
-                if (activeFolderId.value != activeId) return@launch
+                // 切夹竞态：加载期间若已切到别的夹（或已被新起播顶替），放弃旧夹起播
+                if (activeFolderId.value != activeId || generation != playGeneration) return@launch
                 if (entities.isEmpty()) {
                     _message.value = "暂无内容"
                     return@launch
@@ -229,8 +248,12 @@ class FavoriteFolderViewModel @Inject constructor(
                     sourceFolderId = activeId,
                 )
             } finally {
-                _startingPlay.value = false
-                _pendingIndex.value = null
+                // 只有当前任务才负责收尾：旧任务被取消/顶替后不得复位新任务状态
+                if (generation == playGeneration) {
+                    _startingPlay.value = false
+                    _pendingIndex.value = null
+                    playJob = null
+                }
             }
         }
     }

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -64,7 +65,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import kotlinx.coroutines.launch
+
+/** 底部表顶部圆角（Shape Scale 仅定义全圆角，底边保持直角）。 */
+private val SHEET_TOP_SHAPE = RoundedCornerShape(
+    topStart = TingBiliShapes.xxLarge.topStart,
+    topEnd = TingBiliShapes.xxLarge.topEnd,
+    bottomEnd = CornerSize(0),
+    bottomStart = CornerSize(0),
+)
 
 /**
  * 让当前窗口（弹窗是独立 Dialog 窗口、与 Activity 窗口的状态栏设置互不相通）
@@ -102,7 +112,8 @@ fun findActivity(context: Context): Activity? {
  * 页内底部浮层外壳：与宿主页面同窗口（不新开窗口），故宿主的沉浸状态栏策略
  * 全程有效、不会闪。横竖屏共用同一容器：底部锚定、宽最大 640dp（M3 底部弹窗规范）、
  * 高不超过窗口减 56dp（规范 top margin）、拖拽手柄下拉关闭、点遮罩/返回关闭。
- * [centered]=true 时改为居中面板（阻塞提示类），四角圆角、宽最大 480dp。
+ * [centered]=true 时改为居中面板（阻塞提示类），四角圆角、宽最大 560dp
+ * （实际宽 = min(560dp, 可用宽 - 左右共 48dp)）、高不超过窗口减 32dp。
  * 内容超高时由内容自身的高上限+滚动兜底，正常尺寸下靠排布装得下、不滚。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,7 +145,8 @@ fun SheetOverlayHost(
                 ) { onDismiss() },
         )
         val panelMaxHeight = (maxHeight - if (centered) 32.dp else 56.dp).coerceAtLeast(160.dp)
-        val panelMaxWidth = if (centered) 480.dp else 640.dp
+        // 居中弹层统一上限 560dp（实际宽 = min(560dp, 可用宽-48dp)）；底部表维持 640dp
+        val panelMaxWidth = if (centered) 560.dp else 640.dp
         val hostMaxWidth = maxWidth
         Box(
             modifier = Modifier
@@ -143,20 +155,24 @@ fun SheetOverlayHost(
                 .padding(horizontal = if (centered) 24.dp else 0.dp),
             contentAlignment = if (centered) Alignment.Center else Alignment.BottomCenter,
         ) {
+            val panelShape = if (centered) TingBiliShapes.xxLarge else SHEET_TOP_SHAPE
+            // 居中：先限最大宽再 fillMaxWidth，父宽≥560 收在 560、父宽<560 收缩为可用宽；
+            // 非居中底部表保持原 fraction + 640dp 夹取逻辑不变
+            val panelWidthModifier = if (centered) {
+                Modifier.widthIn(max = panelMaxWidth).fillMaxWidth()
+            } else {
+                Modifier
+                    .fillMaxWidth((panelMaxWidth / hostMaxWidth).coerceIn(0f, 1f))
+                    .widthIn(max = panelMaxWidth)
+            }
             Surface(
-                shape = if (centered) {
-                    RoundedCornerShape(28.dp)
-                } else {
-                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                },
+                shape = panelShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shadowElevation = 8.dp,
-                modifier = Modifier
-                    .fillMaxWidth(if (centered) 1f else (panelMaxWidth / hostMaxWidth).coerceIn(0f, 1f))
-                    .widthIn(max = panelMaxWidth)
+                modifier = panelWidthModifier
                     .heightIn(max = panelMaxHeight)
                     .graphicsLayer { translationY = slideY.value }
-                    .clip(if (centered) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+                    .clip(panelShape),
             ) {
                 Column(modifier = Modifier.heightIn(max = panelMaxHeight)) {
                     if (showHandle) {
@@ -192,7 +208,7 @@ fun SheetOverlayHost(
                                 modifier = Modifier
                                     .width(32.dp)
                                     .height(4.dp)
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(TingBiliShapes.full)
                                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
                             )
                         }

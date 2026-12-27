@@ -63,6 +63,7 @@ internal fun DetailContent(
     historyPoint: HistoryPoint?,
     progressFlow: StateFlow<Map<String, HistoryEntity>>,
     playingTrackFlow: StateFlow<PlayingTrack?>,
+    hasCurrentTrack: Boolean,
     related: RelatedUiState,
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
@@ -86,6 +87,8 @@ internal fun DetailContent(
     val compactHeight = LocalCompactHeight.current
     val split = panePolicy != PanePolicy.Single
     val compactSplit = panePolicy == PanePolicy.CompactSplit
+    // H 紧凑右栏：仅当前确有播放曲目（mini 可见）时真实预留底部空间；L/XL 保持内容 padding 避让
+    val reserveMiniSpace = shouldReserveMiniPlayerSpace(compactSplit, hasCurrentTrack)
     // 头部重活只随 video 变：progress 每秒推，组合内 SDF/format 每秒跑纯属浪费
     val coverUrl = remember(video.pic, imageFormat) {
         video.pic.takeIf { it.isNotBlank() }?.biliImage(BiliImageVariant.LargeCover, imageFormat)
@@ -183,6 +186,7 @@ internal fun DetailContent(
                             info = info,
                             actions = actions,
                             coverHeight = coverHeight,
+                            compactSplit = compactSplit,
                             refreshing = refreshing,
                             listState = splitLeftListState,
                         )
@@ -193,6 +197,7 @@ internal fun DetailContent(
                             related = related,
                             selectedTab = selectedTab,
                             compactSplit = compactSplit,
+                            reserveMiniSpace = reserveMiniSpace,
                             startingPlay = startingPlay,
                             pendingIndex = pendingIndex,
                             focus = focus,
@@ -296,6 +301,7 @@ private fun DetailSplitLeftPane(
     info: DetailInfoState,
     actions: DetailInfoActions,
     coverHeight: Dp,
+    compactSplit: Boolean,
     refreshing: Boolean,
     listState: LazyListState,
 ) {
@@ -310,7 +316,12 @@ private fun DetailSplitLeftPane(
                 bottom = MiniPlayerClearance,
             ),
         ) {
-            detailInfoItems(info = info, actions = actions, coverHeight = coverHeight)
+            detailInfoItems(
+                info = info,
+                actions = actions,
+                coverHeight = coverHeight,
+                compactSplit = compactSplit,
+            )
             item(key = "leftTrailingSpacer") { Spacer(Modifier.height(24.dp)) }
         }
         if (refreshing) {
@@ -329,6 +340,7 @@ private fun DetailSplitRightPane(
     related: RelatedUiState,
     selectedTab: Int,
     compactSplit: Boolean,
+    reserveMiniSpace: Boolean,
     startingPlay: Boolean,
     pendingIndex: Int?,
     focus: DetailFocus?,
@@ -346,12 +358,24 @@ private fun DetailSplitRightPane(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            // H + 有播放曲目：真实缩小列表视口让任意滚动位置都停在浮动 mini 上方；
+            // 此时 contentPadding.bottom 只留 16dp 防双重叠加。L/XL 或 mini 不可见时保持内容 padding 避让。
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    bottom = detailRightListOuterBottomPadding(
+                        reserveMiniSpace = reserveMiniSpace,
+                        miniPlayerClearance = MiniPlayerClearance,
+                    )
+                ),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                bottom = MiniPlayerClearance,
+                bottom = detailRightListContentBottomPadding(
+                    reserveMiniSpace = reserveMiniSpace,
+                    miniPlayerClearance = MiniPlayerClearance,
+                ),
             ),
         ) {
             stickyHeader {
@@ -381,7 +405,9 @@ private fun DetailSplitRightPane(
                     onRetryRelated = onRetryRelated,
                 )
             }
-            item(key = "rightTrailingSpacer") { Spacer(Modifier.height(24.dp)) }
+            item(key = "rightTrailingSpacer") {
+                Spacer(Modifier.height(detailRightTrailingSpacer(compactSplit)))
+            }
         }
         if (showLocateCurrent) {
             TingBiliLocateCurrentButton(

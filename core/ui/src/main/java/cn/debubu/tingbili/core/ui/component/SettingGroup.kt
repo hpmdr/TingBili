@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -35,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 
 /**
  * 设置页通用分组组件：品牌化卡片 + Material 3 行语义。
@@ -62,7 +62,7 @@ fun SettingsGroup(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = TingBiliShapes.xLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -105,7 +105,7 @@ fun SettingRow(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(TingBiliShapes.medium)
                 .background(accentColors.background),
             contentAlignment = Alignment.Center,
         ) {
@@ -189,7 +189,7 @@ fun SettingSwitchRow(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(TingBiliShapes.medium)
                 .background(accentColors.background),
             contentAlignment = Alignment.Center,
         ) {
@@ -276,7 +276,7 @@ fun SettingSliderRow(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(TingBiliShapes.medium)
                     .background(accentColors.background),
                 contentAlignment = Alignment.Center,
             ) {

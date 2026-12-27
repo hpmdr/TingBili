@@ -54,6 +54,8 @@ fun FavoritesScreen(
     onBvClick: (String) -> Unit,
     onBiliClick: () -> Unit,
     onPlayNavigate: () -> Unit = {},
+    /** Pager 当前页可见且未在滑动；离屏预组合页为 false，不参与跨断点自动进详情 */
+    isActive: Boolean = true,
     vm: FavoritesViewModel = hiltViewModel(),
     folderVm: FavoriteFolderViewModel = hiltViewModel(),
 ) {
@@ -75,6 +77,23 @@ fun FavoritesScreen(
     val manualCount = folders.count { !it.folder.isDefault }
     val bvCount = entries.count { it.bv != null }
     val resolvedSelectedId = resolveFavoritesSelectedFolderId(vm.selectedFolderId, folders)
+
+    // 跨断点裁决：只有曾在当前 Tab 活跃+RESUMED 见过 L/H 双栏，折叠到单栏时才自动进入收藏夹详情一次；
+    // 离屏 Tab/被详情页覆盖期间旋转不补推，未加载完/排序/无有效选中不跳转，重组不重复 push。
+    CollapseAutoOpenEffect(
+        split = split,
+        active = isActive,
+        onCollapsed = {
+            val targetId = favoriteAutoOpenTarget(
+                split = split,
+                loaded = loaded,
+                sortMode = sortMode,
+                selectedId = resolvedSelectedId,
+                folders = folders,
+            )
+            if (targetId != null) onFolderClick(targetId)
+        },
+    )
 
     var menuOpen by remember { mutableStateOf(false) }
 

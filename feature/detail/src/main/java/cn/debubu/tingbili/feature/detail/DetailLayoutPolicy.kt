@@ -12,8 +12,8 @@ import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
  *
  * - 断点只按内容区宽/窗口高/fontScale，不看方向/设备类型；
  * - L（≥840 且高 ≥480）55/45 双栏，min 420/400，XL 居中 1320（左 ≤760、右 ≤560）；
- * - H（高 <480 宽 ≥600）42/58 双栏，min 320；播放/详情按 §7-3 始终可双栏，
- *   2x 时压缩次要信息（隐藏统计行）而不是回退单列；
+ * - H（高 <480 宽 ≥600）42/58 双栏，min 320；播放/详情按 §7-3 始终可双栏（仍须两栏
+ *   满足 min 320），fontScale ≥1.3 时压缩次要信息（隐藏统计行）而不是回退单列；
  * - S/M 或宽不足单列，M 封顶 720。
  */
 
@@ -30,7 +30,7 @@ private val REGULAR_MIN_RIGHT = 400.dp
 private val REGULAR_MAX_LEFT = 760.dp
 private val REGULAR_MAX_RIGHT = 560.dp
 private val COMPACT_MIN_PANE = 320.dp
-private val COMPACT_COVER_HEIGHT = 108.dp
+private val COMPACT_COVER_HEIGHT = 88.dp
 private val SINGLE_COMPACT_COVER_HEIGHT = 124.dp
 private val SINGLE_COVER_MAX_HEIGHT = 300.dp
 private const val SPLIT_COVER_MAX_VIEWPORT_FRACTION = 0.44f
@@ -38,14 +38,15 @@ private const val H_DENSE_FONT_SCALE_THRESHOLD = 1.3f
 
 /**
  * 详情页分栏判定：视频详情按用户确认的 §7-3「始终可双栏」，H（矮窗）在 2x 下也保持双栏
- * （左栏压缩次要信息/可滚），故 `alwaysSplitInCompactHeight = true`。
+ * （左栏压缩次要信息/可滚）。但「始终可双栏」仍以两栏都能满足 [TingBiliDimens.paneMinWidth]
+ * 为前提：内容宽 600–640dp 的矮窗若硬拆双栏，每栏只有约 280–320dp，宁可按内容宽回退单列。
  */
 internal fun resolveDetailPanePolicy(widthDp: Dp, heightDp: Dp, fontScale: Float): PanePolicy =
     resolvePanePolicy(
         widthDp = widthDp,
         heightDp = heightDp,
         fontScale = fontScale,
-        alwaysSplitInCompactHeight = true,
+        alwaysSplitInCompactHeight = widthDp >= TingBiliDimens.paneMinWidth * 2f + 1.dp,
     )
 
 /**
@@ -106,7 +107,7 @@ internal fun resolveDetailSingleCoverHeight(contentWidth: Dp, compactHeight: Boo
     return (contentWidth * 9f / 16f).coerceIn(0.dp, SINGLE_COVER_MAX_HEIGHT)
 }
 
-/** 双栏封面高度：H 压到 108dp 居中；L 按 16:9 自适应且封顶约 44% 视口高。 */
+/** 双栏封面高度：H 压到 88dp 居中（保证首屏播放/收藏按钮完整可见）；L 按 16:9 自适应且封顶约 44% 视口高。 */
 internal fun resolveDetailSplitCoverHeight(
     paneContentWidth: Dp,
     viewportHeight: Dp,
@@ -119,10 +120,34 @@ internal fun resolveDetailSplitCoverHeight(
 }
 
 /**
- * 统计行显示策略：H 双栏 + 大字体（>1.3x）作为次要信息收起，优先保证标题/UP/操作在首屏可读。
+ * 统计行显示策略：H 双栏 + 大字体（≥1.3x）作为次要信息收起，优先保证标题/UP/操作在首屏可读。
+ * 1.3x 已与标题两行/UP 一行同档，一并隐藏统计行以守住首屏按钮可见预算。
  */
 internal fun shouldShowDetailStats(compactSplit: Boolean, fontScale: Float, hasStat: Boolean): Boolean =
-    hasStat && !(compactSplit && fontScale > H_DENSE_FONT_SCALE_THRESHOLD)
+    hasStat && !(compactSplit && fontScale >= H_DENSE_FONT_SCALE_THRESHOLD)
+
+/**
+ * H 紧凑右栏是否真实为浮动 mini 预留视口高度：
+ * 仅 H 双栏且当前确有播放曲目（壳层 mini 可见）时预留；L/XL 保持内容 padding 避让，不缩视口。
+ */
+internal fun shouldReserveMiniPlayerSpace(compactSplit: Boolean, hasCurrentTrack: Boolean): Boolean =
+    compactSplit && hasCurrentTrack
+
+/** 右栏 LazyColumn 外层底部 padding：真实预留时缩视口，避免任意滚动位置被浮动 mini 覆盖。 */
+internal fun detailRightListOuterBottomPadding(reserveMiniSpace: Boolean, miniPlayerClearance: Dp): Dp =
+    if (reserveMiniSpace) miniPlayerClearance else 0.dp
+
+/**
+ * 右栏 LazyColumn contentPadding.bottom：
+ * 真实预留时只留 16dp 呼吸位（容器已按 MiniPlayerClearance 缩视口，避免双重叠加）；
+ * L/XL 未缩视口时继续用 MiniPlayerClearance 让末项可滚到 mini 上方。
+ */
+internal fun detailRightListContentBottomPadding(reserveMiniSpace: Boolean, miniPlayerClearance: Dp): Dp =
+    if (reserveMiniSpace) 16.dp else miniPlayerClearance
+
+/** 右栏列表末尾 spacer：H 紧凑可缩为 12dp，L/XL 保持 24dp。 */
+internal fun detailRightTrailingSpacer(compactSplit: Boolean): Dp =
+    if (compactSplit) 12.dp else 24.dp
 
 /** 主按钮文案：与旧逻辑一致（准备中/正在播放/继续播放/播放全部/播放）。 */
 internal fun detailPlayButtonLabel(

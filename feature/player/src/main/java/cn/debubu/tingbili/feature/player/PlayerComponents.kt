@@ -292,7 +292,8 @@ internal fun PlayerTopBar(
         ) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
-                contentDescription = "播放设置",
+                // 实际打开「更多操作」弹层（刷新/详情/字幕设置/播放封面/设置入口等），非直接进播放设置页
+                contentDescription = "更多",
             )
         }
     }
@@ -578,7 +579,7 @@ private fun PlaybackProgressBar(
     val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 自绘进度线：视觉线仍为 3dp 细线（常态贴底 5dp、紧凑居中），
+        // 自绘进度线：视觉线仍为 3dp 细线（全模式统一贴底 5dp，上方留白给紧凑时间文字），
         // 但可点/可拖区域统一为 48dp 无障碍最小触摸目标（透明区不改视觉线高度）。
         val canSeek = enabled && safeDuration > 0L
         Box(
@@ -618,9 +619,10 @@ private fun PlaybackProgressBar(
                 },
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                // 细线风：与 mini 播放器顶部的 2.dp 进度线统一，无常驻圆点
-                // 常态时间在下方，线取底部 5dp；紧凑时时间与线同行，线居中
-                val centerY = if (compact) size.height / 2f else size.height - 5.dp.toPx()
+                // 细线风：与 mini 播放器顶部的 2.dp 进度线统一，无常驻圆点。
+                // 线统一贴底 5dp：不必让时间文字与进度线叠在同一高度（叠层会盖住起点附近的已播段），
+                // 紧凑时时间文字放在线上方同一 48dp 触摸盒内，整模块高度不变。
+                val centerY = size.height - 5.dp.toPx()
                 val baseHeight = 3.dp.toPx()
                 val buffered = bufferedRatio.coerceAtLeast(shownRatio).coerceIn(0f, 1f)
 
@@ -652,16 +654,15 @@ private fun PlaybackProgressBar(
                 }
             }
             if (compact) {
-                // 紧凑：时间与进度线同行两端（衬底色盖住线段），整模块只占触摸盒一个高度
+                // 紧凑：时间文字放进度线上方（不铺底色、不叠线），整模块仍只占 48dp 触摸盒一个高度，
+                // 已播段（起点附近即使只有十几 dp）也始终完整可见。
                 Row(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 每端文字自带surface底盖住身后线段，中段线条照常可见；
-                    // 左侧 Box 吃剩余宽度（透明），内部文字只按自身宽度铺底并单行省略，
-                    // 避免整段剩余宽度被底色盖住导致中间进度线消失，也避免与右侧时间重叠。
+                    // 左侧 Box 吃剩余宽度，内部文字单行省略，避免与右侧时间重叠。
                     Box(modifier = Modifier.weight(1f)) {
                         Text(
                             text = formatMs(shownPositionMs) + " / " + formatMs(durationMs),
@@ -670,9 +671,7 @@ private fun PlaybackProgressBar(
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .background(MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.align(Alignment.CenterStart),
                         )
                     }
                     Text(
@@ -681,7 +680,6 @@ private fun PlaybackProgressBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
                     )
                 }
             }

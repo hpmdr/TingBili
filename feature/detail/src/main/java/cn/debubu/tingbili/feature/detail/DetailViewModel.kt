@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -180,6 +181,19 @@ class DetailViewModel @Inject constructor(
     val progress: StateFlow<Map<String, HistoryEntity>> = historyRepository.observeByBvid(bvid)
         .map { list -> list.latestPerTrack() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /**
+     * 当前是否有队列曲目（决定壳层浮动 mini 播放条是否可见）；只随「有无曲」变化，
+     * 进度 tick 不触发发射。宽屏详情 H 右栏据此真实预留底部空间。
+     */
+    val hasCurrentTrack: StateFlow<Boolean> = player.state
+        .map { it.currentTrack != null }
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            player.state.value.currentTrack != null,
+        )
 
     /**
      * 当前队列曲目（键 + 整秒进度 + 是否真播）：只认来源——队列来自本 BV 才非空，

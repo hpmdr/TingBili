@@ -1,7 +1,6 @@
 package cn.debubu.tingbili.core.ui.component
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -10,6 +9,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 
 /**
  * 全局 Snackbar 宿主。
@@ -25,7 +25,8 @@ fun TingBiliSnackbarHost(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
+    // 设计系统 §4.2：14dp 归并到最近的 Shape Scale 标准 medium(12dp)
+    val shape = TingBiliShapes.medium
     SnackbarHost(
         hostState = hostState,
         modifier = modifier.shadow(6.dp, shape, clip = false),
