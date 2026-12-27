@@ -240,6 +240,19 @@ private fun PlayerSidePaneInfo(
             .verticalScroll(rememberScrollState())
             .padding(top = 12.dp, bottom = 24.dp),
     ) {
+        // 播放信息在首段（2026-12-27 用户反馈纠正）：点「信息」首屏须见播放信息本身；
+        // 倍速/音质区段下移（底部键仍可直接开弹层调速/换档，不靠本页滚动找入口）
+        PlaybackInfoSheetContent(
+            info = pipelineInfo,
+            hasTrack = trackUi.track != null,
+            statusText = playbackInfoStatusText(
+                hasTrack = trackUi.track != null,
+                isLoading = trackUi.isLoading,
+                isPlaying = trackUi.isPlaying,
+            ),
+            showTitle = true,
+        )
+        Spacer(Modifier.height(12.dp))
         // 倍速区：复用倍速弹层内容（inline 无自带滚动/无「完成」键；底部键仍开弹层，两处同源）。
         // 右侧避让 44dp：收起箭头浮动右上角会压住头部倍速读数（真机截图确认）
         Box(modifier = Modifier.padding(end = 44.dp)) {
@@ -276,17 +289,5 @@ private fun PlayerSidePaneInfo(
                 onLoginClick = actions.onLoginClick,
             )
         }
-        Spacer(Modifier.height(20.dp))
-        PlaybackInfoSheetContent(
-            info = pipelineInfo,
-            hasTrack = trackUi.track != null,
-            statusText = playbackInfoStatusText(
-                hasTrack = trackUi.track != null,
-                isLoading = trackUi.isLoading,
-                isPlaying = trackUi.isPlaying,
-            ),
-            // 面板内已有区段标题，不再重复居中标题
-            showTitle = false,
-        )
     }
 }
