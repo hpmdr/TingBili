@@ -141,7 +141,7 @@ fun FavoriteFolderCard(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.width(80.dp).aspectRatio(16f / 9f)) {
+            Box(modifier = Modifier.width(136.dp).aspectRatio(16f / 9f)) {
                 FavoriteCover(
                     cover = summary.firstCover,
                     isDefault = folder.isDefault,
@@ -270,7 +270,7 @@ fun BvFavoriteCard(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.width(80.dp).aspectRatio(16f / 9f)) {
+            Box(modifier = Modifier.width(136.dp).aspectRatio(16f / 9f)) {
                 FavoriteCover(
                     cover = favorite.cover,
                     isDefault = false,

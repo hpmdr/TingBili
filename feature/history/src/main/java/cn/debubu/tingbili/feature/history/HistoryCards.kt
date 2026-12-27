@@ -58,7 +58,7 @@ import java.util.Date
 import java.util.Locale
 
 /** 单列卡片行封面宽（16:9 ≈ 120×68，控宽以给 2x 标题留空间）。 */
-private val HistoryRowCoverWidth = 120.dp
+private val HistoryRowCoverWidth = 136.dp
 /** H 紧凑卡片封面宽（16:9 ≈ 104×58）。 */
 private val HistoryCompactCoverWidth = 104.dp
 private const val HISTORY_MUTED_ALPHA = 0.55f
