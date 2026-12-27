@@ -66,6 +66,8 @@ internal data class PlayerLayoutActions(
     val onLoginClick: () -> Unit,
     val onEnterLyricFullscreen: () -> Unit,
     val onExitLyricFullscreen: () -> Unit,
+    /** 横屏右上角关闭：非歌词页时点此回歌词页（歌词页该位置仍是字幕轨名） */
+    val onCloseSidePage: () -> Unit = {},
 )
 
 internal enum class PlayerLayoutMode {
@@ -294,6 +296,7 @@ fun PlayerScreen(
                 onLoginClick = onLoginClick,
                 onEnterLyricFullscreen = { vm.lyricFullscreen = true },
                 onExitLyricFullscreen = { vm.lyricFullscreen = false },
+                onCloseSidePage = { vm.sidePaneTab = PlayerSidePaneTab.LYRICS },
             )
             // 返回键优先级（2026-12-27 用户定）：
             // 弹层（SheetOverlayHost 后组合优先）→ 右栏非歌词页回歌词 → 退页

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.Icons
@@ -104,7 +105,12 @@ internal fun PlayerCompactLandscapeLayout(
             .playerSafeInsetsPadding()
             .padding(horizontal = 16.dp),
     ) {
-        CompactTopBar(headerTitle = headerTitle, lyrUi = lyrUi, actions = actions)
+        CompactTopBar(
+            headerTitle = headerTitle,
+            lyrUi = lyrUi,
+            actions = actions,
+            sideTab = vm.sidePaneTab,
+        )
         // 两分栏以封面为基准（用户2026-12-25纠正）：封面占左侧剩余垂直高度，按16:9由高度反推宽度；
         // 左栏宽度由此确定，右栏字幕用剩余横向空间；所有图标固定尺寸不缩放
         BoxWithConstraints(
@@ -225,8 +231,10 @@ private fun CompactTopBar(
     headerTitle: String,
     lyrUi: PlayerViewModel.LyricUiState,
     actions: PlayerLayoutActions,
+    /** 右栏当前页：非歌词页时原字幕位改关闭按钮回歌词（2026-12-27 用户定）；窄单列传 null 保持原样 */
+    sideTab: PlayerSidePaneTab? = null,
 ) {
-    // 顶栏：返回 + 标题 + CC字幕切换 + 更多（横屏不放全屏字幕入口；UP主挪到左栏P名下）
+    // 顶栏：返回 + 标题 + 右侧状态位 + 更多（横屏不放全屏字幕入口；UP主挪到左栏P名下）
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = actions.onBack) {
             Icon(
@@ -242,45 +250,55 @@ private fun CompactTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        // 与竖屏字幕卡头同款：CC图标 + 当前轨道名（轨道名自带语言与（AI）标注）+ 多轨时SwapHoriz提示可切换
-        val canSwitchSubtitle =
-            lyrUi.subtitleLoadState == SubtitleLoadState.Ready &&
-                lyrUi.subtitleTracks.size > 1
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = if (canSwitchSubtitle) {
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .widthIn(min = 48.dp)
-                    .clip(TingBiliShapes.small)
-                    .clickable { actions.onSwitchSubtitle() }
-                    .semantics { contentDescription = "切换字幕" }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            } else {
-                Modifier
-            },
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ClosedCaption,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = lyrUi.subtitleLabel ?: "字幕",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-            if (canSwitchSubtitle) {
-                Spacer(Modifier.width(2.dp))
+        if (sideTab != null && sideTab != PlayerSidePaneTab.LYRICS) {
+            // 非歌词页：原字幕切换位改关闭按钮，点一下回歌词/字幕页（与返回键、底部按钮同一语义）
+            IconButton(onClick = actions.onCloseSidePage) {
                 Icon(
-                    imageVector = Icons.Default.SwapHoriz,
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "关闭并返回歌词",
+                )
+            }
+        } else {
+            // 与竖屏字幕卡头同款：CC图标 + 当前轨道名（轨道名自带语言与（AI）标注）+ 多轨时SwapHoriz提示可切换
+            val canSwitchSubtitle =
+                lyrUi.subtitleLoadState == SubtitleLoadState.Ready &&
+                    lyrUi.subtitleTracks.size > 1
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = if (canSwitchSubtitle) {
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 48.dp)
+                        .clip(TingBiliShapes.small)
+                        .clickable { actions.onSwitchSubtitle() }
+                        .semantics { contentDescription = "切换字幕" }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                } else {
+                    Modifier
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ClosedCaption,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = lyrUi.subtitleLabel ?: "字幕",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+                if (canSwitchSubtitle) {
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Default.SwapHoriz,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
         Spacer(Modifier.width(4.dp))

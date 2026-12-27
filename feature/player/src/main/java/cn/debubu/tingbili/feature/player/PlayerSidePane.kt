@@ -232,6 +232,7 @@ private fun PlayerSidePaneChapters(
         onSelect = vm::playAt,
         fillHeight = true,
         compact = compact,
+        hideRowMeta = compact,
         modifier = Modifier.fillMaxSize(),
     )
 }

@@ -889,6 +889,8 @@ internal fun ChapterQueueContent(
     listMaxHeight: androidx.compose.ui.unit.Dp = 420.dp,
     /** 窄栏/横屏右栏紧凑模式（默认 false 保持底部弹层原样）：隐藏来源胶囊与「点击切换」，控制行可换行。 */
     compact: Boolean = false,
+    /** 横屏紧凑行：隐藏每行合集副标题（横屏右栏宽、矮窗高紧，重复合集名占行高且截断）；竖屏/宽窗面板保持原样。 */
+    hideRowMeta: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     // 当前项完整可见时不显示「定位当前」；滚出可视区后才出现
@@ -918,6 +920,8 @@ internal fun ChapterQueueContent(
         // compact（H 右栏）/ 窄栏（<360dp，如 840 窗 L 右栏）/ 2x 字体：头部收紧并用 FlowRow 换行，
         // 避免 300dp 右栏 + 2x 时来源胶囊/「点击切换」把标题与控制条挤爆。
         val dense = compact || maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.5f
+        // 横屏右栏（compact 且够宽）：控制行同高占满一行；窄栏（如 840 窗 L 右栏 <360dp）仍 FlowRow 换行
+        val wideCompactRow = compact && maxWidth >= 380.dp
         @Composable
         fun orderGroup(denseStyle: Boolean) {
             Row(
@@ -1055,13 +1059,26 @@ internal fun ChapterQueueContent(
                 }
                 Spacer(Modifier.height(if (dense) 8.dp else 12.dp))
                 if (dense) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        orderGroup(true)
-                        modeButton(Modifier, true)
+                    if (wideCompactRow) {
+                        // 横屏右栏：正序组与播放模式同高占满一行（2026-12-27 用户反馈头部错位/右侧留白）；
+                        // 窄于 380dp（如 840 窗 L 右栏）仍走 FlowRow 换行防挤爆
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            orderGroup(true)
+                            modeButton(Modifier.weight(1f), true)
+                        }
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            orderGroup(true)
+                            modeButton(Modifier, true)
+                        }
                     }
                 } else {
                     Row(
@@ -1087,6 +1104,7 @@ internal fun ChapterQueueContent(
                         track = track,
                         selected = idx == currentIndex,
                         isPlaying = isPlaying,
+                        hideMeta = hideRowMeta,
                         onClick = { onSelect(idx) },
                     )
                 }
@@ -1157,6 +1175,8 @@ private fun ChapterRow(
     track: cn.debubu.tingbili.core.data.model.Track,
     selected: Boolean,
     isPlaying: Boolean,
+    /** 横屏紧凑行隐藏合集副标题（见 ChapterQueueContent 的 hideRowMeta） */
+    hideMeta: Boolean = false,
     onClick: () -> Unit,
 ) {
     TingBiliTrackRow(
@@ -1164,7 +1184,7 @@ private fun ChapterRow(
         title = track.title.ifBlank { track.bvid },
         selected = selected,
         isPlaying = isPlaying,
-        metaLabel = trackMetaLabel(track.title, track.videoTitle, track.pageIndex),
+        metaLabel = if (hideMeta) null else trackMetaLabel(track.title, track.videoTitle, track.pageIndex),
         durationMs = track.durationMs,
         onClick = onClick,
     )
