@@ -239,43 +239,45 @@ fun PlayerScreen(
                 heightDp = maxHeight,
                 lyricFullscreen = lyricFullscreen,
             )
-            // L/H 辅助面板启用时，辅助栏「章节/信息」切右栏内容（收起先展开）；已激活时再按一次回歌词（默认态）；
-            // S 仍开居中弹层。不再有顶部 Tab 行（2026-12-27 用户定）。
+            // L/H 辅助面板启用时，辅助栏五键切右栏单页（已激活再按回歌词）；S 仍开居中弹层。
+            // 不再有顶部 Tab 行（2026-12-27 用户定：横屏不弹窗、一个按钮一页）。
             val sidePaneLayout = layoutMode == PlayerLayoutMode.SUPPORTING_PANE ||
                 layoutMode == PlayerLayoutMode.COMPACT_LANDSCAPE
+            fun sidePaneToggle(target: PlayerSidePaneTab): () -> Unit = {
+                vm.openSidePaneTab(
+                    if (vm.sidePaneTab == target) PlayerSidePaneTab.LYRICS else target,
+                )
+            }
             val actions = PlayerLayoutActions(
                 onBack = onBack,
                 onMoreClick = { vm.showMoreSheet = true },
                 onSwitchSubtitle = { vm.showSubtitleSheet = true },
                 onChapterClick = if (sidePaneLayout) {
-                    {
-                        vm.openSidePaneTab(
-                            if (vm.sidePaneTab == PlayerSidePaneTab.CHAPTERS) {
-                                PlayerSidePaneTab.LYRICS
-                            } else {
-                                PlayerSidePaneTab.CHAPTERS
-                            },
-                        )
-                    }
+                    sidePaneToggle(PlayerSidePaneTab.CHAPTERS)
                 } else {
                     { vm.showChapterSheet = true }
                 },
-                onTimerClick = { vm.showTimerSheet = true },
-                onQualityClick = {
-                    vm.loadAudioOptions()
-                    vm.showQualitySheet = true
+                onTimerClick = if (sidePaneLayout) {
+                    sidePaneToggle(PlayerSidePaneTab.TIMER)
+                } else {
+                    { vm.showTimerSheet = true }
                 },
-                onSpeedClick = { vm.showSpeedSheet = true },
-                onInfoClick = if (sidePaneLayout) {
+                onQualityClick = if (sidePaneLayout) {
+                    vm.loadAudioOptions()
+                    sidePaneToggle(PlayerSidePaneTab.QUALITY)
+                } else {
                     {
-                        vm.openSidePaneTab(
-                            if (vm.sidePaneTab == PlayerSidePaneTab.INFO) {
-                                PlayerSidePaneTab.LYRICS
-                            } else {
-                                PlayerSidePaneTab.INFO
-                            },
-                        )
+                        vm.loadAudioOptions()
+                        vm.showQualitySheet = true
                     }
+                },
+                onSpeedClick = if (sidePaneLayout) {
+                    sidePaneToggle(PlayerSidePaneTab.SPEED)
+                } else {
+                    { vm.showSpeedSheet = true }
+                },
+                onInfoClick = if (sidePaneLayout) {
+                    sidePaneToggle(PlayerSidePaneTab.INFO)
                 } else {
                     { vm.showInfoSheet = true }
                 },
@@ -293,9 +295,17 @@ fun PlayerScreen(
                 onEnterLyricFullscreen = { vm.lyricFullscreen = true },
                 onExitLyricFullscreen = { vm.lyricFullscreen = false },
             )
-            // 返回键优先级：弹层（SheetOverlayHost 后组合优先）→ 全屏歌词 → 收右栏 → 退页
-            val sidePaneExpanded = sidePaneLayout && !vm.sidePaneCollapsed
-            BackHandler(enabled = sidePaneExpanded) { vm.sidePaneCollapsed = true }
+            // 返回键优先级（2026-12-27 用户定）：
+            // 弹层（SheetOverlayHost 后组合优先）→ 右栏非歌词页回歌词 → 退页
+            val sidePaneOnSubPage = sidePaneLayout && vm.sidePaneTab != PlayerSidePaneTab.LYRICS
+            BackHandler(enabled = sidePaneOnSubPage) {
+                vm.sidePaneTab = PlayerSidePaneTab.LYRICS
+            }
+            // 收右栏拦截只剩宽窗（L Supporting）：横屏已无收起态，该拦截会吞掉一次返回致退不出去
+            val canCollapseOnBack = layoutMode == PlayerLayoutMode.SUPPORTING_PANE && !vm.sidePaneCollapsed
+            BackHandler(enabled = canCollapseOnBack && !sidePaneOnSubPage) {
+                vm.sidePaneCollapsed = true
+            }
             when (layoutMode) {
                 PlayerLayoutMode.COMPACT_LANDSCAPE -> PlayerCompactLandscapeLayout(
                     vm = vm,

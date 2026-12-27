@@ -532,7 +532,12 @@ internal fun PlayerAuxBarSection(
 
 /** 定时弹层：只在打开时组合，倒计时每秒刷新也只影响弹层。 */
 @Composable
-internal fun SleepTimerSheetSection(vm: PlayerViewModel, onDismiss: () -> Unit) {
+internal fun SleepTimerSheetSection(
+    vm: PlayerViewModel,
+    onDismiss: () -> Unit,
+    /** 内嵌右栏页时去掉自带纵向滚动（外层页容器已滚动，避免嵌套） */
+    inline: Boolean = false,
+) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     SleepTimerSheet(
         remainSec = progUi.sleepRemainSec,
@@ -545,6 +550,7 @@ internal fun SleepTimerSheetSection(vm: PlayerViewModel, onDismiss: () -> Unit) 
         onToggleFinish = { vm.setSleepFinishChapter(it) },
         onCancel = { vm.cancelSleepTimer() },
         onDismiss = onDismiss,
+        inline = inline,
     )
 }
 
@@ -762,7 +768,8 @@ private fun PlayerAuxBar(
                 AuxItem(
                     icon = Icons.Filled.Timer,
                     label = sleepLabel,
-                    tint = if (sleepActive) activeColor else idleColor,
+                    // 定时页激活高亮优先于倒计时活动色；再按一次回歌词见 PlayerScreen 的 actions
+                    tint = if (activeTab == PlayerSidePaneTab.TIMER || sleepActive) activeColor else idleColor,
                     contentDescription = "睡眠定时",
                     onClick = onTimerClick,
                     compact = compact,
@@ -791,7 +798,7 @@ private fun PlayerAuxBar(
                 AuxItem(
                     icon = Icons.Filled.Speed,
                     label = speedLabel,
-                    tint = if (speedLabel != "倍速") activeColor else idleColor,
+                    tint = if (activeTab == PlayerSidePaneTab.SPEED || speedLabel != "倍速") activeColor else idleColor,
                     contentDescription = "倍速",
                     onClick = onSpeedClick,
                     compact = compact,
@@ -800,7 +807,7 @@ private fun PlayerAuxBar(
                 AuxItem(
                     icon = Icons.Filled.HighQuality,
                     label = qualityLabel,
-                    tint = idleColor,
+                    tint = if (activeTab == PlayerSidePaneTab.QUALITY) activeColor else idleColor,
                     contentDescription = "音质",
                     onClick = onQualityClick,
                     compact = compact,

@@ -110,6 +110,9 @@ enum class PlayerSidePaneTab(val label: String) {
     LYRICS("歌词"),
     CHAPTERS("章节"),
     INFO("信息"),
+    TIMER("定时"),
+    SPEED("倍速"),
+    QUALITY("音质"),
 }
 
 /** 固定顺序（歌词为默认态）。 */
@@ -198,7 +201,7 @@ class PlayerViewModel @Inject constructor(
     var sidePaneTab by mutableStateOf(PlayerSidePaneTab.LYRICS)
     var sidePaneCollapsed by mutableStateOf(false)
 
-    /** 辅助栏「章节/信息」入口：切到对应 Tab；面板收起时先展开（定时/倍速/音质仍走居中浮层）。 */
+    /** 辅助栏五键入口：切到对应内容页；已激活时再按一次回歌词（由 PlayerScreen 的 actions 做 toggle）；面板收起时先展开。竖屏仍走各自居中浮层。 */
     fun openSidePaneTab(tab: PlayerSidePaneTab) {
         sidePaneTab = tab
         sidePaneCollapsed = false

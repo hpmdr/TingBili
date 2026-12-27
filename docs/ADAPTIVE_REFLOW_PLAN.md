@@ -1028,7 +1028,7 @@
 - **验收补充**：浅/深/AMOLED/自定义色下卡片文字对比度；2x 标题 2 行省略、卡高自然增长；Duration 角标字号 = `labelSmall`（11sp）无 9sp；H 一屏见搜索行 + ≥1 行卡片。
 
 ### 10.2 播放页（全屏播放）`feature/player/PlayerScreen.kt` + `PlayerLayout*.kt`
-> **2026-12-27 用户修正（R5 后反馈）**：右栏顶部 Tab 行已移除，切换改为辅助栏按钮（章节/信息键激活高亮、再按一次回歌词），收起键浮动右上角，默认歌词满高；信息页内嵌倍速区+音质列表（底部键仍开弹层）。依据见 §9 对应条目。
+> **2026-12-27 用户修正（R5 后反馈，最终形态）**：右栏改为单页切换区——歌词（默认）/ 章节 / 定时 / 倍速 / 音质 / 信息，点底部对应按钮显示哪一页、互不堆叠；返回键先回歌词、再按退页；横屏无收起态（收起=低密度封面展开空页，用户明确不要）；竖屏保持弹窗。依据见 §9 对应条目。
 - **审计问题**：右窗仅歌词，章节/信息/更多仍靠弹层（§3 现状）；H 左栏塞辅助 5 键导致高度预算紧；`PlayerSheets.kt:546` 倒计时 56/76sp 硬编码、`PlayerComponents.kt:232` 黑底 0.35 散落；S 竖屏封面 + 字幕 + 进度 + 5 键顺序虽可用，但封面最大 320dp 与字幕区节奏可更统一。
 - **竖屏 S 优化**：封面改为 `min(宽×0.72, 300dp)` 圆角 24dp（`xxLarge`）带 `primary` 低透明度环境底色；章节标题 `titleLarge` 2 行、UP `bodyMedium`；字幕区可视高保证 ≥2.5 行（当前行 `titleMedium/primary`）；进度条与 5 键同宽内缩 8dp；辅助栏（定时/章节/倍速/音质/信息）统一 `surfaceContainerLow` 圆角 20dp 分组，不再散落；底部严格 `MiniPlayerClearance`（播放页无 mini 但保安全区）。
 - **视觉/Token/组件**：播放页是全 App 唯一允许 Expressive 焦点：主播放键 64dp `primary` 圆、其余 4 键 48dp；进度条 `primary` + 缓冲 `primary.copy(0.32)` + 轨 `onSurface.copy(0.16)`；`TingBiliType.PlayerCountdown`（45sp，宽屏可选 57sp）替代 56/76sp；媒体遮罩统一 `MediaScrim*`；右栏 Tab 用 `SecondaryTabRow`/40dp H 紧凑版，`PaneHeader` 关闭/收起；歌词当前行 `primary` + `lyricSweepSung` 保留。
@@ -1833,4 +1833,17 @@
 - **验证**：`:feature:player:testDebugUnitTest` PASS；`assembleDebug` PASS（93,919,889B，2026-12-27 10:51:17）；`:app:lintDebug` PASS（0 error / 2 既有 warning）。真机复验（2311DRK48C）PASS：点「播放信息」首屏为播放信息标题+当前状态+管线参数，倍速区在第 2 屏、音质区在第 3 屏；toggle 回歌词、章节切换无回归；底部倍速键弹层正常。截图 `r9_1_info_first.png`、`r9_2_speed.png`、`r9_3_quality.png`。
 - **副作用**：复验中播放自行启动至 1:22 后暂停（进度基线由约 0:59 变更，特此记录；未点倍速/音质预设、无其它落库）；设备已恢复基线、force-stop 回桌面。
 - **遗留**：信息页再入保留滚动位置（与歌词/章节页一致的保态设计）；如需「点信息必回顶部」可再定。
+
+### [2026-12-27] [用户最终定形：横屏右栏单页切换 + 返回键回歌词 + 去收起封面态 + 信息重叠根因修复] 反馈修正
+- **背景**：用户对上一版（信息页拼倍速/音质一长串）明确纠正需求，并当面给出两张横屏截图定形：底部五键（定时/随机/倍速/音质/信息）在横屏不弹窗、就在右侧歌词/字幕区里点哪个显示哪个（一页一内容、不堆叠）；要回字幕/歌词按返回键；横屏收起后的封面展开空页（截图页：封面居中放大、信息密度极低）用户明确不要。主智能体先按用户要求只截图记录、逐条对齐理解，确认后再实施。
+- **改动**：
+  - `PlayerViewModel.kt`：`PlayerSidePaneTab` 增 TIMER/SPEED/QUALITY（右栏共六页：歌词/章节/信息/定时/倍速/音质）。
+  - `PlayerSidePane.kt`：新增 `PlayerSidePaneTimer`（复用 `SleepTimerSheet`，inline 去自带滚动；开始定时后回歌词）、`PlayerSidePaneSpeed`（复用 `SpeedSheet` inline）、`PlayerSidePaneQuality`（复用 `AudioQualityOptionsContent`，进页加载档位、选中不切页）；信息页只保留 `PlaybackInfoSheetContent` 本身（撤掉拼入的倍速/音质区段）；收起键仅宽窗（L）保留，横屏不再渲染。
+  - `PlayerScreen.kt`：L/H 下五键统一 toggle 切右栏页（已激活再按回歌词），竖屏仍开各自居中浮层；返回键优先级改为 弹层 → 右栏非歌词页回歌词 → 退页（横屏收右栏拦截限定为 L Supporting，避免旧拦截吞掉一次返回，见下条根因）。
+  - `PlayerLayoutCompactLandscape.kt`：删除横屏收起分支与 48dp 展开条，右栏恒定展开（至少留 160dp），旋转自 L 的残留 collapsed 状态在横屏忽略——横屏不再出现封面展开空页。
+  - `PlayerComponents.kt`/`PlayerSheets.kt`：辅助栏五键激活高亮补定时/倍速/音质；`SleepTimerSheet(SheetSection)` 增 `inline` 参数。
+  - **信息页文字重叠根因修复（`PlayerSheets.kt`）**：播放中 Ready 分支原在 `BoxWithConstraints`（BoxScope）里直接发音频组+播放组两个子项，Box 子项叠放绘制 → 两组单列时互相叠印（暂停时走 Preparing 分支不触发，故此前暂停测未复现，用户截图播放中必现）。改为单列套 `Column` 依次排；同时双列阈值 540→760dp（居中浮层宽窗才双列）、`PlaybackInfoRow` 值改为占剩余宽可换行、标签定宽省略。
+- **验证**：`:feature:player:testDebugUnitTest` PASS（`PlayerLayoutPolicyTest` 更新六页顺序断言）；`assembleDebug` PASS（93,929,085B，2026-12-27 11:32:25）；`:app:lintDebug` PASS（0 error / 2 既有 warning）。真机两轮：第一轮五页切换/返回一级全 PASS，查出两失败（信息叠印、播放中歌词态 BACK 被旧收右栏拦截吞掉）；修复后定点复验 PASS——播放中信息页音频组→播放组单列无叠印（「播放」标题节点高 48px 恢复正常、长值 mono 完整）、底部完整；BACK 一级回歌词、二级歌词态退页回主页（mini 仍播放）；倍速/音质页与 BACK 回退无回归。截图 `r10_*`、`r11_info_playing.png`、`r11_info_bottom.png`。
+- **副作用**：验收轮在播放中操作，原曲播完自动下一首，现曲「435. 外滩十八号」已暂停；未点倍速/音质/定时预设落库、未拖进度；设备已恢复基线、force-stop 回桌面。
+- **回滚**：本条为对上一条（a40f090a/9fb4156b）的形态修正，如需整体回退到「顶部 Tab 三页」需 revert 两批。
 

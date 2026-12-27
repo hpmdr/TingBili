@@ -310,9 +310,10 @@ internal fun PlaybackInfoSheetContent(
                     PlaybackInfoPreferenceRows(info)
                 }
                 // 参数已就绪：暂停、播完都照常展示（值不会失效，只是不再变化）。
-                // 宽窗（横屏矮窗弹窗内宽约600dp）音频/播放两组并排，用宽换高不滚页；同行组件仅收紧标签宽
+                // 窗格内恒单列（2026-12-27 用户反馈：横屏右栏约 446dp 内容宽走双列时，
+                // 两组并排各半 + 长值不换行会互相挤压重叠）；仅居中浮层宽窗（≥760dp 内容宽）才双列。
                 PlaybackInfoStage.Ready -> BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 540.dp) {
+                    if (maxWidth >= 760.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -325,7 +326,11 @@ internal fun PlaybackInfoSheetContent(
                             }
                         }
                     } else {
-                        PlaybackInfoTechnicalRows(info)
+                        // 必须套 Column：BoxWithConstraints 内容是 BoxScope，两组直接发子项会叠放绘制
+                        // （2026-12-27 横屏播放中实测：音频组与播放组叠印不可读）
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            PlaybackInfoTechnicalRows(info)
+                        }
                     }
                 }
             }
@@ -428,9 +433,25 @@ private fun PlaybackInfoRow(
     value: String,
     labelWidth: androidx.compose.ui.unit.Dp = 96.dp,
 ) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.width(labelWidth))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        // 标签定宽不压缩；值占剩余宽并允许换行（长文案如解码方式不得横向溢出压到下一行/邻列）
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(labelWidth),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -532,6 +553,8 @@ internal fun SleepTimerSheet(
     onToggleFinish: (Boolean) -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
+    /** 内嵌右栏页时去掉自带纵向滚动与高度上限（外层页容器负责滚动） */
+    inline: Boolean = false,
 ) {
     val running = remainSec != null || endOfChapter
     // 自定义初值：运行中沿用本次设定，否则上次所选、无记忆则 60；钳制到 30~600，不再贴 30 分钟格（45 也能原样回来）
@@ -710,8 +733,8 @@ internal fun SleepTimerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = maxHeight)
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    .then(if (inline) Modifier else Modifier.heightIn(max = maxHeight))
+                    .then(if (inline) Modifier else Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
                     .padding(horizontal = 20.dp)
                     .padding(bottom = if (wide) 24.dp else 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

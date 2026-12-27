@@ -59,7 +59,7 @@ class PlayerLayoutPolicyTest {
     @Test
     fun `side pane contents keep fixed order with lyrics as default`() {
         assertEquals(
-            listOf("歌词", "章节", "信息"),
+            listOf("歌词", "章节", "信息", "定时", "倍速", "音质"),
             PLAYER_SIDE_PANE_TABS.map { it.label },
         )
         assertEquals(PlayerSidePaneTab.LYRICS, PLAYER_SIDE_PANE_TABS.first())

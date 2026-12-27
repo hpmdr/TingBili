@@ -132,18 +132,14 @@ internal fun PlayerCompactLandscapeLayout(
             }
             val coverHeight = (maxHeight - bottomControlsHeight).coerceAtLeast(0.dp)
             val coverByHeight = coverHeight * (16f / 9f)
-            val sidePaneCollapsed = vm.sidePaneCollapsed
             val gap = 16.dp
-            // 展开：右栏至少留 160dp；收起：右栏收为 48dp 展开条，左栏吃满剩余宽度、封面按剩余宽重新计算不溢出。
-            val rightReserve = if (sidePaneCollapsed) 48.dp else 160.dp
+            // 横屏不再有收起态（2026-12-27 用户定）：收起会把左栏拉满整宽变成低密度封面展开空页。
+            // 右栏恒定展开并至少留 160dp；savedState 里残留的 collapsed（旋转自 L）在此忽略。
+            val rightReserve = 160.dp
             val maxLeftWidth = (maxWidth - gap - rightReserve).coerceAtLeast(0.dp)
             val coverWidth = minOf(coverByHeight, maxLeftWidth)
             // 播控行 4×IconButton + 紧凑播放钮 = 5×48dp，左栏至少留出其最小宽度防止窄栏重叠
-            val leftWidth = if (sidePaneCollapsed) {
-                maxLeftWidth
-            } else {
-                maxOf(coverWidth, 240.dp).coerceAtMost(maxLeftWidth)
-            }
+            val leftWidth = maxOf(coverWidth, 240.dp).coerceAtMost(maxLeftWidth)
             Row(modifier = Modifier.fillMaxSize()) {
                 // 左栏：封面 / P名+UP主 / 进度 / 播放按钮，常态列宽 = 封面宽；
                 // 矮窗大字体下为容纳 240dp 播控行会略宽于封面，封面居中保持 16:9 不拉伸。
@@ -191,41 +187,33 @@ internal fun PlayerCompactLandscapeLayout(
                     }
                 }
                 Spacer(Modifier.width(gap))
-                // 右栏：辅助面板内容（歌词/章节/信息，切换走下方辅助栏按钮）+ 底部 5 个辅助按钮；收起时收为 48dp 展开条
-                if (sidePaneCollapsed) {
-                    PlayerSidePaneCollapsedStrip(
-                        onExpand = { vm.sidePaneCollapsed = false },
-                        modifier = Modifier
-                            .width(48.dp)
-                            .fillMaxHeight(),
+                // 右栏：单页切换区（歌词/章节/定时/倍速/音质/信息，点底部对应按钮显示哪一页）+ 底部 5 个辅助按钮。
+                // 无收起态（收起=封面展开空页，用户明确不要）。
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    PlayerSidePane(
+                        vm = vm,
+                        trackUi = trackUi,
+                        lyrUi = lyrUi,
+                        progressFlow = progressFlow,
+                        undoJump = undoJump,
+                        actions = actions,
+                        compact = true,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
-                } else {
-                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        PlayerSidePane(
-                            vm = vm,
-                            trackUi = trackUi,
-                            lyrUi = lyrUi,
-                            progressFlow = progressFlow,
-                            undoJump = undoJump,
-                            actions = actions,
-                            compact = true,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                        PlayerAuxBarSection(
-                            vm = vm,
-                            playbackMode = trackUi.playbackMode,
-                            speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
-                            qualityLabel = qualityLabel,
-                            onTimerClick = actions.onTimerClick,
-                            onChapterClick = actions.onChapterClick,
-                            onQualityClick = actions.onQualityClick,
-                            onSpeedClick = actions.onSpeedClick,
-                            onInfoClick = actions.onInfoClick,
-                            compact = true,
-                            showDivider = false,
-                            activeTab = vm.sidePaneTab,
-                        )
-                    }
+                    PlayerAuxBarSection(
+                        vm = vm,
+                        playbackMode = trackUi.playbackMode,
+                        speedLabel = if (trackUi.speed == 1f) "倍速" else "${trackUi.speed}x",
+                        qualityLabel = qualityLabel,
+                        onTimerClick = actions.onTimerClick,
+                        onChapterClick = actions.onChapterClick,
+                        onQualityClick = actions.onQualityClick,
+                        onSpeedClick = actions.onSpeedClick,
+                        onInfoClick = actions.onInfoClick,
+                        compact = true,
+                        showDivider = false,
+                        activeTab = vm.sidePaneTab,
+                    )
                 }
             }
         }
