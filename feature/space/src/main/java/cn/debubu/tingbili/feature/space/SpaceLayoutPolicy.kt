@@ -15,8 +15,9 @@ import kotlin.math.floor
  */
 enum class SpaceLayoutMode { Single, CompactSplit, Split }
 
-/** 文本双栏字体缩放上限（与全站 1.3 门控一致）。 */
-internal const val SPACE_MAX_FONT_SCALE = 1.3f
+/** 文本双栏字体缩放上限（与全站 1.3 门控同单点；值不变，仅引用 L1）。 */
+internal const val SPACE_MAX_FONT_SCALE =
+    cn.debubu.tingbili.core.ui.adaptive.TEXT_SPLIT_MAX_FONT_SCALE
 
 internal val SPACE_SPLIT_MIN_WIDTH: Dp = 840.dp
 internal val SPACE_COMPACT_SPLIT_MIN_WIDTH: Dp = 800.dp

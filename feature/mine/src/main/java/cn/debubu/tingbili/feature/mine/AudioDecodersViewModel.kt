@@ -20,10 +20,9 @@ class AudioDecodersViewModel @Inject constructor() : ViewModel() {
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
-    // 列表滚动位置挂 ViewModel：配置变化/横竖切换跨壳分支时 rememberSaveable 会丢，
-    // 单列（S/H/回退）与宽内容右栏各自保留独立滚动位置。
-    val narrowListState = LazyListState()
-    val wideListState = LazyListState()
+    // 列表滚动位置挂 ViewModel：配置变化/横竖切换跨壳分支时 rememberSaveable 会丢；
+    // 宽/窄分支共用同一实例（同一列表内容跨断点不回顶，§4.4）。
+    val listState = LazyListState()
 
     init {
         // 启动时 AudioCapability 已汇总过一次，优先直接用，避免进页面又枚举一遍

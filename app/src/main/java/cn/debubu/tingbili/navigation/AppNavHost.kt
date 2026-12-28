@@ -157,7 +157,10 @@ fun AppRootNavHost(
             )
         }
         composable<HomeKeywordsRoute> {
-            HomeKeywordsScreen(onBack = { navController.popBackStack() })
+            HomeKeywordsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenSection = { openSettingsSection(navController, it) },
+            )
         }
         composable<AboutRoute> {
             AboutScreen(
@@ -166,7 +169,10 @@ fun AppRootNavHost(
             )
         }
         composable<BackupRoute> {
-            BackupScreen(onBack = { navController.popBackStack() })
+            BackupScreen(
+                onBack = { navController.popBackStack() },
+                onOpenSection = { openSettingsSection(navController, it) },
+            )
         }
         composable<AudioDecodersRoute> {
             AudioDecodersScreen(
@@ -311,26 +317,73 @@ fun AppRootNavHost(
 // 旧入口 AppNavHost 已删除：4 Tab 改为 HorizontalPager 后，唯一入口是 AppRootNavHost
 
 /**
- * 设置工作区左栏切分类（宽窗 L/H 或用户点在左栏）：
+ * 设置工作区左栏切分类 / 面包屑回父级（A 档手工对齐官方 List-Detail 语义，§2.1 状态图）：
  * - 目标是当前页（或当前页就在该一级分类路由上）→ no-op；
- * - 当前正处在任一设置工作区页 → 先弹出**整段连续的工作区回退栈**（含三级页/上一分类页）再压入目标一级路由，
- *   返回键仍一次回到进入工作区前的页面（Me/Player），不会越堆越深或退回旧分类页；
- * - 从非工作区页进入 → 普通 navigate（launchSingleTop 防重复）。
- * 不新增路由，复用 [Routes.kt] 既有二级/三级路由。
+ * - 目标路由已在回退栈中（如二级页点面包屑回一级、点左栏回栈内分类）→
+ *   `popBackStack(target, inclusive=false)` 只退到该路由，保留其下工作区根与之前页面；
+ * - 目标不在栈中且当前在工作区页 → `popUpTo` 工作区根（栈中第一个工作区条目，含它）后再 navigate，
+ *   返回一次回到进入工作区前的页面，不整段循环弹栈、栈深不增；
+ * - 从非工作区页进入 → 普通 navigate（launchSingleTop 防重复）；单栏压栈语义不变。
+ * 跨形态（旋转/分屏）选中保留：路由栈不变、由外壳按 panePolicy 自动切单/双栏，
+ * 冷启动概览页（selected=None）不触发任何导航。不新增路由，复用 [Routes.kt] 既有路由。
  */
 internal fun openSettingsSection(navController: NavHostController, section: SettingsSection) {
     val current = navController.currentDestination ?: return
     if (current.matchesSection(section)) return
     val target: Any = section.workspaceRoute()
+    // 目标已在栈中（面包屑/左栏回栈内分类）：退到该路由即可，不新压栈。
+    // 用公开 API getBackStackEntry(route) 探测（currentBackStack 为 RestrictedApi，lint 不过）。
+    if (runCatching { navController.getBackStackEntry(target) }.isSuccess) {
+        navController.popBackStack(target, inclusive = false)
+        return
+    }
     if (current.isSettingsWorkspaceDestination()) {
-        // 工作区页总是连续压在回退栈栈顶（Me/Player 之上）；整段弹出后再进入目标分类
-        while (true) {
-            val top = navController.currentDestination ?: break
-            if (!top.isSettingsWorkspaceDestination()) break
-            if (!navController.popBackStack()) break
+        // 目标不在栈中：先退到工作区根之下，再压入目标一级路由。
+        // 工作区根 = 栈中最靠下的工作区条目：实际栈形至多「一级页 + 其下二级页」或
+        // 播放页直推的单个二级页，故按一级路由优先、二级路由兜底逐个探测公开 API。
+        val workspaceRoot = WORKSPACE_ROUTES.firstOrNull { route ->
+            runCatching { navController.getBackStackEntry(route) }.isSuccess
+        }
+        if (workspaceRoot != null) {
+            navController.popBackStack(workspaceRoot, inclusive = true)
         }
     }
     navController.navigate(target) { launchSingleTop = true }
+}
+
+/** 工作区全部路由（探测工作区根用）：一级分类优先，其次二级/三级页（播放页直推场景）。 */
+private val WORKSPACE_ROUTES: List<Any> = listOf(
+    AppearanceRoute,
+    SettingsRoute,
+    StorageRoute,
+    GeneralRoute,
+    AboutRoute,
+    QualityRoute,
+    CoverSettingsRoute,
+    SubtitleSettingsRoute,
+    ShuffleRepeatSettingsRoute,
+    AudioDecodersRoute,
+    ImageFormatRoute,
+    HomeKeywordsRoute,
+    BackupRoute,
+)
+
+/** 工作区目的地 → 其路由对象（无参路由直接用类型对象；三级页同理），供 popUpTo 工作区根定位。 */
+private fun NavDestination.workspaceRouteObject(): Any? = when {
+    hasRoute<AppearanceRoute>() -> AppearanceRoute
+    hasRoute<SettingsRoute>() -> SettingsRoute
+    hasRoute<StorageRoute>() -> StorageRoute
+    hasRoute<GeneralRoute>() -> GeneralRoute
+    hasRoute<AboutRoute>() -> AboutRoute
+    hasRoute<QualityRoute>() -> QualityRoute
+    hasRoute<CoverSettingsRoute>() -> CoverSettingsRoute
+    hasRoute<SubtitleSettingsRoute>() -> SubtitleSettingsRoute
+    hasRoute<ShuffleRepeatSettingsRoute>() -> ShuffleRepeatSettingsRoute
+    hasRoute<AudioDecodersRoute>() -> AudioDecodersRoute
+    hasRoute<ImageFormatRoute>() -> ImageFormatRoute
+    hasRoute<HomeKeywordsRoute>() -> HomeKeywordsRoute
+    hasRoute<BackupRoute>() -> BackupRoute
+    else -> null
 }
 
 private fun SettingsSection.workspaceRoute(): Any = when (this) {
@@ -350,16 +403,6 @@ private fun NavDestination.matchesSection(section: SettingsSection): Boolean = w
     SettingsSection.ABOUT -> hasRoute<AboutRoute>()
 }
 
-/** 挂载了 SettingsWorkspace 外壳的 11 个设置页（Backup/HomeKeywords 尚未接入，见 ADAPTIVE_REFLOW_PLAN R2a）。 */
+/** 挂载了 SettingsWorkspace 外壳的设置页（含阶段3 接入的 HomeKeywords/Backup；Login 独立工作流页除外）。 */
 private fun NavDestination.isSettingsWorkspaceDestination(): Boolean =
-    hasRoute<AppearanceRoute>() ||
-        hasRoute<SettingsRoute>() ||
-        hasRoute<StorageRoute>() ||
-        hasRoute<GeneralRoute>() ||
-        hasRoute<AboutRoute>() ||
-        hasRoute<QualityRoute>() ||
-        hasRoute<CoverSettingsRoute>() ||
-        hasRoute<SubtitleSettingsRoute>() ||
-        hasRoute<ShuffleRepeatSettingsRoute>() ||
-        hasRoute<AudioDecodersRoute>() ||
-        hasRoute<ImageFormatRoute>()
+    workspaceRouteObject() != null

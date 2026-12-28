@@ -45,13 +45,31 @@ data class AppWindowLayout(
     val widthClass: WindowWidthClass,
     val heightCompact: Boolean,
     val panePolicy: PanePolicy,
+    /**
+     * 内容区是否已由壳层实测（MainActivity 上报真实内容宽后为 true）。
+     * false = 首帧未测量/无壳默认：此时壳层 panePolicy 保守为 Single，不能据此断言最终形态
+     * （详情页等自有策略页需区分「未测量 Single」与「已测量但字号回退 Single」，见 DetailLayoutPolicy）。
+     * rememberAppWindowLayout 的窗口口径结果为 true（LocalWindowInfo 实测窗宽）。
+     */
+    val isMeasuredContent: Boolean = false,
 ) {
     val isSplit: Boolean
         get() = panePolicy != PanePolicy.Single
+
+    /**
+     * 文本类分栏字号门控派生（L1 单点，MINE_SETTINGS_REPAIR_PLAN §4.1/§4.3）：
+     * fontScale≤1.3 才允许文本双栏；>1.3 回退单列。页面/工作区只读此结果，不再自算 1.3 比较。
+     * 注意这与四宫格「退 1 列」门控 1.5 分工不同（后者管格内文字，见 UI_DESIGN_SYSTEM §6.3）。
+     */
+    val allowsTextSplit: Boolean
+        get() = fontScale <= TEXT_SPLIT_MAX_FONT_SCALE
 }
 
-/** 矮窗文本双栏的最大字体缩放（UI_DESIGN_SYSTEM §6.3 / §7）。 */
-private const val COMPACT_SPLIT_MAX_FONT_SCALE = 1.3f
+/**
+ * 文本双栏最大字体缩放（全仓单点字面量，UI_DESIGN_SYSTEM §6.3 / §7-3）。
+ * 管辖对象是「要不要分栏」（pane 宽度）；四宫格退 1 列用 ≥1.5（管格内文字），两数分工保留、不合并。
+ */
+const val TEXT_SPLIT_MAX_FONT_SCALE = 1.3f
 
 /**
  * 纯逻辑双栏策略（可单测，不读设备/方向）：
@@ -59,7 +77,10 @@ private const val COMPACT_SPLIT_MAX_FONT_SCALE = 1.3f
  * - 高 Compact（<480dp）：宽 ≥600dp 且（alwaysSplitInCompactHeight 或
  *   fontScale ≤1.3 且 widthDp ≥ minPaneWidth*2+1dp）→ [PanePolicy.CompactSplit]；否则 Single。
  *   注意：调用方可传容器宽度（例如扣掉 Rail 后的 824dp），同样正确。
- * - 高 ≥480dp：宽 ≥840dp 且 widthDp ≥ minPaneWidth*2+1dp → [PanePolicy.Split]；否则 Single。
+ * - 高 ≥480dp：宽 ≥840dp 且 widthDp ≥ minPaneWidth*2+1dp 且（alwaysSplitInCompactHeight 或
+ *   fontScale ≤ [TEXT_SPLIT_MAX_FONT_SCALE]）→ [PanePolicy.Split]；否则 Single。
+ *   高窗字号门控自本计划起上提至 L1（原由设置工作区 L2 补查，行为等价、判定点前移）；
+ *   [alwaysSplitInCompactHeight] 的播放/详情例外不动：该标记为真时不查字号（详情页按宽传入）。
  */
 fun resolvePanePolicy(
     widthDp: Dp,
@@ -74,10 +95,12 @@ fun resolvePanePolicy(
     val fitsTwoPanes = widthDp >= minPaneWidth * 2f + 1.dp
     return if (heightCompact) {
         val canSplit = widthMedium &&
-            (alwaysSplitInCompactHeight || (fontScale <= COMPACT_SPLIT_MAX_FONT_SCALE && fitsTwoPanes))
+            (alwaysSplitInCompactHeight || (fontScale <= TEXT_SPLIT_MAX_FONT_SCALE && fitsTwoPanes))
         if (canSplit) PanePolicy.CompactSplit else PanePolicy.Single
     } else {
-        if (widthExpanded && fitsTwoPanes) PanePolicy.Split else PanePolicy.Single
+        val canSplit = widthExpanded && fitsTwoPanes &&
+            (alwaysSplitInCompactHeight || fontScale <= TEXT_SPLIT_MAX_FONT_SCALE)
+        if (canSplit) PanePolicy.Split else PanePolicy.Single
     }
 }
 
@@ -121,6 +144,7 @@ fun rememberAppWindowLayout(alwaysSplitInCompactHeight: Boolean = false): AppWin
             fontScale = fontScale,
             widthClass = widthClass,
             heightCompact = heightCompact,
+            isMeasuredContent = true,
             panePolicy = resolvePanePolicy(
                 widthDp = widthDp,
                 heightDp = heightDp,

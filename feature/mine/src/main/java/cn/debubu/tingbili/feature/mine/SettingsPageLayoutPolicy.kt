@@ -9,12 +9,11 @@ import androidx.compose.ui.unit.dp
  * 对齐 `ADAPTIVE_REFLOW_PLAN.md` §3 页 6/7/8/14、§10.6–10.14 与 `UI_DESIGN_SYSTEM.md` §6：
  * - 宽内容阈值 720dp：工作区右栏 L（约 960dp）启用双栏分组 / 预览 + 控件；
  *   H（约 672dp）与 S/M 容器不足阈值，保持单列滚动；
- * - 文本双栏字体门控与 SettingsWorkspace / §7-3 同口径：fontScale > 1.3 回退单列（2x 不挤压）。
+ * - 字号门控在 L1（core/ui `TEXT_SPLIT_MAX_FONT_SCALE`，经 `allowsTextSplit` 下发）：本层以
+ *   `allowsTextSplit` 布尔入参 + 容器宽取与（审查 P1 修复：单栏形态下宽容器如 M 顶格/2x
+ *   大平板也必须回退单列内容，不能仅凭容器宽触发预览+控件/卡片）。常量表（720/560）单点归口于此。
  */
 internal val SettingsWideContentMinWidth: Dp = 720.dp
-
-/** 宽内容文本双栏字体缩放上限（与 SettingsWorkspace 的 1.3 门控一致）。 */
-internal const val SETTINGS_CONTENT_MAX_FONT_SCALE = 1.3f
 
 /** 宽内容左右内边距（8dp 网格）。 */
 internal val SettingsContentHorizontalPadding: Dp = 16.dp
@@ -25,9 +24,9 @@ internal val SettingsTwoColumnGap: Dp = 16.dp
 /** 宽内容整体居中最大宽（L/XL 整体 1200–1280dp 居中）。 */
 internal val SettingsWideContentMaxWidth: Dp = 1200.dp
 
-/** 页面内容区是否启用宽内容重排。 */
-internal fun isWideSettingsContent(containerWidth: Dp, fontScale: Float): Boolean =
-    fontScale <= SETTINGS_CONTENT_MAX_FONT_SCALE && containerWidth >= SettingsWideContentMinWidth
+/** 页面内容区是否启用宽内容重排（容器宽达标且 L1 字号门控通过）。 */
+internal fun isWideSettingsContent(containerWidth: Dp, allowsTextSplit: Boolean): Boolean =
+    allowsTextSplit && containerWidth >= SettingsWideContentMinWidth
 
 /**
  * 播放设置两列分组：扣除左右 16dp 内边距与 16dp 列间距后的单列宽。
@@ -93,13 +92,13 @@ internal const val DECODER_SUMMARY_FRACTION = 0.33f
 internal val DecoderSummaryMinWidth: Dp = 280.dp
 internal val DecoderSummaryMaxWidth: Dp = 320.dp
 
-/** 其他设置：容器 ≥560dp 显示入口卡片网格（不读方向/设备；2x 回退列表行，与 §7-3 一致）。 */
-internal fun isWideGeneralSettingsContent(containerWidth: Dp, fontScale: Float): Boolean =
-    fontScale <= SETTINGS_CONTENT_MAX_FONT_SCALE && containerWidth >= GeneralSettingsCardsMinWidth
+/** 其他设置：容器 ≥560dp 且 L1 字号门控通过显示入口卡片网格（不读方向/设备）。 */
+internal fun isWideGeneralSettingsContent(containerWidth: Dp, allowsTextSplit: Boolean): Boolean =
+    allowsTextSplit && containerWidth >= GeneralSettingsCardsMinWidth
 
-/** 默认音质：容器 ≥720dp 显示等宽可选卡（H 右栏 672 保持 radio 单列；2x 回退列表行）。 */
-internal fun isWideQualityContent(containerWidth: Dp, fontScale: Float): Boolean =
-    fontScale <= SETTINGS_CONTENT_MAX_FONT_SCALE && containerWidth >= QualityCardsMinWidth
+/** 默认音质：容器 ≥720dp 且 L1 字号门控通过显示等宽可选卡（H 右栏 672 保持 radio 单列）。 */
+internal fun isWideQualityContent(containerWidth: Dp, allowsTextSplit: Boolean): Boolean =
+    allowsTextSplit && containerWidth >= QualityCardsMinWidth
 
 /**
  * 卡片网格列数：按扣除页面内边距后的可用宽与最小格宽计算，结果夹在 1..maxColumns。

@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.cache.CacheStats
 import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -86,9 +85,10 @@ fun StorageSettingsScreen(
         }
     }
 
+    val pageScrollState = rememberScrollState()
+    val previewScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.STORAGE,
-        title = "存储与缓存",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -97,8 +97,7 @@ fun StorageSettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            val wide = isWideSettingsContent(maxWidth, fontScale)
+            val wide = isWideSettingsContent(maxWidth, allowsSettingsTextSplit())
             val onRefresh: () -> Unit = { vm.refreshCacheStats() }
             if (wide) {
                 // 总览 + 操作（容器 ≥720dp）：左 38% 粘性用量总览卡，右 62% 清理/上限/危险区滚动。
@@ -119,7 +118,7 @@ fun StorageSettingsScreen(
                         modifier = Modifier
                             .width(widths.previewWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(previewScrollState)
                             .padding(bottom = MiniPlayerClearance),
                     ) {
                         StorageUsageCard(
@@ -135,7 +134,7 @@ fun StorageSettingsScreen(
                         modifier = Modifier
                             .width(widths.controlsWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(pageScrollState)
                             .padding(bottom = MiniPlayerClearance),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -167,7 +166,7 @@ fun StorageSettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),

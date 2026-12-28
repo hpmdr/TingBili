@@ -30,7 +30,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +47,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.media.AudioDecoderInfo
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
@@ -69,6 +72,39 @@ internal fun countDecoderKinds(decoders: List<AudioDecoderInfo>): DecoderKindCou
         software = decoders.count { it.softwareOnly },
     )
 
+/**
+ * 宽/窄共用同一 [androidx.compose.foundation.lazy.LazyListState] 时的锚点偏移（审查 P2-6）：
+ * 已加载态宽分支列表第 0 项即首条解码器；窄分支列表先有 intro(0)+计数(1) 两项，
+ * 首条解码器在 index=2。跨断点切换时以解码器序号锚定（旧 index − 旧偏移 → 新 index = 序号 + 新偏移），
+ * 避免共用状态时锚点行漂移 2 行。
+ *
+ * loading/空态例外：窄分支此时只有 intro+loading/empty+「重新读取」，无计数项，
+ * 偏移 2 不成立（index=2 是「重新读取」行，宽→窄误锚到底行）。[hasDecoders] 为 false
+ * （调用点以 `!loading && decoders.isNotEmpty()` 传入）时偏移恒 0、锚点恒首行。
+ */
+internal fun decoderListOffset(wide: Boolean, hasDecoders: Boolean = true): Int =
+    if (!hasDecoders || wide) 0 else 2
+
+/** 由旧分支首可见 index 换算解码器序号（不到 0 时夹取）；无解码器时恒 0（锚首行）。 */
+internal fun decoderAnchorIndex(
+    firstVisibleIndex: Int,
+    fromWide: Boolean,
+    hasDecoders: Boolean = true,
+): Int {
+    if (!hasDecoders) return 0
+    return (firstVisibleIndex - decoderListOffset(fromWide)).coerceAtLeast(0)
+}
+
+/** 由解码器序号换算新分支目标 index（超过列表长度由 LazyListState.scrollToItem 夹取）；无解码器时恒 0。 */
+internal fun decoderTargetIndex(
+    decoderIndex: Int,
+    toWide: Boolean,
+    hasDecoders: Boolean = true,
+): Int {
+    if (!hasDecoders) return 0
+    return decoderIndex.coerceAtLeast(0) + decoderListOffset(toWide)
+}
+
 /** 二级页：本机音频解码器（MediaCodecList 实测，只展示 audio/ 解码器，供问题定位）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,9 +116,10 @@ fun AudioDecodersScreen(
     val decoders by vm.decoders.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
 
+    val previewScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.SETTINGS,
-        title = "本机音频解码器",
+        pageTitle = "本机音频解码器",
         onBack = onBack,
         onOpenSection = onOpenSection,
         actions = {
@@ -100,8 +137,26 @@ fun AudioDecodersScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            if (isWideSettingsContent(maxWidth, fontScale)) {
+            val wide = isWideSettingsContent(maxWidth, allowsSettingsTextSplit())
+            // 宽窄共用 VM listState：跨断点时按解码器序号换算偏移，锚点行不漂移（P2-6）
+            var lastWide by rememberSaveable { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(wide) {
+                val prev = lastWide
+                if (prev != null && prev != wide) {
+                    // loading/空态无解码器行可锚：跳过偏移换算与滚动（锚点保持首行），
+                    // 避免偏移 2 把宽分支锚点误落到窄分支 index=2 的「重新读取」行。
+                    val hasDecoders = !loading && decoders.isNotEmpty()
+                    val anchor = decoderAnchorIndex(
+                        vm.listState.firstVisibleItemIndex,
+                        fromWide = prev,
+                        hasDecoders = hasDecoders,
+                    )
+                    val target = decoderTargetIndex(anchor, toWide = wide, hasDecoders = hasDecoders)
+                    if (hasDecoders) vm.listState.scrollToItem(target)
+                }
+                lastWide = wide
+            }
+            if (wide) {
                 // 宽内容（≥720dp）：左 280–320dp 摘要/操作面板粘性，右弹性 LazyColumn 行。
                 val widths = resolvePreviewControlWidths(
                     containerWidth = maxWidth.coerceAtMost(SettingsWideContentMaxWidth),
@@ -124,7 +179,7 @@ fun AudioDecodersScreen(
                         modifier = Modifier
                             .width(widths.previewWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(previewScrollState)
                             .padding(bottom = MiniPlayerClearance),
                     ) {
                         DecoderSummaryPanel(
@@ -136,7 +191,7 @@ fun AudioDecodersScreen(
                     }
                     // 35+ 项滚动顺滑：右栏独立 LazyColumn，稳定 key，底部避让 mini 条
                     LazyColumn(
-                        state = vm.wideListState,
+                        state = vm.listState,
                         modifier = Modifier
                             .width(widths.controlsWidth)
                             .fillMaxHeight(),
@@ -160,7 +215,7 @@ fun AudioDecodersScreen(
             } else {
                 // 窄内容：保持原单列 LazyColumn 顺序与文案；主入口在顶栏，列表底部保留次按钮。
                 LazyColumn(
-                    state = vm.narrowListState,
+                    state = vm.listState,
                     modifier = Modifier
                         .fillMaxHeight()
                         .centeredContentWidth(),

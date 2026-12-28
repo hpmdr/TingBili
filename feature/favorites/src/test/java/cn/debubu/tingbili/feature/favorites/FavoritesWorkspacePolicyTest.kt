@@ -84,7 +84,8 @@ class FavoritesWorkspacePolicyTest {
             assertTrue(rightRemaining(layout) >= 320f)
         }
         val x2 = window(1280, 800, 2.0f)
-        assertEquals(PanePolicy.Split, x2.panePolicy)
+        // L1 字号门控上提后 panePolicy 本身回退 Single；收藏域 resolve 结果仍为 false（功能等价）
+        assertEquals(PanePolicy.Single, x2.panePolicy)
         assertFalse(resolveFavoritesWorkspaceSplit(x2))
         assertFalse(resolveBiliFavoritesWorkspaceSplit(x2))
         // 1.5x 同样超过 1.3 门控

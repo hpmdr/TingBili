@@ -26,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Restore
@@ -38,7 +37,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +55,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -68,8 +69,6 @@ import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.TingBiliCenteredDialog
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
-import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
-import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.core.ui.theme.TingBiliElevation
@@ -98,6 +97,7 @@ private const val BACKUP_SCOPE_DESCRIPTION =
 @Composable
 fun BackupScreen(
     onBack: () -> Unit,
+    onOpenSection: (SettingsSection) -> Unit = {},
     vm: BackupViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -156,6 +156,7 @@ fun BackupScreen(
         }
     }
 
+    val pageScrollState = rememberScrollState()
     val working = state == BackupViewModel.UiState.Working
     val exporting = working && workingTarget == TARGET_EXPORT
     val importing = working && workingTarget == TARGET_IMPORT
@@ -170,19 +171,11 @@ fun BackupScreen(
 
     // 根 Box 同时承载 Scaffold 与居中弹层：弹层与页面同窗口根节点，不闪状态栏
     Box(modifier = Modifier.fillMaxSize()) {
-        TingBiliScaffold(
-            topBar = {
-                TingBiliTopAppBar(
-                    title = "备份与恢复",
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                        }
-                    },
-                    // 矮窗（手机横屏）保持紧凑顶栏常驻
-                    compactScrollAway = false,
-                )
-            },
+        SettingsSubpageScaffold(
+            currentSection = SettingsSection.GENERAL,
+            pageTitle = "备份与恢复",
+            onBack = onBack,
+            onOpenSection = onOpenSection,
         ) { innerPadding ->
             BoxWithConstraints(
                 modifier = Modifier
@@ -190,8 +183,8 @@ fun BackupScreen(
                     .padding(innerPadding)
                     .imePadding(),
             ) {
-                val fontScale = LocalWindowLayout.current.fontScale
-                if (resolveBackupWideLayout(maxWidth, fontScale)) {
+                val allowsTextSplit = LocalWindowLayout.current.allowsTextSplit
+                if (resolveBackupWideLayout(maxWidth, allowsTextSplit)) {
                     BackupWideContent(
                         includeAuth = includeAuth,
                         onIncludeAuthChange = { vm.includeAuth = it },
@@ -200,6 +193,7 @@ fun BackupScreen(
                         importing = importing,
                         onExport = onExport,
                         onImport = onImport,
+                        pageScrollState = pageScrollState,
                     )
                 } else {
                     BackupSingleContent(
@@ -210,6 +204,7 @@ fun BackupScreen(
                         importing = importing,
                         onExport = onExport,
                         onImport = onImport,
+                        pageScrollState = pageScrollState,
                     )
                 }
             }
@@ -272,12 +267,13 @@ private fun BackupSingleContent(
     importing: Boolean,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    pageScrollState: androidx.compose.foundation.ScrollState,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .centeredContentWidth(BACKUP_SINGLE_MAX_WIDTH)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(pageScrollState)
             .padding(bottom = MiniPlayerClearance)
             .padding(
                 start = TingBiliDimens.space4,
@@ -313,12 +309,13 @@ private fun BackupWideContent(
     importing: Boolean,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    pageScrollState: androidx.compose.foundation.ScrollState,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .centeredContentWidth(BACKUP_WIDE_MAX_WIDTH)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(pageScrollState)
             .padding(bottom = MiniPlayerClearance)
             .padding(
                 start = TingBiliDimens.space4,
@@ -461,7 +458,14 @@ private fun BackupExportCard(
         Button(
             onClick = onExport,
             enabled = !working,
+            // 与卡标题「导出备份」同文字会让真机选择器无法区分按钮：语义直接挂按钮本体
+            // modifier（同 SettingRow 写法，与 Button 内部 clickable 同节点合并），
+            // 使 desc 唯一且与 onClick 同节点；文案/onClick/尺寸不变。
             modifier = Modifier
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "导出备份按钮"
+                    role = Role.Button
+                }
                 .fillMaxWidth()
                 .heightIn(min = TingBiliDimens.minTouchTarget),
             shape = TingBiliShapes.large,
@@ -564,7 +568,12 @@ private fun BackupRestoreCard(
         FilledTonalButton(
             onClick = onImport,
             enabled = !working,
+            // 同导出按钮口径：唯一 desc 挂按钮本体，与 clickable 同节点合并便于真机选择器区分
             modifier = Modifier
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "导入备份按钮"
+                    role = Role.Button
+                }
                 .fillMaxWidth()
                 .heightIn(min = TingBiliDimens.minTouchTarget),
             shape = TingBiliShapes.large,

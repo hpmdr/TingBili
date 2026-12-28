@@ -39,7 +39,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.ImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
@@ -63,9 +62,9 @@ fun GeneralSettingsScreen(
     val imageFormat by vm.imageFormat.collectAsStateWithLifecycle()
     val homeKeywords by vm.homeKeywords.collectAsStateWithLifecycle()
 
+    val pageScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.GENERAL,
-        title = "其他设置",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -74,14 +73,14 @@ fun GeneralSettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            if (isWideGeneralSettingsContent(maxWidth, fontScale)) {
+            if (isWideGeneralSettingsContent(maxWidth, allowsSettingsTextSplit())) {
                 GeneralSettingsCards(
                     imageFormat = imageFormat,
                     keywordCount = homeKeywords.size,
                     onOpenImageFormat = onOpenImageFormat,
                     onOpenHomeKeywords = onOpenHomeKeywords,
                     onOpenBackup = onOpenBackup,
+                    pageScrollState = pageScrollState,
                 )
             } else {
                 GeneralSettingsList(
@@ -90,6 +89,7 @@ fun GeneralSettingsScreen(
                     onOpenImageFormat = onOpenImageFormat,
                     onOpenHomeKeywords = onOpenHomeKeywords,
                     onOpenBackup = onOpenBackup,
+                    pageScrollState = pageScrollState,
                 )
             }
         }
@@ -108,6 +108,7 @@ private fun GeneralSettingsCards(
     onOpenImageFormat: () -> Unit,
     onOpenHomeKeywords: () -> Unit,
     onOpenBackup: () -> Unit,
+    pageScrollState: androidx.compose.foundation.ScrollState,
 ) {
     val entries = generalEntries(imageFormat, keywordCount, onOpenImageFormat, onOpenHomeKeywords, onOpenBackup)
     BoxWithConstraints(
@@ -125,7 +126,7 @@ private fun GeneralSettingsCards(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScrollState)
                 .padding(bottom = MiniPlayerClearance)
                 .padding(
                     horizontal = SettingsContentHorizontalPadding,
@@ -156,13 +157,14 @@ private fun GeneralSettingsList(
     onOpenImageFormat: () -> Unit,
     onOpenHomeKeywords: () -> Unit,
     onOpenBackup: () -> Unit,
+    pageScrollState: androidx.compose.foundation.ScrollState,
 ) {
     val entries = generalEntries(imageFormat, keywordCount, onOpenImageFormat, onOpenHomeKeywords, onOpenBackup)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(pageScrollState)
             .padding(bottom = MiniPlayerClearance)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

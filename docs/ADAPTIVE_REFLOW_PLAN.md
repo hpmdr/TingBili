@@ -2065,3 +2065,55 @@
 - **验证结果**：门禁 `STATUS: GATE_PASS`（`:feature:player:testDebugUnitTest`、`assembleDebug`、`lintDebug` 新增 0 / 既有 3）；真机 `STATUS: DEVICE_PASS`（横屏左栏：触摸盒 `[168,956][1313,1028]`、线 y≈1008.5–1017.5、时间行 `[168,1028][426,1076]` 与 `[1217,1028][1313,1076]`，线底→时间顶 3.5dp；播放键行顶 1076 贴底无越界；封面约 1145×644px 16:9；右栏歌词/辅助栏正常；竖屏不变）。截图证据：`progress_land_S.png`（临时目录产物，未入库）。
 - **副作用/回滚**：仅 `PlayerComponents.kt` 单文件视觉/布局参数调整，无数据/路由/设置副作用；紧凑横屏触摸热区由 48dp 降为 24dp（与竖屏一致、用户要求）；回滚可 `git revert` 该提交（会恢复紧凑 48dp 盒与时间同行）。
 
+### [2026-12-28] [「我的 + 设置」横屏/宽窗修复计划（设计留痕，待用户拍板）]
+
+- **执行**：UI Design Lead（设计；本轮只读源码、只写 docs，未操作真机、未改业务代码）。
+- **文件**：新增 `docs/design/MINE_SETTINGS_REPAIR_PLAN.md`（完整修复计划）；本条为 §9 索引留痕。
+- **现状证据**：主编排者真机走查（duchamp/Android 17，VC1）+ 本轮只读复核一致——三层判定叠加（`WindowLayoutPolicy.kt:64-82` → `SettingsWorkspace.kt:92-93` → `SettingsPageLayoutPolicy` 720/560 + 五处 1.3 常量）、Nav2 整段弹栈（`AppNavHost.kt:321-334`）与双栏右栏恒有返回箭头（`SettingsWorkspace.kt:245`）、11 页滚动非 Saveable 回顶、「我的」资料卡/四宫格/切换钮双写与五分类三处重复、1.3/1.5 字号双标准、三页绕统一外壳；问题分级 P0 无、P1×5、P2×4。
+- **计划要点**：判定收敛为壳层单点（字号单点导出）+ 工作区消费 + 页面纯容器宽三层；`SettingsSection` 单点生成左栏/单列行/概览卡；导航状态图（OVERVIEW↔SECTION↔SUBPAGE，双栏无返回箭头+面包屑、单栏压栈）；断点形态表（412/824/960/1200/折叠）；分阶段 0 临时登录入口（关于页 debug 行、测完删净）→1 收敛保态去重→2 导航语义最小修复（A 档）/3 三页归口→4 回归收尾，B 档为全量 Nav3 迁徙另立阶段 5；含测试矩阵与保态用例清单。
+- **待拍板**：导航档位（A 最小/B 全量/先 A 后评估）、H 形态（三候选）、三页归口、字号 1.3/1.5 分工、顶栏短名、临时入口挂载点、阶段顺序——问题原文见新计划 §9，未替用户选答案，未实施。
+- **验证**：本轮仅设计文档，未跑构建/单测/真机；代码证据行号经直读复核。
+
+### [2026-12-28] [「我的 + 设置」横屏修复实施（A 档阶段 0–4，代码+自检完成，真机待验）]
+
+- **执行**：compose-ui-dev（用户拍板：先 A 后评估 B、H 候选 A 左 232+右单列无返回箭头、三页归口=HomeKeywords/Backup 接外壳+Login 独立、全称统一、1.3/1.5 分工保留）。
+- **阶段 0**：`AboutScreen` 仅 `FLAG_DEBUGGABLE` 渲染 `LoginPreviewTempRow`「登录页预览（临时）」，`AppNavHost` 传 `navigate(LoginRoute)`；删检查更新行重复版本号。待删清单见 `MINE_SETTINGS_REPAIR_PLAN.md` §11（本轮未删，待 device 验收后执行）。
+- **阶段 1**：L1 单点 `TEXT_SPLIT_MAX_FONT_SCALE=1.3f`+`allowsTextSplit`（Split 同受门控，`alwaysSplitInCompactHeight` 例外保留：详情传 true 按宽、新旧一致；Player 自有模式不查字号；Favorites/Comment 自带门控功能等价）；设置页改纯容器宽判定；11 页滚动改为页面级共享 saveable 状态（AudioDecoders 双 LazyListState 合一）；「我的」抽 `MeDarkToggle/MeQuickGrid/MeAvatar/MeProfileHeader/MeSectionRows`，分类标题仅枚举一处。
+- **阶段 2**：双栏 pane 头无返回箭头+二级面包屑可点回父级（`TingBiliTopAppBar.titleContent`）；`openSettingsSection` 改为目标在栈 popBackStack、不在栈 popUpTo 工作区根再 navigate（公开 API `getBackStackEntry(route)` 探测，`currentBackStack` 为 RestrictedApi 不用）。
+- **阶段 3**：`HomeKeywords/Backup` 接 `SettingsSubpageScaffold(GENERAL)`（保留保存动作/IME/VM 草稿/备份弹层），Login 仅判定收敛。
+- **阶段 4 验证**：`assembleDebug` 通过（修 AboutScreen 缺 Info 导入、AppNavHost RestrictedApi 两处残留后）；单测共 301 条 0 失败（core/ui 62、feature/mine 83、feature/detail 28、feature/favorites 24、feature/player 74、app NavigationTest 30）；`:app:lintDebug` 通过 0 新增（12 warnings 为存量）。grep：主源码 `1.3f` 仅 `WindowLayoutPolicy.kt:65`；分类标题字面量仅 `SettingsSection` 枚举；顶栏短名传参清零（仅剩二级页 `pageTitle`）。
+- **未决**：真机验收（H/L 形态、旋转保态、Login 临时入口、HomeKeywords 草稿）由 device-tester 后续执行，通过后按清单删 `LoginPreviewTemp`；`UI_DESIGN_SYSTEM.md` §6.3 1.3/1.5 分工行已由 design-lead 落盘（§6.3 第 303 行附近），本计划 §11 已由 design-lead 回写（审查轮次更正见下一条）。
+- **回滚点**：按阶段文件级 revert；导航回滚 = 恢复整段弹栈版 `openSettingsSection`（单函数级）。
+
+### [2026-12-28] [审查修复轮次（REVIEW_BLOCK 2×P1+4×P2，追加记录不改写上条）]
+
+- **P1 详情 2x**：`AppWindowLayout` 新增 `isMeasuredContent`（默认 false；`rememberAppWindowLayout` 与 MainActivity 实测后置 true），详情守卫仅「未测量 Single」跟随壳层；补 1280×800/2.0 已测量仍 Split 单测。Player 自有模式未动。
+- **P1 设置页 2x 宽容器**：`isWide*` 恢复 `allowsTextSplit` 入参（读 `LocalWindowLayout.current.allowsTextSplit`，助手 `allowsSettingsTextSplit()`），11 页调用点全量更新；补 1200dp+2x(false) 不宽单测。
+- **P2**：Comment 门控改用 `allowsTextSplit`（删本地字面量）；Detail `H_DENSE_FONT_SCALE_THRESHOLD=1.3f` 保留但注释写明「≥密度阈值、方向与 L1 相反」；Space 常量改引用 L1 单点。留痕口径更正：主源码字面量仅 L1（TEXT_SPLIT）+ Detail 密度阈值一处（语义不同）。删 MeWorkspace 死导入；面包屑加 `Role.Button`+「返回X」语义；AudioDecoders 宽窄锚点偏移换算（纯函数+单测）；NavigationTest 补播放页直推二级页/HomeKeywords/Backup 作根用例。
+- **验收**：assembleDebug + 受影响模块单测 + NavigationTest + lintDebug（见本轮报告数字）；grep 1.3f 清单与上述口径一致。
+- **回滚点**：按项 revert（`isMeasuredContent` 字段带默认值，旧构造点不受影响）。
+- **Lint FIR 崩溃修复（gate-verifier GATE_FAIL 追加）**：`:feature:mine:lintAnalyzeDebugUnitTest` 分析 `SettingsPageLayoutPolicyTest.kt` 时 KaFirResolver 解析崩溃；等价改写测试的复杂表达式（`Dp..Dp` 区间 `in` 改双边比较、`values()` 改 `entries`、命名实参改位置实参，断言覆盖不变、未删用例、未加 suppress），`:app:lintDebug` 完整复跑通过（报告 12 条存量 warnings、0 新增）；同轮完整回归 assembleDebug + 六模块单测（core/ui 62、mine 85、detail 29、favorites 24、player 74、space 13）+ NavigationTest 31 = 318 条全过。
+
+### [2026-12-28] [「我的 + 设置」A 档复审 P2 收尾：死导入 + AudioDecoders 空态锚点] compose-ui-dev
+- **文件/验收/回滚**：`MeWorkspace.kt:26` grep 确认 `CircleShape` 全文仅 import 无引用后删除该行；`AudioDecodersScreen.kt` 纯函数 `decoderListOffset/decoderAnchorIndex/decoderTargetIndex` 新增 `hasDecoders`（默认 true 保持已加载态双向断言不变），loading/空态（调用点 `!loading && decoders.isNotEmpty()` 为 false）偏移恒 0、锚点恒首行且跳过 `scrollToItem`，避免窄分支 index=2 的「重新读取」行被误锚；`DecoderKindCountsTest` 新增 loading/empty 两态单测（不加 2），非空态原断言保持；验收 `./gradlew :app:assembleDebug :feature:mine:testDebugUnitTest :core:ui:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` BUILD SUCCESSFUL（mine 87 条 + core/ui 62 条全过，lint 0 errors/12 存量 warnings、0 新增），未删 `LoginPreviewTemp`、未改其他逻辑；回滚 = 按项 revert 本轮 3 个代码/测试文件 hunk（`hasDecoders` 带默认值，旧调用点不受影响）。
+
+### [2026-12-28] [阶段 0 临时登录入口行真机选择器修复：语义同节点合并] compose-ui-dev
+- **文件/验收/回滚**：`AboutScreen.kt` `LoginPreviewTempRow` 的 `SettingRow` 传 `Modifier.semantics(mergeDescendants=true){ contentDescription="登录页预览（临时）"; role=Role.Button }`（+ `Role`/`contentDescription`/`role`/`semantics` 导入与 KDoc 一行缘由），选择器 `desc=登录页预览（临时）` 直达整行并触发点击；`core/ui/.../SettingGroup.kt` `SettingRow` 新增首参 `modifier: Modifier = Modifier` 透传到 Row（必要 enabling 改动：`SettingRow` 原无 modifier 形参，且 `clickable` 子节点自合并、父容器 `mergeDescendants` 并入不了其 `onClick`，外层 Box 语义节点将不带点击动作——同节点挂语义才同时满足「desc 命中 + onClick 携带」；默认形参、其余 13 处调用零行为变化，编译已验）。未删临时行、`FLAG_DEBUGGABLE` 门控（`AboutScreen.kt:385`）与登录页业务/路由未动，视觉/尺寸/文案不变；验收 `./gradlew :app:assembleDebug :feature:mine:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` BUILD SUCCESSFUL（mine 87 条全过、lint 12 条存量 warnings 0 新增）；回滚 = revert 本条两文件 hunk（删 `SettingRow` modifier 形参及临时行 semantics 传参），临时入口删除仍待真机登录页验收后按 §11 清单另行执行。
+
+### [2026-12-28] [阶段 0 临时登录行「选择器点中心不触发」复核：语义无罪，真根因=登录已登录自动弹栈] compose-ui-dev
+- **复核结论（证伪上一条语义改序归因）**：新增 `core/ui/.../component/SettingRowSemanticsTest`（镜像 `LoginPreviewTempRow` 当前传参：`SettingRow` + `semantics(mergeDescendants=true){desc; role=Button}`）在**未改任何主代码**时即通过——`onNodeWithContentDescription("登录页预览（临时）").assertHasClickAction().performClick()` 触发 onClick，证明同一 LayoutNode 上调用方 semantics 与 `clickable` 的 OnClick 合并为同一语义节点、`mergeDescendants` 未吞 OnClick；`SettingGroup.kt:98-103` 链序、`AboutScreen.kt:153/191` 两分支传参、`AppNavHost.kt:170` 接线均无误（全仓 `AboutScreen(` 唯一调用点）。故未做无效果的 modifier 改序（避免假修复）。
+- **真根因**：真机测试账号已登录（session 持久化）时，点临时行确实 `navigate(LoginRoute)`，但 `LoginScreen.kt:149-151` `LaunchedEffect(session){ if(session!=null) onSuccess() }` + `AppNavHost.kt:93` `onSuccess={popBackStack()}` 立即弹回关于页，表象=「tap 成功但仍在关于页」；与 R4 轮 §9（第 1789 行）「临时入口两度失效的根因是登录页已登录自动 onSuccess 弹栈，第三轮抑制后通过」完全同型（同机 2311DRK48C）。同页检查更新行选择器可点（其点击不跳转、无弹栈）亦相符。备注：行 bounds 中心 [610,2334] 在浮动 mini 条顶缘之上，未见遮挡证据。
+- **本轮文件**：`core/ui/build.gradle.kts` 仅加测试依赖（compose ui-test-junit4/manifest + robolectric，同 `core:bili-ui` 口径，版本全走 `libs.versions.toml`）+ `isIncludeAndroidResources`；新增 `SettingRowSemanticsTest.kt` 回归锁。未删 `LoginPreviewTemp`（`FLAG_DEBUGGABLE` 门控 `AboutScreen.kt:386` 仍在）、未改登录页业务/路由语义、未改 `SettingGroup.kt`/`AboutScreen.kt` 主代码。
+- **验收**：`./gradlew :app:assembleDebug :feature:mine:testDebugUnitTest :core:ui:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` BUILD SUCCESSFUL（core/ui 63 条含新增 1 条、mine 87 条全过，lint 0 error、0 新增）；grep `LoginPreviewTemp` 门控仍在。
+- **待主编排者裁决（二选一，均非本轮授权范围）**：A) device-tester 在已登出态复验（清 session 后点 desc 应停留登录页，验后恢复登录态）；B) 授权 TEMP 抑制（仅预览入口：如 `LoginScreen` 加预览专用形参跳过 session 自动弹栈，随临时行按 §11 清单一并删除，R4 轮同法）。回滚 = revert 本条测试文件与 `core/ui/build.gradle.kts` 测试依赖 hunk。
+
+### [2026-12-28] [备份页导出/导入按钮真机选择器不可区分：按钮本体加唯一语义描述] compose-ui-dev
+- **证据**：`BackupScreen.kt` 导出卡标题 `BackupCardTitle(title="导出备份")` 与底部 `Button` 内 `Text("导出备份")` 同名，真机选择器按 `clz=Button,txt` / `txt+clickable` 复合均 no_matches、按文字点选只命中节头文本未触发导出（device-tester 上轮实证，登出复验堵在导出第一步、登录态未动）；同文件导入钮 `Text("导入备份")` 与卡标题「恢复备份」不同名，但同为子文本节点、复合选择器不可选风险同型。
+- **文件/验收/回滚**：`feature/mine/.../BackupScreen.kt` 导出 `Button`（约 :455-477）与恢复卡 `FilledTonalButton`（约 :558-581）的 `modifier` 首位各加 `semantics(mergeDescendants=true){ contentDescription="导出备份按钮"/"导入备份按钮"; role=Role.Button }`（+ `contentDescription`/`role`/`semantics` 导入），语义直接挂按钮本体 modifier（同 SettingRow 同节点写法：与 Button 内部 clickable 同一 LayoutNode 合并，避免外层容器 merge 并不进子节点 onClick 的节点分裂）；两钮 `onClick`/`enabled`/高度/形状/图标/文案全不变，导出逻辑、导入逻辑、弹层「取消」等其余按钮未动。验收 `./gradlew :app:assembleDebug :feature:mine:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` BUILD SUCCESSFUL（1m17s，mine 87 条全过、lint 0 errors/12 条存量 warnings 且 `BackupScreen` 零命中、0 新增）；grep 确认 `LoginPreviewTemp`/`FLAG_DEBUGGABLE` 门控仍在（`AboutScreen.kt:384-386`）、登录页未动。回滚 = revert 本条 `BackupScreen.kt` 语义 hunk（导入/导出各一段 modifier + 三个 import）；待 device-tester 以 `desc=导出备份按钮` 复验导出链（SAF 弹出即通、登录态由 tester 处置，本轮未动真机）。
+
+### [2026-12-28] [阶段 0 deletion：删除临时登录入口 LoginPreviewTemp 及专属 enabling 改动] compose-ui-dev
+- **删除清单勾销**：`feature/mine/.../AboutScreen.kt` 删 `LoginPreviewTempRow` 整段（含 KDoc，原 375-404 行）、宽/窄两处调用（原 153/191 行）、`AboutScreen` 参数 `onOpenLoginPreview` 及 TEMP 注释（原 85-86 行）、仅该行使用的 import `semantics/contentDescription/role/Role`（原 42-45 行）与 `Icons.Filled.Info`（grep 确认全文仅临时行使用）；`app/.../AppNavHost.kt` 删 AboutRoute 处 `onOpenLoginPreview` 传参及 TEMP 注释（原 169-170 行，`LoginRoute` 真实入口仍在多处使用故 import/路由语义不变）；未改其他业务/视觉/路由。
+- **SettingRow enabling 回退**：grep 全仓 `SettingRow(` 代码调用 15 处（含测试镜像 1 处）逐一核对，除临时行外均以 `icon=` 起参、无人传 `modifier=`，故删 `core/ui/.../SettingGroup.kt` `SettingRow` 首参 `modifier`，Row modifier 恢复原链 `Modifier.fillMaxWidth().clickable(enabled,onClick).heightIn(min=56.dp).padding(...)`。
+- **调查测试处置**：`SettingRowSemanticsTest.kt` 仅验证临时行语义挂载路径，删除后无对应生产代码，删除该测试（compose-ui-dev shell 白名单不含 rm，内容已清空待主智能体物理删除该空文件）；`core/ui/build.gradle.kts` 回退为该测试新增的 `ui-test-junit4`/`ui-test-manifest`/`robolectric` 依赖与 `isIncludeAndroidResources` testOptions（grep 确认其余 core/ui 测试仅用 junit/compose.ui 原生类型、无人用 ui-test/robolectric/androidx.test；保留先行存在的 compose-bom/compose.ui/androidx.test.core 测试依赖行不动）。（已物理删除）
+- **验收（grep 零命中）**：主源码 `app/src/main`、`core/ui/src`、`feature/mine/src/main` grep `LoginPreviewTemp|onOpenLoginPreview|登录页预览（临时）` 均 No matches；`./gradlew :app:assembleDebug :core:ui:testDebugUnitTest :feature:mine:testDebugUnitTest :app:testDebugUnitTest --tests "*NavigationTest*" :app:lintDebug --no-daemon --console=plain` BUILD SUCCESSFUL in 1m25s（core/ui 62 条 = 原 63 条删语义测试 1 条、mine 87 条全过、NavigationTest 31 条全过、lint 0 errors/12 warnings 且 0 新增）；release 构建入口已整段删除故不含临时行（未另跑 release 全量）。回滚 = revert 本条 5 文件 hunk 恢复临时行与 modifier 形参/测试依赖。
+

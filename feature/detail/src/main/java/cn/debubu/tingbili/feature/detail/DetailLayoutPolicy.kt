@@ -34,6 +34,11 @@ private val COMPACT_COVER_HEIGHT = 88.dp
 private val SINGLE_COMPACT_COVER_HEIGHT = 124.dp
 private val SINGLE_COVER_MAX_HEIGHT = 300.dp
 private const val SPLIT_COVER_MAX_VIEWPORT_FRACTION = 0.44f
+/**
+ * 详情 H 双栏「信息密度」阈值（≥1.3 时隐藏统计行）：语义是**密度收起**而非文本分栏门控，
+ * 且含等号（≥）与 L1 `allowsTextSplit`（≤1.3 通过）方向相反，故保留本地字面量、不引用 L1 单点；
+ * 数值同为 1.3 仅为与 §6.3 字阶档位对齐（审查 P2-3 留痕更正）。
+ */
 private const val H_DENSE_FONT_SCALE_THRESHOLD = 1.3f
 
 /**
@@ -51,13 +56,18 @@ internal fun resolveDetailPanePolicy(widthDp: Dp, heightDp: Dp, fontScale: Float
 
 /**
  * 壳层口径入口：
- * - 常规高度（≥480dp）下壳层 `panePolicy == Single` 可能是首帧未测量（`MainActivity` 保守 Single），
- *   此时跟随壳层先单列，待内容宽测量后自动切双栏；常规高度下测量后壳层策略与本页公式一致。
+ * - 常规高度（≥480dp）下壳层 `panePolicy == Single` 且**未测量**（`isMeasuredContent=false`，
+ *   首帧/无壳保守单列）时跟随壳层先单列，待内容宽测量后自动切双栏；
+ * - 已测量（`isMeasuredContent=true`）时即使壳层因文本字号门控为 Single，本页公式在 2x 下
+ *   仍按「始终可双栏」（alwaysSplit 按宽传入）重算为 Split——不能拿已测量的字号回退
+ *   Single 误判为未测量（审查 P1 修复：以 isMeasuredContent 区分两种 Single）；
  * - 矮窗高度（<480dp）壳层默认策略会按文本类 1.5x 回退，但详情页按 §7-3 始终可双栏，
  *   故矮窗始终用本页公式重算（2x 也 CompactSplit）。
  */
 internal fun resolveDetailPanePolicy(window: AppWindowLayout): PanePolicy {
-    if (!window.heightCompact && window.panePolicy == PanePolicy.Single) return PanePolicy.Single
+    if (!window.heightCompact && window.panePolicy == PanePolicy.Single && !window.isMeasuredContent) {
+        return PanePolicy.Single
+    }
     return resolveDetailPanePolicy(window.widthDp, window.heightDp, window.fontScale)
 }
 

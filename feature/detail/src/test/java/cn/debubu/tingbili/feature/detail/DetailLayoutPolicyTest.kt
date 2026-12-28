@@ -98,6 +98,26 @@ class DetailLayoutPolicyTest {
     }
 
     @Test
+    fun `measured high window at 2x still splits for detail`() {
+        // 审查 P1-1：壳层在 2x 高窗按文本门控回退 Single（已测量）时，详情公式仍 Split
+        val measured2x = AppWindowLayout(
+            widthDp = 1280.dp,
+            heightDp = 800.dp,
+            fontScale = 2f,
+            widthClass = WindowWidthClass.Expanded,
+            heightCompact = false,
+            panePolicy = PanePolicy.Single,
+            isMeasuredContent = true,
+        )
+        assertEquals(PanePolicy.Split, resolveDetailPanePolicy(measured2x))
+        // 未测量（默认 false）保持保守跟随壳层 Single（首帧不闪双栏）
+        assertEquals(
+            PanePolicy.Single,
+            resolveDetailPanePolicy(measured2x.copy(isMeasuredContent = false)),
+        )
+    }
+
+    @Test
     fun `L split widths keep 55 percent with pane minimums and XL caps`() {
         val mid = resolveDetailSplitWidths(1200.dp, compactHeight = false)
         assertDp(659.45f, mid.left)

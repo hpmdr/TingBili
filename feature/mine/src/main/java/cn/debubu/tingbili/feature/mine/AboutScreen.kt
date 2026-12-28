@@ -44,7 +44,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.update.UpdateChecker
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -97,9 +96,10 @@ fun AboutScreen(
         }
     }
 
+    val pageScrollState = rememberScrollState()
+    val previewScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.ABOUT,
-        title = "关于",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -108,9 +108,8 @@ fun AboutScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
             val versionLabel = vm.versionLabel
-            if (isWideSettingsContent(maxWidth, fontScale)) {
+            if (isWideSettingsContent(maxWidth, allowsSettingsTextSplit())) {
                 // 宽内容（≥720dp）：左 36% 粘性品牌卡 + 更新组 + 链接组，右 64% 版权 + 免责声明（行宽 ≤600dp）。
                 val widths = resolveProportionalSplitWidths(maxWidth, ABOUT_BRAND_FRACTION)
                 Row(
@@ -128,13 +127,12 @@ fun AboutScreen(
                         modifier = Modifier
                             .width(widths.startWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(pageScrollState)
                             .padding(bottom = MiniPlayerClearance),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         AboutHeader(version = versionLabel)
                         AboutUpdateSection(
-                            versionLabel = versionLabel,
                             updateState = updateState,
                             lastCheckMs = lastCheckMs,
                             autoCheck = autoCheck,
@@ -150,7 +148,7 @@ fun AboutScreen(
                         modifier = Modifier
                             .width(widths.endWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(previewScrollState)
                             .padding(bottom = MiniPlayerClearance),
                     ) {
                         Column(modifier = Modifier.widthIn(max = AboutReadingMaxWidth)) {
@@ -164,14 +162,13 @@ fun AboutScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     AboutHeader(version = versionLabel)
                     AboutUpdateSection(
-                        versionLabel = versionLabel,
                         updateState = updateState,
                         lastCheckMs = lastCheckMs,
                         autoCheck = autoCheck,
@@ -266,7 +263,6 @@ private fun AboutHeader(
 
 @Composable
 private fun AboutUpdateSection(
-    versionLabel: String,
     updateState: AboutViewModel.UpdateUiState,
     lastCheckMs: Long,
     autoCheck: Boolean,
@@ -285,7 +281,6 @@ private fun AboutUpdateSection(
                     lastCheckMs > 0L -> "最近检查：${formatCheckTime(lastCheckMs)}"
                     else -> "尚未检查"
                 },
-                value = versionLabel,
                 onClick = onCheckUpdate,
             )
             SettingDivider()

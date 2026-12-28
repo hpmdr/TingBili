@@ -53,6 +53,9 @@ permissions:
     resource: "adb -s * shell settings put system user_rotation *"
     effect: allow
   - action: shell
+    resource: "adb -s * uninstall cn.debubu.tingbili"
+    effect: allow
+  - action: shell
     resource: "adb -s * shell wm size*"
     effect: allow
   - action: shell

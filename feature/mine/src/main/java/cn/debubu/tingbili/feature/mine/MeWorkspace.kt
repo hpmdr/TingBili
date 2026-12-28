@@ -23,18 +23,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -51,19 +42,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
-import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.AdaptiveSplitLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
-import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.core.ui.theme.TingBiliElevation
 import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.data.bilibili.dto.AudioQuality
-import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
-import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import java.util.Locale
 
 /** 概览仪表盘 XL 居中最大宽（ADAPTIVE_REFLOW_PLAN §3 页 5 / §10.5）。 */
@@ -174,16 +161,16 @@ private fun MeWorkspaceHeader(
             if (compact) TingBiliDimens.space2 else TingBiliDimens.space3
         ),
     ) {
-        CompactProfileCard(
+        MeProfileHeader(
             profile = profile,
             compact = compact,
             onToggleDark = onToggleDark,
             onUserClick = onUserClick,
         )
-        CompactDashboardGrid(
+        MeQuickGrid(
             isLogin = profile.session != null,
             cacheBytes = overview.cacheBytes,
-            compact = compact,
+            compact = true,
             onBiliFav = onOpenBiliFav,
             onBiliHistory = onOpenBiliHistory,
             onBiliToview = onOpenBiliToview,
@@ -193,7 +180,7 @@ private fun MeWorkspaceHeader(
 }
 
 @Composable
-private fun CompactProfileCard(
+private fun MeProfileHeader(
     profile: MeProfileState,
     compact: Boolean,
     onToggleDark: () -> Unit,
@@ -224,37 +211,7 @@ private fun CompactProfileCard(
                     .clickable(enabled = session == null, onClick = onUserClick),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (session != null && session.face.isNotBlank()) {
-                    val imageFormat = LocalImageFormat.current
-                    val faceUrl = remember(session.face, imageFormat) {
-                        session.face.biliImage(BiliImageVariant.Avatar, imageFormat)
-                    }
-                    coil3.compose.AsyncImage(
-                        placeholder = rememberCoverPlaceholderPainter(),
-                        model = faceUrl,
-                        contentDescription = "用户头像",
-                        modifier = Modifier
-                            .size(avatarSize)
-                            .clip(CircleShape)
-                            .border(1.5.dp, colors.outlineVariant, CircleShape)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(avatarSize)
-                            .clip(CircleShape)
-                            .background(colors.surface)
-                            .border(1.5.dp, colors.outlineVariant, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.Person,
-                            contentDescription = "未登录头像",
-                            tint = colors.primary,
-                            modifier = Modifier.size(if (compact) 20.dp else 28.dp),
-                        )
-                    }
-                }
+                MeAvatar(session = session, size = avatarSize)
                 Spacer(Modifier.width(if (compact) TingBiliDimens.space2 else TingBiliDimens.space3))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -292,123 +249,12 @@ private fun CompactProfileCard(
                 }
             }
             Spacer(Modifier.width(TingBiliDimens.space1))
-            HeaderDarkToggle(darkTheme = profile.darkTheme, onClick = onToggleDark)
+            MeDarkToggle(darkTheme = profile.darkTheme, onClick = onToggleDark)
         }
     }
 }
 
-@Composable
-private fun HeaderDarkToggle(darkTheme: Boolean, onClick: () -> Unit) {
-    // 48dp 热区；视觉 34dp 圆，与 S 头部明暗切换同一配方
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (darkTheme) Icons.Filled.WbSunny else Icons.Filled.DarkMode,
-                contentDescription = if (darkTheme) "切换到浅色模式" else "切换到深色模式",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompactDashboardGrid(
-    isLogin: Boolean,
-    cacheBytes: Long,
-    compact: Boolean,
-    onBiliFav: () -> Unit,
-    onBiliHistory: () -> Unit,
-    onBiliToview: () -> Unit,
-    onCache: () -> Unit,
-) {
-    val items = dashboardItems(isLogin, cacheBytes, onBiliFav, onBiliHistory, onBiliToview, onCache)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = TingBiliShapes.xLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = TingBiliElevation.card),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = if (compact) TingBiliDimens.space1 else TingBiliDimens.space2)
-        ) {
-            items.chunked(2).forEach { rowItems ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    rowItems.forEach { item ->
-                        CompactGridItem(
-                            item = item,
-                            compact = compact,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactGridItem(
-    item: DashboardItem,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val accent = item.accent.colors()
-    Column(
-        modifier = modifier
-            .clip(TingBiliShapes.medium)
-            .clickable(onClick = item.onClick)
-            .padding(vertical = if (compact) 6.dp else TingBiliDimens.space2),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(if (compact) 32.dp else 40.dp)
-                .clip(CircleShape)
-                .background(accent.background),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = null,
-                tint = accent.tint,
-                modifier = Modifier.size(if (compact) 17.dp else 20.dp),
-            )
-        }
-        Spacer(Modifier.height(TingBiliDimens.space1))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        if (!item.value.isNullOrBlank()) {
-            Text(
-                text = item.value,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
+// 四宫格与明暗钮已收敛至 MeScreen 单点（MeQuickGrid / MeDarkToggle），宽窗左栏直接复用。
 
 private data class OverviewEntry(
     val icon: ImageVector,
@@ -429,44 +275,38 @@ private fun MeOverviewDashboard(
     onOpenGeneral: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
-    val entries = listOf(
+    // 概览卡由 SettingsSection 枚举单循环生成（标题/图标/分类色单点，§4.2/§5）
+    val entries = SettingsSection.values().map { section ->
         OverviewEntry(
-            icon = Icons.Filled.Palette,
-            accent = SettingAccent.INDIGO,
-            title = "外观设置",
-            summary = "当前${darkModeLabel(overview.darkMode)} · 主题色${themeModeLabel(overview.themeMode)}",
-            onClick = onOpenAppearance,
-        ),
-        OverviewEntry(
-            icon = Icons.Filled.Settings,
-            accent = SettingAccent.GREEN,
-            title = "播放设置",
-            summary = buildPlaybackSummary(overview),
-            onClick = onOpenSettings,
-        ),
-        OverviewEntry(
-            icon = Icons.Filled.Download,
-            accent = SettingAccent.AMBER,
-            title = "存储与缓存",
-            summary = "已用 ${formatCacheGb(overview.cacheBytes)} · 上限 ${formatCacheLimit(overview.cacheMaxMb)}",
-            progress = cacheUsageFraction(overview.cacheBytes, overview.cacheMaxMb),
-            onClick = onOpenStorage,
-        ),
-        OverviewEntry(
-            icon = Icons.Filled.Tune,
-            accent = SettingAccent.PURPLE,
-            title = "其他设置",
-            summary = "${overview.imageFormat.name} · ${overview.homeKeywords.size} 个推荐词",
-            onClick = onOpenGeneral,
-        ),
-        OverviewEntry(
-            icon = Icons.Filled.Info,
-            accent = SettingAccent.CYAN,
-            title = "关于",
-            summary = "版本信息 · 更新与声明",
-            onClick = onOpenAbout,
-        ),
-    )
+            icon = section.icon,
+            accent = section.accent,
+            title = section.title,
+            summary = when (section) {
+                SettingsSection.APPEARANCE ->
+                    "当前${darkModeLabel(overview.darkMode)} · 主题色${themeModeLabel(overview.themeMode)}"
+                SettingsSection.SETTINGS -> buildPlaybackSummary(overview)
+                SettingsSection.STORAGE ->
+                    "已用 ${formatCacheGb(overview.cacheBytes)} · 上限 ${formatCacheLimit(overview.cacheMaxMb)}"
+                SettingsSection.GENERAL ->
+                    "${overview.imageFormat.name} · ${overview.homeKeywords.size} 个推荐词"
+                SettingsSection.ABOUT -> "版本信息 · 更新与声明"
+            },
+            progress = if (section == SettingsSection.STORAGE) {
+                cacheUsageFraction(overview.cacheBytes, overview.cacheMaxMb)
+            } else {
+                null
+            },
+            onClick = {
+                when (section) {
+                    SettingsSection.APPEARANCE -> onOpenAppearance()
+                    SettingsSection.SETTINGS -> onOpenSettings()
+                    SettingsSection.STORAGE -> onOpenStorage()
+                    SettingsSection.GENERAL -> onOpenGeneral()
+                    SettingsSection.ABOUT -> onOpenAbout()
+                }
+            },
+        )
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()

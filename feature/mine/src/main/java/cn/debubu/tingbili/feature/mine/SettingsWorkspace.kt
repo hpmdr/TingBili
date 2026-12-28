@@ -2,6 +2,7 @@ package cn.debubu.tingbili.feature.mine
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -77,20 +81,19 @@ enum class SettingsSection(
     ABOUT("关于", Icons.Filled.Info, SettingAccent.CYAN),
 }
 
-/** 文本类设置双栏字体缩放上限（与 SettingsPageLayoutPolicy / §7-3 同口径，避免两处漂移）。 */
-private const val SETTINGS_SPLIT_MAX_FONT_SCALE = SETTINGS_CONTENT_MAX_FONT_SCALE
-
 /** XL 档（项目口径 宽≥1200dp 且高≥480）左栏放大到 360dp 封顶。 */
 private val SETTINGS_LEFT_WIDTH_XL_BREAKPOINT = 1200.dp
 
 /**
- * 设置工作区是否左右双栏（纯函数，可单测）：
- * - 由壳层单点下发的 [AppWindowLayout.panePolicy] 决定：S/M 为 Single → 单列；
- *   L 为 Split、H 由 [PanePolicy.CompactSplit]（已含 fontScale≤1.3 门控）控制；
- * - 高内容（L）再按 [AppWindowLayout.fontScale] ≤1.3 收紧：2x 字体回退单列。
+ * 设置工作区是否左右双栏（纯函数，可单测）：只消费 L1 派生结果 [AppWindowLayout.panePolicy] 与
+ * [AppWindowLayout.allowsTextSplit]，不再二次比较 fontScale（判定收敛至 core/ui L1，§4.1）。
  */
 internal fun resolveSettingsWorkspaceSplit(window: AppWindowLayout): Boolean =
-    window.panePolicy != PanePolicy.Single && window.fontScale <= SETTINGS_SPLIT_MAX_FONT_SCALE
+    window.panePolicy != PanePolicy.Single && window.allowsTextSplit
+
+/** 设置页宽内容字号门控单点读取（L1 派生结果，页面不自算 fontScale；审查 P1-2）。 */
+@Composable
+internal fun allowsSettingsTextSplit(): Boolean = LocalWindowLayout.current.allowsTextSplit
 
 /**
  * 设置工作区左栏固定宽（纯函数，可单测）：
@@ -217,10 +220,15 @@ private fun SettingsNavItem(
 }
 
 /**
- * 设置子页统一外壳（R2a：只换外壳，不改各页内容布局）：
- * - 双栏（L/H，fontScale≤1.3）：左 [SettingsNavPane] 固定宽 + 1dp 分隔，右栏 `TingBiliScaffold`
- *   保留原顶栏（返回/标题/副标题/actions，`compactScrollAway=false`）；左栏无第二个顶栏；
- * - 单列（S/M 或 2x 回退）：仅原 `TingBiliScaffold`，行为/insets 与改前一致。
+ * 设置子页统一外壳（只换外壳，不改各页内容布局）：
+ * - 双栏（L/H，allowsTextSplit）：左 [SettingsNavPane] 固定宽 + 1dp 分隔，右栏顶栏**无返回箭头**
+ *   （官方 list-detail 语义，A 档手工对齐）；二级页 pane 头以面包屑「父分类 / 本页」呈现，
+ *   点父分类经 [onOpenSection] 回一级页（与系统返回同路 popTo 父路由）；
+ * - 单列（S/M 或字号回退）：仅 `TingBiliScaffold` + 返回箭头，压栈语义不变。
+ *
+ * 标题口径（Q5 全称归一）：一级页不传 [pageTitle]，顶栏直接用 [SettingsSection.title] 全称
+ * （如「外观设置」）；二级页传 [pageTitle] 为本页名（如「字幕」）。单栏时二级页顶栏标题仍为本页名，
+ * 与改前一致；仅一级页「外观」短名改为全称。
  *
  * [content] 收到的 PaddingValues 只含右栏/单列顶栏占用，由原页面照常 `.padding(innerPadding)`。
  */
@@ -228,9 +236,9 @@ private fun SettingsNavItem(
 @Composable
 internal fun SettingsSubpageScaffold(
     currentSection: SettingsSection,
-    title: String,
     onBack: () -> Unit,
     onOpenSection: (SettingsSection) -> Unit,
+    pageTitle: String? = null,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
@@ -238,11 +246,23 @@ internal fun SettingsSubpageScaffold(
     val window = LocalWindowLayout.current
     val split = resolveSettingsWorkspaceSplit(window)
     val leftWidth = resolveSettingsLeftWidth(window)
+    val displayTitle = pageTitle ?: currentSection.title
     val topBar: @Composable () -> Unit = {
         TingBiliTopAppBar(
-            title = title,
+            title = displayTitle,
             subtitle = subtitle,
-            navigationIcon = { BackNavIcon(onBack = onBack) },
+            titleContent = if (split && pageTitle != null) {
+                {
+                    SettingsBreadcrumb(
+                        parent = currentSection,
+                        pageTitle = pageTitle,
+                        onClickParent = { onOpenSection(currentSection) },
+                    )
+                }
+            } else {
+                null
+            },
+            navigationIcon = if (split) null else ({ BackNavIcon(onBack = onBack) }),
             actions = actions,
             compactScrollAway = false,
         )
@@ -256,4 +276,45 @@ internal fun SettingsSubpageScaffold(
         },
         rightPane = { TingBiliScaffold(topBar = topBar, content = content) },
     )
+}
+
+/** 双栏 pane 头面包屑：「父分类 / 本页」，父分类可点回一级（≥48dp 命中高，视觉与标题同行）。 */
+@Composable
+private fun SettingsBreadcrumb(
+    parent: SettingsSection,
+    pageTitle: String,
+    onClickParent: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = parent.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onClickParent)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "返回${parent.title}"
+                }
+                .padding(vertical = 6.dp),
+        )
+        Text(
+            text = " / ",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = pageTitle,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
 }

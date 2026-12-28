@@ -60,10 +60,35 @@ class AdaptiveLayoutPolicyTest {
     }
 
     @Test
-    fun `regular height split is independent of font scale`() {
-        for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+    fun `regular height split requires font scale at most 1_3 unless alwaysSplit overrides`() {
+        // 计划 §4.3：高窗 Split 字号门控上提 L1（原设置工作区 L2 补查，功能等价、判定点前移）；
+        // alwaysSplitInCompactHeight 例外保留（详情按宽传 true 时绕过字号，与旧行为一致）。
+        for (fontScale in listOf(1.0f, 1.3f)) {
             assertEquals("1280x800 @$fontScale", PanePolicy.Split, policy(1280, 800, fontScale = fontScale))
             assertEquals("720x1280 @$fontScale", PanePolicy.Single, policy(720, 1280, fontScale = fontScale))
+        }
+        for (fontScale in listOf(1.5f, 2.0f)) {
+            assertEquals("1280x800 @$fontScale", PanePolicy.Single, policy(1280, 800, fontScale = fontScale))
+            assertEquals(
+                "1280x800 @$fontScale alwaysSplit",
+                PanePolicy.Split,
+                policy(1280, 800, fontScale = fontScale, alwaysSplit = true),
+            )
+        }
+        // allowsTextSplit 派生矩阵（412/824/880/1200 × 字号）
+        for (fontScale in listOf(1.0f, 1.3f, 1.5f, 2.0f)) {
+            val expected = fontScale <= TEXT_SPLIT_MAX_FONT_SCALE
+            for (width in listOf(412, 824, 880, 1200)) {
+                val layout = AppWindowLayout(
+                    widthDp = width.dp,
+                    heightDp = 800.dp,
+                    fontScale = fontScale,
+                    widthClass = WindowWidthClass.Compact,
+                    heightCompact = false,
+                    panePolicy = PanePolicy.Single,
+                )
+                assertEquals("allowsTextSplit w=$width @$fontScale", expected, layout.allowsTextSplit)
+            }
         }
     }
 

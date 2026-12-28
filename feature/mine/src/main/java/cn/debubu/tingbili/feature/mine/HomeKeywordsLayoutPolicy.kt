@@ -21,9 +21,6 @@ internal const val HOME_KEYWORDS_LEFT_FRACTION = 0.56f
 /** H 矮窗双卡左栏权重（更紧凑的 55/45）。 */
 internal const val HOME_KEYWORDS_COMPACT_LEFT_FRACTION = 0.55f
 
-/** 2x 字体回退单列的最大字号缩放（UI_DESIGN_SYSTEM §6.3 / §7）。 */
-private const val HOME_KEYWORDS_MAX_SINGLE_FONT_SCALE = 1.3f
-
 /**
  * H 矮窗双卡最小容器宽：内容宽 824（904 窗扣 80dp 导航轨）可双卡；
  * 760dp 时右卡（45% 权重，扣 16dp 页边与 16dp 卡间距）约 320dp，满足文本 pane 最小宽。
@@ -32,17 +29,17 @@ private val HOME_KEYWORDS_COMPACT_TWO_COLUMN_MIN_WIDTH = 760.dp
 
 /**
  * 布局纯策略（只消费容器宽/字号/矮窗标记，不看方向/设备）：
- * - `fontScale > 1.3`（2x）直接回退 [HomeKeywordsLayout.Single]；
+ * - L1 字号门控未通过（allowsTextSplit=false，>1.3）直接回退 [HomeKeywordsLayout.Single]；
  * - 常规（L/XL）容器宽 ≥ [HOME_KEYWORDS_TWO_COLUMN_MIN_WIDTH]（840dp）→ [HomeKeywordsLayout.TwoColumn]；
  * - H 矮窗（compactHeight）容器宽 ≥ 760dp → [HomeKeywordsLayout.TwoColumn]（904×407 扣 Rail 后 824dp 仍双卡）；
  * - 其余（S/M、H 过窄）→ [HomeKeywordsLayout.Single]。
  */
 internal fun resolveHomeKeywordsLayout(
     containerWidth: Dp,
-    fontScale: Float,
+    allowsTextSplit: Boolean,
     compactHeight: Boolean = false,
 ): HomeKeywordsLayout {
-    if (fontScale > HOME_KEYWORDS_MAX_SINGLE_FONT_SCALE) return HomeKeywordsLayout.Single
+    if (!allowsTextSplit) return HomeKeywordsLayout.Single
     val minWidth = if (compactHeight) {
         HOME_KEYWORDS_COMPACT_TWO_COLUMN_MIN_WIDTH
     } else {

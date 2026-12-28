@@ -49,6 +49,8 @@ val LocalTopBarScrollBehavior = compositionLocalOf<TopAppBarScrollBehavior?> { n
 fun TingBiliTopAppBar(
     title: String,
     subtitle: String? = null,
+    /** 可选标题槽位（如设置双栏面包屑）；非空时替代纯文本 title（title 仍保留作无障碍/回退口径）。 */
+    titleContent: (@Composable () -> Unit)? = null,
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     /**
@@ -75,7 +77,7 @@ fun TingBiliTopAppBar(
                 state.contentOffset = 0f
             }
         }
-        CompactPinnedTopAppBar(title, navigationIcon, actions, compactMeta)
+        CompactPinnedTopAppBar(title, navigationIcon, actions, compactMeta, titleContent)
         return
     }
     val scrollBehavior = sharedScrollBehavior.takeIf { compactHeight }
@@ -98,13 +100,17 @@ fun TingBiliTopAppBar(
         ),
         title = {
             Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (titleContent != null) {
+                    titleContent()
+                } else {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (!effectiveSubtitle.isNullOrBlank()) {
                     Text(
                         text = effectiveSubtitle,
@@ -138,6 +144,7 @@ private fun CompactPinnedTopAppBar(
     navigationIcon: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
     compactMeta: String?,
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -154,14 +161,18 @@ private fun CompactPinnedTopAppBar(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (titleContent != null) {
+                Box(modifier = Modifier.weight(1f)) { titleContent() }
+            } else {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (!compactMeta.isNullOrBlank()) {
                 Spacer(Modifier.width(8.dp))
                 Text(

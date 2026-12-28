@@ -36,7 +36,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.SweepStyle
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
@@ -78,9 +77,10 @@ fun SubtitleSettingsScreen(
     val isPowerSaver = playbackMode == SubtitlePlaybackMode.POWER_SAVER
     val isFull = playbackMode == SubtitlePlaybackMode.FULL
 
+    val pageScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.SETTINGS,
-        title = "字幕",
+        pageTitle = "字幕",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -89,8 +89,7 @@ fun SubtitleSettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            val wide = isWideSettingsContent(maxWidth, fontScale)
+            val wide = isWideSettingsContent(maxWidth, allowsSettingsTextSplit())
             val sections: @Composable ColumnScope.() -> Unit = {
                 Column {
                     SettingSectionLabel("播放模式 · 越往右越省电")
@@ -289,7 +288,7 @@ fun SubtitleSettingsScreen(
                         modifier = Modifier
                             .width(widths.controlsWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(pageScrollState)
                             .padding(bottom = MiniPlayerClearance),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         content = sections,
@@ -300,7 +299,7 @@ fun SubtitleSettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),

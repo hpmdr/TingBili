@@ -55,7 +55,6 @@ import cn.debubu.tingbili.core.data.model.CoverDisplayMode
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.media.OffloadProbe
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -115,9 +114,9 @@ fun SettingsScreen(
         runCatching { context.startActivity(intent) }
     }
 
+    val pageScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.SETTINGS,
-        title = "播放设置",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -126,15 +125,14 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            val wide = isWideSettingsContent(maxWidth, fontScale)
+            val wide = isWideSettingsContent(maxWidth, allowsSettingsTextSplit())
             if (wide) {
                 // 宽内容（L 右栏 ≥720dp）：左 = 播放行为组，右 = 播放页体验 + 睡眠偏好 + 解码。
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(SettingsWideContentMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(
                             horizontal = SettingsContentHorizontalPadding,
@@ -204,7 +202,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),

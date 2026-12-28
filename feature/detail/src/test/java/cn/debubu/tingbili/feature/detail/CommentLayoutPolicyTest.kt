@@ -50,8 +50,8 @@ class CommentLayoutPolicyTest {
     fun `large window L splits at 1x and 1_3x but falls back at 2x`() {
         assertTrue(commentListDetailEnabled(window(1280.dp, 800.dp, 1f)))
         assertTrue(commentListDetailEnabled(window(1280.dp, 800.dp, 1.3f)))
-        // 常规高度壳层 panePolicy 仍为 Split，但 2x 字体按设计回退单列
-        assertEquals(PanePolicy.Split, window(1280.dp, 800.dp, 2f).panePolicy)
+        // L1 字号门控上提后壳层 panePolicy 在 2x 本身回退 Single；评论域启用判定结果仍为 false（功能等价）
+        assertEquals(PanePolicy.Single, window(1280.dp, 800.dp, 2f).panePolicy)
         assertFalse(commentListDetailEnabled(window(1280.dp, 800.dp, 2f)))
     }
 

@@ -25,7 +25,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.ImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 
@@ -41,9 +40,11 @@ fun ImageFormatScreen(
     val specs = remember { imageFormatSpecs() }
     val currentSpec = specs.firstOrNull { it.format == current } ?: specs.first()
 
+    val pageScrollState = rememberScrollState()
+    val previewScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.GENERAL,
-        title = "B 站图片格式",
+        pageTitle = "B 站图片格式",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -52,8 +53,7 @@ fun ImageFormatScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            if (isWideSettingsContent(maxWidth, fontScale)) {
+            if (isWideSettingsContent(maxWidth, allowsSettingsTextSplit())) {
                 // 宽内容（≥720dp）：左 52% 大预览 + 详情，右 48% 纵向单选卡 + 提示。
                 val widths = resolveProportionalSplitWidths(maxWidth, IMAGE_FORMAT_PREVIEW_FRACTION)
                 Row(
@@ -71,7 +71,7 @@ fun ImageFormatScreen(
                         modifier = Modifier
                             .width(widths.startWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(previewScrollState)
                             .padding(bottom = MiniPlayerClearance),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -88,7 +88,7 @@ fun ImageFormatScreen(
                         modifier = Modifier
                             .width(widths.endWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(pageScrollState)
                             .padding(bottom = MiniPlayerClearance),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -114,7 +114,7 @@ fun ImageFormatScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),

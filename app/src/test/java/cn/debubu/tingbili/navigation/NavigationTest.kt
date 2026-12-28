@@ -545,6 +545,79 @@ class NavigationTest {
     }
 
     @Test
+    fun `openSettingsSection pops to in-stack target and replaces when target absent`() {
+        // A 档语义（计划 §2.1）：双栏无返回箭头由外壳保证；此处断言导航 popTo 语义：
+        // 栈内目标→popBackStack 到该路由；栈外目标→popUpTo 工作区根再 navigate（栈深不增）。
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<SettingsRoute> { Text("settings") }
+                composable<AppearanceRoute> { Text("appearance") }
+                composable<QualityRoute> { Text("quality") }
+                composable<BackupRoute> { Text("backup") }
+            }
+        }
+        composeTestRule.runOnIdle { navController.navigate(SettingsRoute) }
+        composeTestRule.runOnIdle { navController.navigate(QualityRoute) }
+        composeTestRule.onNodeWithText("quality").assertIsDisplayed()
+        // 面包屑回父级：目标（播放设置）在栈内 → pop 到 Settings，栈只剩 tabs+settings
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.SETTINGS) }
+        composeTestRule.onNodeWithText("settings").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        // 左栏切栈外分类（外观）：popUpTo 工作区根后 navigate，返回一次直达 tabs（不累积）
+        composeTestRule.runOnIdle { navController.navigate(QualityRoute) }
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.APPEARANCE) }
+        composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+    }
+
+    @Test
+    fun `openSettingsSection handles player-pushed subpage and tertiary roots`() {
+        // 审查 P2-6：播放页直推二级页（栈内无一级页）作工作区根、HomeKeywords/Backup 作根时 pop 路径正确
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<SettingsRoute> { Text("settings") }
+                composable<AppearanceRoute> { Text("appearance") }
+                composable<GeneralRoute> { Text("general") }
+                composable<SubtitleSettingsRoute> { Text("subtitle") }
+                composable<HomeKeywordsRoute> { Text("keywords") }
+                composable<BackupRoute> { Text("backup") }
+            }
+        }
+        // 播放页直推字幕二级页作根：点左栏外观（不在栈）→ popUpTo 字幕根后压入外观，返回直达 tabs
+        composeTestRule.runOnIdle { navController.navigate(SubtitleSettingsRoute) }
+        composeTestRule.onNodeWithText("subtitle").assertIsDisplayed()
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.APPEARANCE) }
+        composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        // Backup 作根（一级页之上三级页）：General→Backup→点播放设置（不在栈）→ 回 tabs 只需一次
+        composeTestRule.runOnIdle { navController.navigate(GeneralRoute) }
+        composeTestRule.runOnIdle { navController.navigate(BackupRoute) }
+        composeTestRule.onNodeWithText("backup").assertIsDisplayed()
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.SETTINGS) }
+        composeTestRule.onNodeWithText("settings").assertIsDisplayed()
+        // 面包屑等价：General 在原栈已被工作区根弹出（栈深不增），返回直达 tabs
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        // HomeKeywords 作根（直推）：点其他设置（栈外）替换之，栈深不变
+        composeTestRule.runOnIdle { navController.navigate(HomeKeywordsRoute) }
+        composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+        composeTestRule.runOnIdle { openSettingsSection(navController, SettingsSection.GENERAL) }
+        composeTestRule.onNodeWithText("general").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+    }
+
+    @Test
     fun `hasPlayerInBackStack tracks player entries`() {
         lateinit var navController: TestNavHostController
         composeTestRule.setContent {

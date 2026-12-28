@@ -13,49 +13,36 @@ import org.junit.Test
 class LoginLayoutPolicyTest {
 
     @Test
-    fun `layout mode matrix covers width compact height and font scale`() {
+    fun `layout mode matrix covers width compact height and text split gate`() {
         val widths = listOf(412.dp, 600.dp, 719.dp, 720.dp, 840.dp, 904.dp, 1280.dp, 1600.dp)
-        val fontScales = listOf(1.0f, 1.3f)
         listOf(false, true).forEach { compactHeight ->
             widths.forEach { width ->
-                fontScales.forEach { fontScale ->
-                    val expected = when {
-                        compactHeight -> {
-                            if (width < 720.dp) LoginLayoutMode.Single else LoginLayoutMode.CompactWide
-                        }
-                        width >= 840.dp -> LoginLayoutMode.Wide
-                        else -> LoginLayoutMode.Single
+                val expected = when {
+                    compactHeight -> {
+                        if (width < 720.dp) LoginLayoutMode.Single else LoginLayoutMode.CompactWide
                     }
-                    assertEquals(
-                        "width=$width compact=$compactHeight fontScale=$fontScale",
-                        expected,
-                        resolveLoginLayout(
-                            containerWidth = width,
-                            compactHeight = compactHeight,
-                            fontScale = fontScale,
-                        ),
-                    )
+                    width >= 840.dp -> LoginLayoutMode.Wide
+                    else -> LoginLayoutMode.Single
                 }
-            }
-        }
-    }
-
-    @Test
-    fun `font scale above 13x always falls back to single`() {
-        val widths = listOf(412.dp, 600.dp, 719.dp, 720.dp, 840.dp, 904.dp, 1280.dp, 1600.dp)
-        listOf(false, true).forEach { compactHeight ->
-            widths.forEach { width ->
-                listOf(1.31f, 1.5f, 2.0f).forEach { fontScale ->
-                    assertEquals(
-                        "width=$width compact=$compactHeight fontScale=$fontScale",
-                        LoginLayoutMode.Single,
-                        resolveLoginLayout(
-                            containerWidth = width,
-                            compactHeight = compactHeight,
-                            fontScale = fontScale,
-                        ),
-                    )
-                }
+                assertEquals(
+                    "width=$width compact=$compactHeight allows=true",
+                    expected,
+                    resolveLoginLayout(
+                        containerWidth = width,
+                        compactHeight = compactHeight,
+                        allowsTextSplit = true,
+                    ),
+                )
+                // 字号门控未通过（>1.3，L1 allowsTextSplit=false）恒单列
+                assertEquals(
+                    "width=$width compact=$compactHeight allows=false",
+                    LoginLayoutMode.Single,
+                    resolveLoginLayout(
+                        containerWidth = width,
+                        compactHeight = compactHeight,
+                        allowsTextSplit = false,
+                    ),
+                )
             }
         }
     }
@@ -131,6 +118,6 @@ class LoginLayoutPolicyTest {
         assertEquals(260f, LOGIN_COMPACT_LEFT_MIN.value, 0.01f)
         assertEquals(300f, LOGIN_COMPACT_LEFT_MAX.value, 0.01f)
         assertEquals(0.42f, LOGIN_WIDE_LEFT_FRACTION, 0.001f)
-        assertEquals(1.3f, LOGIN_MAX_FONT_SCALE, 0.001f)
+        // 字号单点在 core/ui（TEXT_SPLIT_MAX_FONT_SCALE=1.3），Login 不再自带常量
     }
 }

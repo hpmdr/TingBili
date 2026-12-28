@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -43,8 +41,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
-import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
-import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.core.ui.theme.TingBiliElevation
@@ -62,6 +58,7 @@ import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 @Composable
 fun HomeKeywordsScreen(
     onBack: () -> Unit,
+    onOpenSection: (SettingsSection) -> Unit = {},
     vm: GeneralSettingsViewModel = hiltViewModel(),
 ) {
     val saved by vm.homeKeywords.collectAsStateWithLifecycle()
@@ -70,28 +67,20 @@ fun HomeKeywordsScreen(
     val draft = vm.keywordDraft ?: saved
     val newKeyword = vm.keywordInput
     val canSave = draft.isNotEmpty() && draft != saved
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "首页推荐词",
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+    SettingsSubpageScaffold(
+        currentSection = SettingsSection.GENERAL,
+        pageTitle = "首页推荐词",
+        onBack = onBack,
+        onOpenSection = onOpenSection,
+        actions = {
+            TextButton(
+                onClick = {
+                    vm.commitHomeKeywordDraft()
+                    onBack()
                 },
-                actions = {
-                    TextButton(
-                        onClick = {
-                            vm.commitHomeKeywordDraft()
-                            onBack()
-                        },
-                        enabled = canSave,
-                        modifier = Modifier.heightIn(min = TingBiliDimens.minTouchTarget),
-                    ) { Text("保存") }
-                },
-                // 矮窗（手机横屏）保持紧凑顶栏常驻，避免 IME 拉起后顶栏收起、保存按钮被状态栏遮住
-                compactScrollAway = false,
-            )
+                enabled = canSave,
+                modifier = Modifier.heightIn(min = TingBiliDimens.minTouchTarget),
+            ) { Text("保存") }
         },
     ) { innerPadding ->
         BoxWithConstraints(
@@ -102,7 +91,7 @@ fun HomeKeywordsScreen(
             val window = LocalWindowLayout.current
             val layout = resolveHomeKeywordsLayout(
                 containerWidth = maxWidth,
-                fontScale = window.fontScale,
+                allowsTextSplit = window.allowsTextSplit,
                 compactHeight = window.heightCompact,
             )
             val leftFraction = resolveHomeKeywordsLeftFraction(window.heightCompact)

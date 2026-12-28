@@ -33,7 +33,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
@@ -69,9 +68,10 @@ fun ShuffleRepeatSettingsScreen(
     val randomPlayMode by vm.randomPlayMode.collectAsStateWithLifecycle()
     val loopAfterListEnd by vm.loopAfterListEnd.collectAsStateWithLifecycle()
 
+    val pageScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.SETTINGS,
-        title = "随机循环方式",
+        pageTitle = "随机循环方式",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -80,14 +80,13 @@ fun ShuffleRepeatSettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            if (isWideSettingsContent(maxWidth, fontScale)) {
+            if (isWideSettingsContent(maxWidth, allowsSettingsTextSplit())) {
                 // 宽内容（≥720dp，L 右栏 960dp）：两张等宽概念卡并排；H 右栏 672dp 保持单列防挤。
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(SettingsWideContentMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(
                             horizontal = SettingsContentHorizontalPadding,
@@ -113,7 +112,7 @@ fun ShuffleRepeatSettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),

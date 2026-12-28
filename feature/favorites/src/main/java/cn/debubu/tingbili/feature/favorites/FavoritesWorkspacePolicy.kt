@@ -17,7 +17,8 @@ import cn.debubu.tingbili.data.bilibili.dto.BiliFavFolder
  * - L（panePolicy=Split）+ H（CompactSplit）且 fontScale ≤1.3 启用 List-Detail；
  * - S/M 与 2x（≥1.5）回退单列路由（与 R1/R2 同口径）。
  */
-internal const val FAVORITES_SPLIT_MAX_FONT_SCALE = 1.3f
+/** 字号门控单点（core/ui L1）；本常量保留旧名供测试/调用点引用，值与单点一致、行为不变。 */
+internal const val FAVORITES_SPLIT_MAX_FONT_SCALE = cn.debubu.tingbili.core.ui.adaptive.TEXT_SPLIT_MAX_FONT_SCALE
 
 /** 双栏工作区整体最大宽度（XL 居中，不无限拉长）。 */
 internal val FAVORITES_WORKSPACE_MAX_WIDTH = 1280.dp

@@ -266,11 +266,12 @@ private fun AdaptiveMainScaffold(mainViewModel: MainViewModel) {
     val contentLayout = remember(windowLayout, contentSizePx, density) {
         if (contentSizePx.width <= 0) {
             // 首帧未测量：先保守不发分栏，避免窗宽足够但扣 Rail 后不足的窗口闪一帧错误双栏。
-            windowLayout.copy(panePolicy = PanePolicy.Single)
+            windowLayout.copy(panePolicy = PanePolicy.Single, isMeasuredContent = false)
         } else {
             val contentWidth = with(density) { contentSizePx.width.toDp() }
             windowLayout.copy(
                 widthDp = contentWidth,
+                isMeasuredContent = true,
                 panePolicy = resolvePanePolicy(
                     widthDp = contentWidth,
                     heightDp = windowLayout.heightDp,

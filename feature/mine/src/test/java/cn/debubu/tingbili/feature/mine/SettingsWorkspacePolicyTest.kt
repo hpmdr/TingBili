@@ -55,7 +55,9 @@ class SettingsWorkspacePolicyTest {
             assertTrue("1280x800 @$fontScale", resolveSettingsWorkspaceSplit(layout))
         }
         val largeFont = window(1280, 800, 2.0f)
-        assertEquals(PanePolicy.Split, largeFont.panePolicy)
+        // §4.3 字号门控上提 L1：>1.3 时 panePolicy 本身即 Single（resolveSettingsWorkspaceSplit 仍为 false）
+        assertEquals(PanePolicy.Single, largeFont.panePolicy)
+        assertFalse(largeFont.allowsTextSplit)
         assertFalse(resolveSettingsWorkspaceSplit(largeFont))
         // 1.5x 也已超 1.3 门控
         assertFalse(resolveSettingsWorkspaceSplit(window(1280, 800, 1.5f)))

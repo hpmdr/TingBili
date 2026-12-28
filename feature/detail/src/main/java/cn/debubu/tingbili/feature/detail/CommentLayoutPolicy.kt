@@ -14,7 +14,6 @@ import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
  * - H（高 <480、宽 ≥600 且 pane 够宽）1.0/1.3x 双栏（左 ≥340dp），1.5x/2x 由壳层 `panePolicy=Single` 回退单列；
  * - S/M 与 2x 回退单列（S 阅读列 720dp 居中，M 不变）。
  */
-private const val COMMENT_SPLIT_MAX_FONT_SCALE = 1.3f
 private const val COMMENT_SPLIT_LEFT_FRACTION = 0.4f
 private val COMMENT_SPLIT_LEFT_MIN = 340.dp
 private val COMMENT_SPLIT_LEFT_MAX = 440.dp
@@ -28,9 +27,9 @@ internal data class CommentSplitWidths(
     val right: Dp,
 )
 
-/** 宽窗评论列表-详情启用条件：壳层双栏（含 H 紧凑双栏）且字号 ≤1.3x。 */
+/** 宽窗评论列表-详情启用条件：壳层双栏（含 H 紧凑双栏）且 L1 文本分栏字号门控通过（≤1.3，单点派生）。 */
 internal fun commentListDetailEnabled(window: AppWindowLayout): Boolean =
-    window.panePolicy != PanePolicy.Single && window.fontScale <= COMMENT_SPLIT_MAX_FONT_SCALE
+    window.panePolicy != PanePolicy.Single && window.allowsTextSplit
 
 /**
  * 双栏左右宽度：可用宽先封顶 1200dp 并扣 1dp 分隔线；左栏取 40% 并夹在 [COMMENT_SPLIT_LEFT_MIN, COMMENT_SPLIT_LEFT_MAX]，

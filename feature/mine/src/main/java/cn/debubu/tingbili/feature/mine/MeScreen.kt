@@ -269,7 +269,7 @@ private fun MeSingleColumn(
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             // ── 2. 悬浮四宫格数据卡：B站收藏/历史/稍后再看 + 本地缓存 ──
             Column(modifier = Modifier.padding(horizontal = TingBiliDimens.space4)) {
-                DashboardGrid(
+                MeQuickGrid(
                     isLogin = profile.session != null,
                     cacheBytes = overview.cacheBytes,
                     onBiliFav = onOpenBiliFav,
@@ -287,48 +287,31 @@ private fun MeSingleColumn(
             ) {
                 SettingSectionLabel("个性化与播放")
                 SettingsGroup {
-                    SettingRow(
-                        icon = Icons.Filled.Palette,
-                        accent = SettingAccent.INDIGO,
-                        title = "外观设置",
-                        subtitle = "${darkModeLabel(overview.darkMode)} · ${themeModeLabel(overview.themeMode)}",
-                        onClick = onOpenAppearance
-                    )
-                    SettingDivider()
-                    SettingRow(
-                        icon = Icons.Filled.Settings,
-                        accent = SettingAccent.GREEN,
-                        title = "播放设置",
-                        subtitle = "步长 ${overview.stepSec}s · 字幕${subtitleModeLabel(overview.subtitlePlaybackMode)} · ${AudioQuality.fromCode(overview.audioQuality).shortDesc}",
-                        onClick = onOpenSettings
+                    MeSectionRows(
+                        sections = listOf(SettingsSection.APPEARANCE, SettingsSection.SETTINGS),
+                        subtitle = { meSectionSubtitle(it, overview) },
+                        onOpen = { section ->
+                            when (section) {
+                                SettingsSection.APPEARANCE -> onOpenAppearance()
+                                else -> onOpenSettings()
+                            }
+                        },
                     )
                 }
 
                 Spacer(Modifier.height(TingBiliDimens.space4))
                 SettingSectionLabel("空间与其他")
                 SettingsGroup {
-                    SettingRow(
-                        icon = Icons.Filled.Download,
-                        accent = SettingAccent.AMBER,
-                        title = "存储与缓存",
-                        subtitle = "已用 ${formatCacheGb(overview.cacheBytes)} · 上限 ${formatCacheLimit(overview.cacheMaxMb)}",
-                        onClick = onOpenStorage
-                    )
-                    SettingDivider()
-                    SettingRow(
-                        icon = Icons.Filled.Tune,
-                        accent = SettingAccent.PURPLE,
-                        title = "其他设置",
-                        subtitle = "${overview.imageFormat.name} · ${overview.homeKeywords.size}个推荐词",
-                        onClick = onOpenGeneral
-                    )
-                    SettingDivider()
-                    SettingRow(
-                        icon = Icons.Filled.Info,
-                        accent = SettingAccent.CYAN,
-                        title = "关于",
-                        subtitle = "版本信息 · 更新与声明",
-                        onClick = onOpenAbout,
+                    MeSectionRows(
+                        sections = listOf(SettingsSection.STORAGE, SettingsSection.GENERAL, SettingsSection.ABOUT),
+                        subtitle = { meSectionSubtitle(it, overview) },
+                        onOpen = { section ->
+                            when (section) {
+                                SettingsSection.STORAGE -> onOpenStorage()
+                                SettingsSection.GENERAL -> onOpenGeneral()
+                                else -> onOpenAbout()
+                            }
+                        },
                     )
                 }
 
@@ -344,6 +327,39 @@ private fun MeSingleColumn(
             }
         }
     }
+}
+
+/**
+ * 「我的」分类行单点生成（§4.2/§5）：标题/图标/分类色只取 [SettingsSection] 枚举，
+ * 副标题与点击由调用方按分类提供；单列分组行与（宽窗）概览/导航共用同一枚举源。
+ */
+@Composable
+internal fun MeSectionRows(
+    sections: List<SettingsSection>,
+    subtitle: (SettingsSection) -> String,
+    onOpen: (SettingsSection) -> Unit,
+) {
+    sections.forEachIndexed { index, section ->
+        if (index > 0) SettingDivider()
+        SettingRow(
+            icon = section.icon,
+            accent = section.accent,
+            title = section.title,
+            subtitle = subtitle(section),
+            onClick = { onOpen(section) },
+        )
+    }
+}
+
+/** 单列分类行副标题（文案口径不变；标题本身只在 [SettingsSection] 定义）。 */
+internal fun meSectionSubtitle(section: SettingsSection, overview: MeOverviewState): String = when (section) {
+    SettingsSection.APPEARANCE -> "${darkModeLabel(overview.darkMode)} · ${themeModeLabel(overview.themeMode)}"
+    SettingsSection.SETTINGS ->
+        "步长 ${overview.stepSec}s · 字幕${subtitleModeLabel(overview.subtitlePlaybackMode)} · ${AudioQuality.fromCode(overview.audioQuality).shortDesc}"
+    SettingsSection.STORAGE ->
+        "已用 ${formatCacheGb(overview.cacheBytes)} · 上限 ${formatCacheLimit(overview.cacheMaxMb)}"
+    SettingsSection.GENERAL -> "${overview.imageFormat.name} · ${overview.homeKeywords.size}个推荐词"
+    SettingsSection.ABOUT -> "版本信息 · 更新与声明"
 }
 
 // ── 头部 ─────────────────────────────────────────────
@@ -389,11 +405,7 @@ private fun MeHeader(
             // offset 把 48dp 点击区的多余内边距补回视觉 20dp
             Box(modifier = Modifier.offset(x = TingBiliDimens.space2)) {
                 // 明暗快捷切换：亮色显示月亮（点击切深色），深色显示太阳（点击切浅色）
-                HeaderIconButton(
-                    icon = if (darkTheme) Icons.Filled.WbSunny else Icons.Filled.DarkMode,
-                    darkTheme = darkTheme,
-                    onClick = onToggleDark
-                )
+                MeDarkToggle(darkTheme = darkTheme, onClick = onToggleDark)
             }
         }
 
@@ -407,39 +419,7 @@ private fun MeHeader(
                 onClick = onUserClick,
             ),
         ) {
-            if (session != null && session.face.isNotBlank()) {
-                // 头像走统一 Avatar 档，别直接拉 B 站原图
-                val imageFormat = LocalImageFormat.current
-                val faceUrl = remember(session.face, imageFormat) {
-                    session.face.biliImage(BiliImageVariant.Avatar, imageFormat)
-                }
-                coil3.compose.AsyncImage(
-                    placeholder = rememberCoverPlaceholderPainter(),
-                    model = faceUrl,
-                    contentDescription = "用户头像",
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, colors.outlineVariant, CircleShape)
-                )
-            } else {
-                // 默认头像：主题表面圆 + 人形
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .border(2.dp, colors.outlineVariant, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.Person,
-                        contentDescription = "未登录头像",
-                        tint = colors.primary,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-            }
+            MeAvatar(session = session, size = 64.dp)
             Spacer(Modifier.width(TingBiliDimens.space4))
             Column(
                 modifier = Modifier.weight(1f),
@@ -495,9 +475,9 @@ private fun MeHeader(
     }
 }
 
+/** 明暗切换钮单点（单列头部与宽窗左栏共用）：视觉 34dp 圆，48dp 点击区。 */
 @Composable
-private fun HeaderIconButton(icon: ImageVector, darkTheme: Boolean, onClick: () -> Unit) {
-    // 视觉仍是 34dp 圆形，点击区按 48dp 铺开
+internal fun MeDarkToggle(darkTheme: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(48.dp)
@@ -512,10 +492,47 @@ private fun HeaderIconButton(icon: ImageVector, darkTheme: Boolean, onClick: () 
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                icon,
+                if (darkTheme) Icons.Filled.WbSunny else Icons.Filled.DarkMode,
                 contentDescription = if (darkTheme) "切换到浅色模式" else "切换到深色模式",
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** 头像单点（单列渐变头与宽窗紧凑资料卡共用）：有面图走统一 Avatar 档，否则默认人形占位。 */
+@Composable
+internal fun MeAvatar(session: BiliSession?, size: androidx.compose.ui.unit.Dp) {
+    val colors = MaterialTheme.colorScheme
+    if (session != null && session.face.isNotBlank()) {
+        val imageFormat = LocalImageFormat.current
+        val faceUrl = remember(session.face, imageFormat) {
+            session.face.biliImage(BiliImageVariant.Avatar, imageFormat)
+        }
+        coil3.compose.AsyncImage(
+            placeholder = rememberCoverPlaceholderPainter(),
+            model = faceUrl,
+            contentDescription = "用户头像",
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .border(2.dp, colors.outlineVariant, CircleShape)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(colors.surface)
+                .border(2.dp, colors.outlineVariant, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.Person,
+                contentDescription = "未登录头像",
+                tint = colors.primary,
+                modifier = Modifier.size(size * 0.53f)
             )
         }
     }
@@ -550,33 +567,44 @@ internal fun dashboardItems(
     )
 }
 
+/**
+ * 四宫格单点（单列悬浮卡与宽窗左栏共用）：compact=左栏紧凑 2×2；
+ * 非 compact 时 fontScale≥1.5 退 2×2（四宫格门控 1.5，与文本双栏 1.3 分工，见 §6.3）。
+ */
 @Composable
-private fun DashboardGrid(
+internal fun MeQuickGrid(
     isLogin: Boolean,
     cacheBytes: Long,
     onBiliFav: () -> Unit,
     onBiliHistory: () -> Unit,
     onBiliToview: () -> Unit,
-    onCache: () -> Unit
+    onCache: () -> Unit,
+    compact: Boolean = false,
 ) {
     val items = dashboardItems(isLogin, cacheBytes, onBiliFav, onBiliHistory, onBiliToview, onCache)
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .offset(y = (-16).dp),
+            .then(if (compact) Modifier else Modifier.offset(y = (-16).dp)),
         shape = TingBiliShapes.xLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = TingBiliElevation.raised)
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (compact) TingBiliElevation.card else TingBiliElevation.raised
+        )
     ) {
-        if (LocalDensity.current.fontScale >= 1.5f) {
-            // 大字体 2x：四宫格改 2x2，避免每格文字被横向挤扁
-            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        val twoByTwo = compact || LocalDensity.current.fontScale >= 1.5f
+        if (twoByTwo) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = if (compact) TingBiliDimens.space1 else 10.dp)
+            ) {
                 items.chunked(2).forEach { rowItems ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         rowItems.forEach { item ->
-                            GridItem(item = item, modifier = Modifier.weight(1f))
+                            GridItem(item = item, compact = compact, modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -584,7 +612,7 @@ private fun DashboardGrid(
         } else {
             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                 items.forEach { item ->
-                    GridItem(item = item, modifier = Modifier.weight(1f))
+                    GridItem(item = item, compact = false, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -595,23 +623,24 @@ private fun DashboardGrid(
 private fun GridItem(
     item: DashboardItem,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val accent = item.accent.colors()
     Column(
         modifier = modifier
             .clip(TingBiliShapes.medium)
             .clickable(onClick = item.onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = if (compact) 6.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(if (compact) 32.dp else 40.dp)
                 .clip(CircleShape)
                 .background(accent.background),
             contentAlignment = Alignment.Center
         ) {
-            Icon(item.icon, contentDescription = null, tint = accent.tint, modifier = Modifier.size(20.dp))
+            Icon(item.icon, contentDescription = null, tint = accent.tint, modifier = Modifier.size(if (compact) 17.dp else 20.dp))
         }
         Spacer(Modifier.height(TingBiliDimens.space1))
         Text(
@@ -619,7 +648,7 @@ private fun GridItem(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
+            maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )

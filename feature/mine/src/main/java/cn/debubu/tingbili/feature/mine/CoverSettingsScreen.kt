@@ -69,9 +69,11 @@ fun CoverSettingsScreen(
     val mode by vm.coverDisplayMode.collectAsStateWithLifecycle()
     val singlePartUsesBvCover by vm.singlePartUsesBvCover.collectAsStateWithLifecycle()
 
+    val pageScrollState = rememberScrollState()
+    val previewScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.SETTINGS,
-        title = "播放封面",
+        pageTitle = "播放封面",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -80,9 +82,8 @@ fun CoverSettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
             val heightCompact = LocalWindowLayout.current.heightCompact
-            if (isWideSettingsContent(maxWidth, fontScale)) {
+            if (isWideSettingsContent(maxWidth, allowsSettingsTextSplit())) {
                 // 宽内容（≥720dp）：左 44% 粘性示意卡，右 56% 来源单选 + 条件开关 + 说明。
                 val widths = resolveProportionalSplitWidths(maxWidth, COVER_PREVIEW_FRACTION)
                 Row(
@@ -100,7 +101,7 @@ fun CoverSettingsScreen(
                         modifier = Modifier
                             .width(widths.startWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(previewScrollState)
                             .padding(bottom = MiniPlayerClearance),
                     ) {
                         CoverIllustrationCard(
@@ -113,7 +114,7 @@ fun CoverSettingsScreen(
                         modifier = Modifier
                             .width(widths.endWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(pageScrollState)
                             .padding(bottom = MiniPlayerClearance),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -132,7 +133,7 @@ fun CoverSettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),

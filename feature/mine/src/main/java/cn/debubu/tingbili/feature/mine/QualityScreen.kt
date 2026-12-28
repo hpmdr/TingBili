@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRadioRow
@@ -55,10 +54,11 @@ fun QualityScreen(
     vm: SettingsViewModel = hiltViewModel()
 ) {
     val audioQuality by vm.audioQuality.collectAsStateWithLifecycle()
+    val pageScrollState = rememberScrollState()
 
     SettingsSubpageScaffold(
         currentSection = SettingsSection.SETTINGS,
-        title = "默认音质",
+        pageTitle = "默认音质",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -67,18 +67,19 @@ fun QualityScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            if (isWideQualityContent(maxWidth, fontScale)) {
+            if (isWideQualityContent(maxWidth, allowsSettingsTextSplit())) {
                 // 宽内容（≥720dp）：等宽可选卡（minCell 220dp、最多 3 列）；保留全部音质档位不删语义。
                 QualityCards(
                     currentCode = audioQuality,
                     onSelect = { vm.setAudioQuality(it) },
+                    pageScrollState = pageScrollState,
                 )
             } else {
                 // 窄内容（S/M、H 672）：保持 radio 行列表，仅收敛徽章字阶与行宽。
                 QualityRadioList(
                     currentCode = audioQuality,
                     onSelect = { vm.setAudioQuality(it) },
+                    pageScrollState = pageScrollState,
                 )
             }
         }
@@ -90,6 +91,7 @@ fun QualityScreen(
 private fun QualityCards(
     currentCode: Int,
     onSelect: (Int) -> Unit,
+    pageScrollState: androidx.compose.foundation.ScrollState,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -106,7 +108,7 @@ private fun QualityCards(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScrollState)
                 .padding(bottom = MiniPlayerClearance)
                 .padding(
                     horizontal = SettingsContentHorizontalPadding,
@@ -139,12 +141,13 @@ private fun QualityCards(
 private fun QualityRadioList(
     currentCode: Int,
     onSelect: (Int) -> Unit,
+    pageScrollState: androidx.compose.foundation.ScrollState,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(pageScrollState)
             .padding(bottom = MiniPlayerClearance)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

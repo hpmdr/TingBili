@@ -53,7 +53,6 @@ import cn.debubu.tingbili.core.data.model.DarkMode
 import cn.debubu.tingbili.core.data.model.DarkThemeStyle
 import cn.debubu.tingbili.core.data.model.ThemeMode
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
 import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
@@ -95,9 +94,11 @@ fun AppearanceScreen(
         Toast.makeText(context, "跟随系统取色需要 Android 12 及以上系统版本", Toast.LENGTH_SHORT).show()
     }
 
+    // 滚动保态：宽/窄分支共用同一 saveable 状态（分支切换不回顶，§4.4）
+    val pageScrollState = rememberScrollState()
+    val previewScrollState = rememberScrollState()
     SettingsSubpageScaffold(
         currentSection = SettingsSection.APPEARANCE,
-        title = "外观",
         onBack = onBack,
         onOpenSection = onOpenSection,
     ) { innerPadding ->
@@ -106,8 +107,7 @@ fun AppearanceScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            val fontScale = LocalWindowLayout.current.fontScale
-            val wide = isWideSettingsContent(maxWidth, fontScale)
+            val wide = isWideSettingsContent(maxWidth, allowsSettingsTextSplit())
             val sections: @Composable ColumnScope.() -> Unit = {
                 AppearanceDarkModeSection(
                     selected = darkMode,
@@ -148,7 +148,7 @@ fun AppearanceScreen(
                         modifier = Modifier
                             .width(widths.previewWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(previewScrollState)
                             .padding(bottom = MiniPlayerClearance),
                     ) {
                         ThemePreviewCard(modifier = Modifier.fillMaxWidth())
@@ -157,7 +157,7 @@ fun AppearanceScreen(
                         modifier = Modifier
                             .width(widths.controlsWidth)
                             .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(pageScrollState)
                             .padding(bottom = MiniPlayerClearance),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                         content = sections,
@@ -168,7 +168,7 @@ fun AppearanceScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(pageScrollState)
                         .padding(bottom = MiniPlayerClearance)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),

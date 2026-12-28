@@ -33,8 +33,8 @@ fun resolveGridColumnCount(
     return count
 }
 
-/** 2x 字体（>1.3x）网格回退单列（ADAPTIVE_REFLOW_PLAN §7 决策 #3）。 */
-private const val ADAPTIVE_GRID_MAX_FONT_SCALE = 1.3f
+/** 2x 字体（>1.3x）网格回退单列（ADAPTIVE_REFLOW_PLAN §7 决策 #3）；字号单点见 core/ui adaptive。 */
+private const val ADAPTIVE_GRID_MAX_FONT_SCALE = cn.debubu.tingbili.core.ui.adaptive.TEXT_SPLIT_MAX_FONT_SCALE
 
 /**
  * 自适应卡片网格列数（含大字体回退，R3 历史 / B 站历史 / 稍后再看统一口径）：

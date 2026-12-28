@@ -190,7 +190,7 @@ fun LoginScreen(
             val mode = resolveLoginLayout(
                 containerWidth = maxWidth,
                 compactHeight = compactHeight,
-                fontScale = window.fontScale,
+                allowsTextSplit = window.allowsTextSplit,
             )
             if (mode == LoginLayoutMode.Single) {
                 LoginSingleLayout(vm = vm, tab = tab, compactHeight = compactHeight)
