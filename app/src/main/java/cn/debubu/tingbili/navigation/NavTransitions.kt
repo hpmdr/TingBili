@@ -100,6 +100,48 @@ internal val PredictiveSharedAxisXPopExit:
         }
     }
 
+// —— 设置域常驻壳内右 pane 转场（A 档固有成本处置）：域内切换只淡入淡出，
+// 左栏在壳内静止、不随整屏横移；跨出设置域回退根 SharedAxisX。仅右 pane 的 NavHost
+// 生命周期内生效（NavHost 已嵌在右 pane 容器内，位移也只发生在窗格内）。
+// 预测性返回仍由 NavHost 级 PredictiveSharedAxisX 驱动（库限制），动画仅作用于右 pane 宽度内的内容。
+
+private fun NavBackStackEntry.isSettingsPaneTransition(): Boolean =
+    settingsRouteObjectOf(destination) != null
+
+internal val SettingsPaneEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (initialState.isSettingsPaneTransition() && targetState.isSettingsPaneTransition()) {
+        fadeIn(animationSpec = tween(PANE_FADE_MS, easing = FastOutSlowInEasing))
+    } else {
+        SharedAxisXEnter(this)
+    }
+}
+
+internal val SettingsPaneExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (initialState.isSettingsPaneTransition() && targetState.isSettingsPaneTransition()) {
+        fadeOut(animationSpec = tween(PANE_FADE_MS, easing = FastOutSlowInEasing))
+    } else {
+        SharedAxisXExit(this)
+    }
+}
+
+internal val SettingsPanePopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (initialState.isSettingsPaneTransition() && targetState.isSettingsPaneTransition()) {
+        fadeIn(animationSpec = tween(PANE_FADE_MS, easing = FastOutSlowInEasing))
+    } else {
+        SharedAxisXPopEnter(this)
+    }
+}
+
+internal val SettingsPanePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (initialState.isSettingsPaneTransition() && targetState.isSettingsPaneTransition()) {
+        fadeOut(animationSpec = tween(PANE_FADE_MS, easing = FastOutSlowInEasing))
+    } else {
+        SharedAxisXPopExit(this)
+    }
+}
+
+private const val PANE_FADE_MS = 180
+
 // Tab 切换不再走淡入转场：4 个 Tab 由 HorizontalPager 承载，切换即横向位移，
 // 点击底栏瞬时切页（M3 同层级视图不做转场动画），故 TabFade* 已删除。
 

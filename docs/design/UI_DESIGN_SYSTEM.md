@@ -228,8 +228,12 @@
 - **常规顶栏** `TingBiliTopAppBar`：`titleLarge` SemiBold + 可选 `bodySmall onSurfaceVariant` 副标题；容器 `background`（含收起态，避免色带）；insets = `TopAppBarDefaults.windowInsets ∪ displayCutout(Horizontal)`；2x 字体自动撑高（现有实现保留）。
 - **H 紧凑顶栏**（高 <480dp 非播放页）：40dp 常驻单行 `CompactPinnedTopAppBar`（`titleMedium` SemiBold + inline `compactMeta` bodySmall），可点击区 48dp；不设副标题第二行；`compactScrollAway=false` 时把壳层共享滚动偏移归零（现有实现保留）。
 - **双栏页级顶栏**：跨两栏的常规/紧凑顶栏；右栏不再放第二个顶栏；pane 内用 48dp `PaneHeader`（`titleMedium` + 关闭/动作）或 40dp `PaneHeaderCompact`（H）。
-- **SettingsWorkspace 右栏**：保留子页紧凑顶栏（返回/关闭 + 标题）；左栏无顶栏。
-- **SettingsWorkspace 左栏内容（2026-12-27 设计裁决）**：**仅「我的」页**宽窗左栏显示资料摘要 + 四宫格快捷 + 5 类分类导航 + 登录/退出卡（`MeWorkspace.kt:109-138` 传 `header`/`footer`）；**11 个设置子页**宽窗左栏只保留 5 类分类导航（`SettingsSubpageScaffold` → `SettingsNavPane(current, onOpenSection)`，不传 header/footer）。理由：H 左栏仅 232dp 宽、可用高约 350dp，5 项导航（5×48dp + 间距/insets）已接近满高，塞入资料/四宫格会把分类导航推出首屏；四宫格与登录/退出属于「我的」概览语义，在子页重复会引入第二套入口与误触退出风险。若未来需在子页恢复资料/四宫格，须由用户确认后另立设计变更。
+- **「我的+设置」常驻分栏壳（2026-12-28 A 档结构修订，supersede 下列旧表述）**：宽窗（L/H 且文本门控内）不是「每个目的地各建一份 split」，而是**单个常驻 split 壳只组合一次**（`SettingsSplitShell`，位于 `AppRootNavHost` 设置域分支、NavHost 之外——`AppNavHost.kt:417-447`；纯判定单点 `SettingsSplitPolicy.kt:15-54` 按路由派生壳选中态）：
+  - **左栏恒定三段、与目的地无关**：紧凑资料行（粘性，头像 32/40dp + 名/UID + 明暗钮）+ 分类导航（唯一可滚区、壳持有 `rememberScrollState()`，含「我的（概览）」伪项 + 5 分类，二级/三级页归父分类高亮）+ 账号卡（粘性底，登录/退出）（`SettingsSplitShell.kt:154-219`）。**本条 supersede 2026-12-27 设计裁决「11 个设置子页宽窗左栏只保留 5 类分类导航（无资料/四宫格/账号卡）」**（SPLIT_REVIEW §8-S1）：H 高度问题由「资料行紧凑化 + 账号卡粘性底 + 分类区唯一滚动」解决，不再靠删段；子页左栏不再删任何一段。
+  - **右 pane 承接目的地、无整份 Scaffold**：右栏由壳容器渲染，以 `PaneHeader`（L 48dp / H 40dp、底 1dp `outlineVariant` 分隔、标题或面包屑、右侧动作、**无返回箭头**——`PaneHeader.kt:44`、`SettingsWorkspace.kt:298-351` 嵌入分支）承接当前页；**本条 supersede 旧表述「SettingsWorkspace 右栏保留子页紧凑顶栏（返回/关闭 + 标题）」及同义的「右栏保留紧凑顶栏」**（SPLIT_REVIEW §8-S3）：双栏嵌入态右栏不再使用整份 `TingBiliScaffold`/全级顶栏，单栏（S/M/回退）仍走现状 `TingBiliScaffold` + 带返回箭头顶栏。`PaneHeader` 底色角色：左 `surface` / 右 `surfaceContainerLowest`（`core/ui/.../TingBiliTokens.kt:54-56,147-151`，分隔 1dp、`paneDividerAlpha` 0.55），深色/AMOLED 下仍须可辨层差。
+  - **概览 = 右 pane 占位详情**：未选分类时右 pane 显示 `MeOverviewDashboard` 占位详情，**四宫格位于其顶部快捷区**（归位概览语义），左栏任何状态不变；**本条 supersede REPAIR_PLAN §2.1 规则 5「概览既是左栏上半部分也是单栏整页」**（SPLIT_REVIEW §8-S2）。单栏时概览仍为 pager 单列整页（`MeSingleColumn`），与双栏占位详情是两种宿主、共用同一内容组件拼装，不再共用「左栏上半」概念。
+  - **双栏切分类为壳内右 pane 替换**：点左栏分类仅替换 NavHost 内部目的地（`openSettingsSectionEmbedded` 原地 `popUpTo` 当前条目替换 / 点概览项 `openSettingsOverview` 回 MainTabs，`AppNavHost.kt:495-519`），左栏零重组、栈深不增；**本条 supersede REPAIR_PLAN §7 阶段 2 以 `openSettingsSection` popUpTo 工作区根作双栏切分类实现的手法**（SPLIT_REVIEW §8-S4）：`openSettingsSection` 仅保留单栏压栈与域外进入语义。
+  - **壳级归口**：状态栏 + 横向 cutout 由壳根**一次消费**（`SettingsSplitShell.kt:164-168`，各 pane/页面不再各自 `statusBarsPadding`）；右 pane 底部 `MiniPlayerClearance` 由壳容器统一承接，嵌入时 `LocalMiniPlayerClearance` 置 0 对各页自带避让去重（`SettingsSplitShell.kt:231-245`），不得双倍。历史数值口径不变：左栏 232/320/360dp、断点 600/840/480、字号门控 1.3/1.5 分工均不改。
 
 ### 5.3 导航（壳层唯一）
 
@@ -301,7 +305,7 @@
 
 - **高度紧凑 H**：非播放页顶栏 40dp 常驻；内容一屏优先，次要信息收进滚动；文本双栏按下方「字号门控分工」以 1.3 门控回退单列（旧「`fontScale≥1.5` 时文本双栏一律回退单列」表述以 1.3 口径为准，见 `MINE_SETTINGS_REPAIR_PLAN.md` §4.3）；播放/视频详情可保持双栏（左栏压缩/隐藏次要元素，2x 时保证播放键 48dp + 进度可点）。**视频详情矮窗两栏最小宽例外（2026-12-27 裁决）**：`alwaysSplit` 只取消字体回退，仍须满足两栏最小宽前提；**内容宽不足（600–640dp 区间）时即使 1x/2x 也回退单列**，避免两栏被压坏（对齐 §2.1 H 双栏最小宽：pane ≥300dp / 文本 ≥320dp；与 §7-3 的 2x 保持双栏不矛盾——2x 以宽度足够为前提）。
 - **字号门控分工（2026-12-28 裁决，`MINE_SETTINGS_REPAIR_PLAN.md` §4.3）**：文本双栏 = 1.3（`TEXT_SPLIT_MAX_FONT_SCALE` / `allowsTextSplit`，管分栏，>1.3 回退单列，播放/详情 `alwaysSplit` 例外不变）；四宫格退列 = 1.5（管格内文字）；两数分工保留、不合并。
-- **双栏不双份顶栏**：页级顶栏跨栏或每栏仅 `PaneHeader`；设置工作区左栏无顶栏。
+- **双栏不双份顶栏**：页级顶栏跨栏或每栏仅 `PaneHeader`；设置工作区左栏无顶栏。**「我的+设置」域以常驻分栏壳为此条的实现形**（2026-12-28 A 档修订，见 §5.2 同名条目）：左栏恒定三段、右 pane 以 `PaneHeader`（48dp / H 40dp + 1dp 分隔、无返回箭头）承接目的地、概览为右 pane 占位详情（四宫格在其顶部快捷区）；**本条 supersede §5.2 旧表述「子页左栏只 5 分类」「右栏保留子页紧凑顶栏」及 REPAIR_PLAN §2.1 规则 5、§7 阶段 2 的 popUpTo 手法**（SPLIT_REVIEW §8 S1–S4），双栏切分类为壳内右 pane 替换、不再 popUpTo 工作区根。数值口径不变：左 232/320/360dp、600/840/480 断点、1.3/1.5 分工。实施留痕（待验证）见 `docs/design/MINE_SETTINGS_SPLIT_REVIEW.md` §9——构建/单测/lint 待 gate 复跑、真机 §5.6 八条断言待 device-tester，未通过前不得当作已验收口径。
 - **窗口判定单点**：页面只消费 `LocalWindowLayout` / `BoxWithConstraints` 容器约束，不读方向/设备类型；断点常量集中纯函数并单测。
 - **空态/错误/加载**：每个窗格独立处理，不因右栏加载影响左栏（反之亦然）。
 - **mini 播放条**：`MiniPlayerClearance` 动态下发；双栏时右栏/滚动容器底部避让；宽屏左下/右下浮动卡 320dp（现有 `TabletMiniPlayer`）不遮主行动；点击进播放页，不形成"播放页→二级页→mini→播放页"环（现有 `playerBelowTop` 规则保留）。**H 紧凑视频详情右栏例外（2026-12-27 裁决）**：浮动卡与右栏高度重叠不能只靠内容 padding 躲避，右栏列表容器底部按 `MiniPlayerClearance` 预留（详见 `ADAPTIVE_REFLOW_PLAN.md` §3 页 28 / §9）；L/XL 保持内容 padding 避让以保留密度。

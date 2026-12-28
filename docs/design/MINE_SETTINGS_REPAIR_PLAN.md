@@ -363,6 +363,12 @@ L3 页面内容层
   - **grep 复核（本轮 Design Lead 只读）**：`feature/mine/src/main` 与 `app/src/main` grep `LoginPreviewTemp` 均零命中；真实 `LoginRoute` 入口仍在（`AppNavHost` 接线/路由语义未动）。
   - **回滚点**：revert 本轮删除 hunk 恢复临时行与 modifier 形参/测试依赖（仅代码回退；设计侧本条勾销记录保留）。
 
+## 12. 结构复审（06bfc77 提交后，2026-12-28）—— 常驻 split 壳
+
+> 用户真机反馈「左右是一整个页面、左侧大选项应不变化」后做结构复审（只读源码）：**根因是每个二级目的地各建一份 `AdaptiveSplitLayout`+`SettingsNavPane`（组合身份绑目的地），而非组合树之下的 list 常驻**。阶段 0–4 的判定收敛/保态/去重结论不变；本轮 supersede 本计划 §2.1 规则 5、§7 阶段 2 的载体与手法（S1–S4 清单见复审 §8），目标改为「单个常驻 split 壳、目的地只换右栏」（A 档 Nav2 手工壳 / B 档 Nav3 `ListDetailSceneStrategy`，待用户选档）。完整还原、官方对照、组合树文字图、文件级改造点与验收断言见 `docs/design/MINE_SETTINGS_SPLIT_REVIEW.md`。
+
+
 - **真机验收结论摘录（android-device-tester，DEVICE_PASS）**：横屏五页形态与面包屑两退、左栏直切栈深不变均通过；H→S 滚动中段未回顶（保态成立）；推荐词草稿横竖保持；备份页横屏左导航常驻、只读点选未误触发导出（语义修复后以 `desc` 复验，见 (a)）；登出态经临时行进入登录页通过——竖屏卡片、横屏品牌栏 + Tab 保持（该态下横屏 IME 未证、极验跳过，见未覆盖）；随后已合并导入恢复登录基线；j 竖屏单列逐项与基线一致；旋转收尾 `accelerometer_rotation=1`、`user_rotation=0`（已恢复）。
 - **未覆盖（单列留痕，不构成 A 档阻塞）**：横屏 IME 弹出时品牌栏隐藏与焦点保持（未证）；极验弹层矮窗形态（跳过，未测）；f 竖开弹层旋转保留（未测）；k 2x 详情双栏（真机未测，单测已断言「1280×800 / fontScale 2.0 已测量仍 Split」）；解码器 loading/empty 锚（真机未测，单测已断言恒 0 偏移、见 REFLOW §9:2098 与本节上「审查修复轮次」）。
 - **与 REFLOW §9 对齐结论**：本节 (a) 与 REFLOW §9:2110-2112 备份语义条、(b) 与 §9:2114-2118 删除条（含 :2117 SettingRowSemanticsTest/删除处置）逐项一致；§9:2117 原「内容已清空待主智能体物理删除」已由实际删除 supersede（文件不存在、测试依赖回退，本轮只读核对），差异仅为执行进度、以本节为最终口径。`UI_DESIGN_SYSTEM.md` §6.3:303「字号门控分工」行与本节一致（1.3 管分栏、1.5 管四宫格退列、两数不合并），1.3f 字面量口径维持「仅 L1 分栏门控（`TEXT_SPLIT_MAX_FONT_SCALE`）+ Detail 密度阈值两处」（见上「1.3f 最终口径」条）。
+- **实施留痕索引（2026-12-28，A 档常驻壳已由 compose-ui-dev 实施）**：文件清单、组合树落地、转场/安全区/MiniPlayer 归壳与验收状态（构建/单测/lint 待 gate 复跑、真机 §5.6 八条待 device-tester，如实待验证）见 `docs/design/MINE_SETTINGS_SPLIT_REVIEW.md` §9；设计系统 §5.2/§6.3 已按其 §8 S1–S4 同步 supersede 修订。本节旧条目口径不变。

@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,8 @@ object TingBiliDimens {
     val paneMinWidth = 320.dp
     /** 双栏分隔线厚度。 */
     val paneDividerThickness = 1.dp
+    /** 双栏分隔线透明度（outlineVariant 弱化，设置常驻壳与共享分栏骨架同值）。 */
+    const val paneDividerAlpha = 0.55f
     /** 卡片网格最小列宽与最大列数。 */
     val gridMinCellWidth = 340.dp
     const val gridMaxColumns = 3
@@ -135,6 +138,18 @@ private const val ACCENT_CONTAINER_LIGHT_ALPHA = 0.08f
  * 水平渐变 primary 0.16 → 0.05，自动跟随动态取色/自定义 seed。
  * 只用于「当前播放/当前选中项」这一个语义。
  */
+/**
+ * 设置常驻分栏壳左/右 pane 底色角色（Q5 分工收口）：左 `surface` / 右 `surfaceContainerLowest`，
+ * 浅/深/AMOLED 均由 M3 色彩角色保持一档层差，禁止业务层另写死颜色。
+ */
+@Composable
+@ReadOnlyComposable
+fun settingsLeftPaneColor(): Color = MaterialTheme.colorScheme.surface
+
+@Composable
+@ReadOnlyComposable
+fun settingsRightPaneColor(): Color = MaterialTheme.colorScheme.surfaceContainerLowest
+
 @Composable
 fun tingBiliSelectionBrush(): Brush {
     val primary = MaterialTheme.colorScheme.primary

@@ -1,7 +1,6 @@
 package cn.debubu.tingbili.feature.mine
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,19 +8,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,24 +25,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
-import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
-import cn.debubu.tingbili.core.ui.component.AdaptiveSplitLayout
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.core.ui.theme.TingBiliElevation
 import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
+import cn.debubu.tingbili.data.bilibili.auth.BiliSession
 import cn.debubu.tingbili.data.bilibili.dto.AudioQuality
 import java.util.Locale
 
@@ -57,204 +46,61 @@ import java.util.Locale
 private val OVERVIEW_MAX_WIDTH = 960.dp
 
 /**
- * 「我的」宽窗（L/H）工作区：左栏 SettingsNavPane（紧凑资料 + 四宫格 2×2 + 5 类导航 + 登录/退出卡），
- * 右栏概览仪表盘（各设置摘要卡，可点进对应页）。
+ * 常驻壳左栏粘性紧凑资料行（与目的地无关，恒定组合）：头像 + 名称/UID 一行两段 + 明暗钮右置。
+ * H 紧凑头像 32dp、行高约 52dp；未登录点资料行进登录（沿用旧资料卡语义）。
+ * 四宫格已迁右 pane 概览顶部快捷区（见 [MeOverviewDashboard]），收听时长仍在单列头部展示。
  */
 @Composable
-internal fun MeWorkspace(
-    profile: MeProfileState,
-    overview: MeOverviewState,
-    onToggleDark: () -> Unit,
-    onUserClick: () -> Unit,
-    onOpenLogin: () -> Unit,
-    onOpenLogout: () -> Unit,
-    onOpenBiliFav: () -> Unit,
-    onOpenBiliHistory: () -> Unit,
-    onOpenBiliToview: () -> Unit,
-    onOpenAppearance: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenStorage: () -> Unit,
-    onOpenGeneral: () -> Unit,
-    onOpenAbout: () -> Unit,
-) {
-    val window = LocalWindowLayout.current
-    val compact = window.heightCompact
-    val leftWidth = resolveSettingsLeftWidth(window)
-    val onOpenSection: (SettingsSection) -> Unit = { section ->
-        when (section) {
-            SettingsSection.APPEARANCE -> onOpenAppearance()
-            SettingsSection.SETTINGS -> onOpenSettings()
-            SettingsSection.STORAGE -> onOpenStorage()
-            SettingsSection.GENERAL -> onOpenGeneral()
-            SettingsSection.ABOUT -> onOpenAbout()
-        }
-    }
-    AdaptiveSplitLayout(
-        split = true,
-        leftPaneWidth = leftWidth,
-        singlePane = {},
-        leftPane = {
-            SettingsNavPane(
-                current = null,
-                onOpenSection = onOpenSection,
-                header = {
-                    MeWorkspaceHeader(
-                        profile = profile,
-                        overview = overview,
-                        compact = compact,
-                        onToggleDark = onToggleDark,
-                        onUserClick = onUserClick,
-                        onOpenBiliFav = onOpenBiliFav,
-                        onOpenBiliHistory = onOpenBiliHistory,
-                        onOpenBiliToview = onOpenBiliToview,
-                        onOpenStorage = onOpenStorage,
-                    )
-                },
-                footer = {
-                    MeAccountCard(
-                        session = profile.session,
-                        onOpenLogin = onOpenLogin,
-                        onOpenLogout = onOpenLogout,
-                        compact = compact,
-                        modifier = Modifier.padding(
-                            horizontal = if (compact) TingBiliDimens.space2 else TingBiliDimens.space3,
-                            vertical = if (compact) TingBiliDimens.space2 else TingBiliDimens.space3,
-                        ),
-                    )
-                },
-            )
-        },
-        rightPane = {
-            MeOverviewDashboard(
-                overview = overview,
-                compact = compact,
-                onOpenAppearance = onOpenAppearance,
-                onOpenSettings = onOpenSettings,
-                onOpenStorage = onOpenStorage,
-                onOpenGeneral = onOpenGeneral,
-                onOpenAbout = onOpenAbout,
-            )
-        },
-    )
-}
-
-@Composable
-private fun MeWorkspaceHeader(
-    profile: MeProfileState,
-    overview: MeOverviewState,
-    compact: Boolean,
-    onToggleDark: () -> Unit,
-    onUserClick: () -> Unit,
-    onOpenBiliFav: () -> Unit,
-    onOpenBiliHistory: () -> Unit,
-    onOpenBiliToview: () -> Unit,
-    onOpenStorage: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = if (compact) TingBiliDimens.space2 else TingBiliDimens.space3,
-                vertical = if (compact) TingBiliDimens.space2 else TingBiliDimens.space3,
-            ),
-        verticalArrangement = Arrangement.spacedBy(
-            if (compact) TingBiliDimens.space2 else TingBiliDimens.space3
-        ),
-    ) {
-        MeProfileHeader(
-            profile = profile,
-            compact = compact,
-            onToggleDark = onToggleDark,
-            onUserClick = onUserClick,
-        )
-        MeQuickGrid(
-            isLogin = profile.session != null,
-            cacheBytes = overview.cacheBytes,
-            compact = true,
-            onBiliFav = onOpenBiliFav,
-            onBiliHistory = onOpenBiliHistory,
-            onBiliToview = onOpenBiliToview,
-            onCache = onOpenStorage,
-        )
-    }
-}
-
-@Composable
-private fun MeProfileHeader(
-    profile: MeProfileState,
+internal fun MeCompactProfileRow(
+    session: BiliSession?,
+    darkTheme: Boolean,
     compact: Boolean,
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val session = profile.session
-    val avatarSize = if (compact) 40.dp else 56.dp
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = TingBiliShapes.xLarge,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = TingBiliElevation.card),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(
+                horizontal = if (compact) TingBiliDimens.space2 else TingBiliDimens.space3,
+                vertical = TingBiliDimens.space1,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (compact) 10.dp else TingBiliDimens.space3,
-                    vertical = if (compact) 10.dp else TingBiliDimens.space3,
-                ),
+                .weight(1f)
+                .clip(TingBiliShapes.medium)
+                .clickable(enabled = session == null, onClick = onUserClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(TingBiliShapes.medium)
-                    .clickable(enabled = session == null, onClick = onUserClick),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MeAvatar(session = session, size = avatarSize)
-                Spacer(Modifier.width(if (compact) TingBiliDimens.space2 else TingBiliDimens.space3))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = session?.userName?.ifBlank { null } ?: "未登录",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (session != null) "UID ${session.uid}" else "登录后同步你的收藏与历史",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // H 232dp 左栏文字列仅约 112dp：标签与数值分行，保证数值不被省略
-                    val listen = compactListenDisplay(profile.totalListenMs)
-                    Text(
-                        text = listen.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    listen.value?.let { value ->
-                        Text(
-                            text = value,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+            MeAvatar(session = session, size = if (compact) 32.dp else 40.dp)
+            Spacer(Modifier.width(TingBiliDimens.space2))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = session?.userName?.ifBlank { null } ?: "未登录",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (session != null) "UID ${session.uid}" else "登录后同步收藏与历史",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(Modifier.width(TingBiliDimens.space1))
-            MeDarkToggle(darkTheme = profile.darkTheme, onClick = onToggleDark)
         }
+        MeDarkToggle(darkTheme = darkTheme, onClick = onToggleDark)
     }
 }
 
-// 四宫格与明暗钮已收敛至 MeScreen 单点（MeQuickGrid / MeDarkToggle），宽窗左栏直接复用。
+// 四宫格与明暗钮已收敛至 MeScreen 单点（MeQuickGrid / MeDarkToggle），常驻壳左栏与概览顶部直接复用。
 
 private data class OverviewEntry(
     val icon: ImageVector,
@@ -265,10 +111,19 @@ private data class OverviewEntry(
     val onClick: () -> Unit,
 )
 
+/**
+ * 概览占位详情（常驻壳右 pane，detailPlaceholder 语义）：顶部快捷区 = 四宫格，下面为分类摘要卡。
+ * 安全区/cutout 与底部 MiniPlayer 避让由壳右 pane 容器统一承接，本组件不再自理 insets；
+ * 页面自身 saveable 滚动（rememberScrollState 工厂）保留，与各设置页「各自滚动」口径一致。
+ */
 @Composable
-private fun MeOverviewDashboard(
+internal fun MeOverviewDashboard(
     overview: MeOverviewState,
     compact: Boolean,
+    isLogin: Boolean,
+    onOpenBiliFav: () -> Unit,
+    onOpenBiliHistory: () -> Unit,
+    onOpenBiliToview: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
@@ -307,28 +162,34 @@ private fun MeOverviewDashboard(
             },
         )
     }
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val twoColumns = maxWidth >= TingBiliDimens.readingMaxWidth
         val listModifier = Modifier
             .fillMaxSize()
             .centeredContentWidth(OVERVIEW_MAX_WIDTH)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = MiniPlayerClearance)
             .padding(
                 horizontal = if (compact) TingBiliDimens.space3 else TingBiliDimens.space4,
                 vertical = if (compact) TingBiliDimens.space3 else TingBiliDimens.space4,
             )
+        // 顶部快捷区：四宫格（非紧凑 4 项一行；其 -16dp 悬浮位移由顶部 padding 抵消）
+        val quickGrid: @Composable () -> Unit = {
+            MeQuickGrid(
+                isLogin = isLogin,
+                cacheBytes = overview.cacheBytes,
+                onBiliFav = onOpenBiliFav,
+                onBiliHistory = onOpenBiliHistory,
+                onBiliToview = onOpenBiliToview,
+                onCache = onOpenStorage,
+            )
+            Spacer(Modifier.height(TingBiliDimens.space4))
+        }
         if (twoColumns) {
             Column(
                 modifier = listModifier,
                 verticalArrangement = Arrangement.spacedBy(TingBiliDimens.space4),
             ) {
+                quickGrid()
                 Row(horizontalArrangement = Arrangement.spacedBy(TingBiliDimens.space4)) {
                     Column(
                         modifier = Modifier.weight(1f),
@@ -354,6 +215,7 @@ private fun MeOverviewDashboard(
                     if (compact) TingBiliDimens.space3 else TingBiliDimens.space4
                 ),
             ) {
+                quickGrid()
                 entries.forEach { entry -> OverviewCard(entry) }
             }
         }

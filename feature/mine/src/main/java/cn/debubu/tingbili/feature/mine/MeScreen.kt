@@ -179,17 +179,16 @@ fun MeScreen(
     val onToggleDark: () -> Unit = { vm.toggleDarkMode(darkTheme) }
     val onUserClick: () -> Unit = { if (session == null) onOpenLogin() }
     val onOpenLogout: () -> Unit = { vm.showLogoutConfirm = true }
-    val split = resolveSettingsWorkspaceSplit(LocalWindowLayout.current)
+    // 嵌入常驻壳右 pane 时只渲染概览占位详情（左栏由壳恒定组合，不再自建 split，避免双左栏嵌套）；
+    // 单栏（或壳外）走现状单列整页。
+    val embedded = LocalSettingsEmbedded.current
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (split) {
-            MeWorkspace(
-                profile = profile,
+        if (embedded) {
+            MeOverviewDashboard(
                 overview = overview,
-                onToggleDark = onToggleDark,
-                onUserClick = onUserClick,
-                onOpenLogin = onOpenLogin,
-                onOpenLogout = onOpenLogout,
+                compact = LocalWindowLayout.current.heightCompact,
+                isLogin = session != null,
                 onOpenBiliFav = onOpenBiliFav,
                 onOpenBiliHistory = onOpenBiliHistory,
                 onOpenBiliToview = onOpenBiliToview,
@@ -218,8 +217,9 @@ fun MeScreen(
             )
         }
 
-        // 页内浮层必须与页面内容同根 Box（Pager 页只认单个根节点），否则弹层不显示
-        if (showLogoutConfirm) {
+        // 页内浮层必须与页面内容同根 Box（Pager 页只认单个根节点），否则弹层不显示；
+        // 嵌入双栏时退出确认由常驻壳渲染（子页停留时本页不在组合内），此处互斥避免双弹窗。
+        if (showLogoutConfirm && !embedded) {
             TingBiliConfirmDialog(
                 title = "退出登录",
                 text = "将清除本机保存的登录凭证，需要重新登录。",

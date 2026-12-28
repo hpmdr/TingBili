@@ -1,5 +1,6 @@
 package cn.debubu.tingbili.core.ui.component
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,8 @@ fun PaneHeader(
     onClose: (() -> Unit)? = null,
     compact: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
+    /** 非空时替代标题文本（如设置二级页面包屑），标题样式由调用方自理。 */
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -42,15 +45,19 @@ fun PaneHeader(
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (titleContent != null) {
+            Box(modifier = Modifier.weight(1f)) { titleContent() }
+        } else {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
         if (trailing != null) {
             Spacer(Modifier.width(4.dp))
             trailing()

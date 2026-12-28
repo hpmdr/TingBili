@@ -618,6 +618,52 @@ class NavigationTest {
     }
 
     @Test
+    fun `embedded settings section replaces current pane entry without growing stack`() {
+        // 常驻壳双栏语义：左栏切分类 = 右 pane 内弹至工作区根之下再压入目标（栈收敛、不堆叠），
+        // 系统返回一次直达概览（§5.6-4）；切「我的（概览）」= popBackStack(MainTabsRoute) 回概览占位。
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<SettingsRoute> { Text("settings") }
+                composable<QualityRoute> { Text("quality") }
+                composable<StorageRoute> { Text("storage") }
+                composable<AppearanceRoute> { Text("appearance") }
+            }
+        }
+        // 概览进入播放设置一级页，再进字幕级二级页（Quality 代表）
+        composeTestRule.runOnIdle { navController.navigate(SettingsRoute) }
+        composeTestRule.runOnIdle { navController.navigate(QualityRoute) }
+        composeTestRule.onNodeWithText("quality").assertIsDisplayed()
+        // 左栏切存储（栈外）：弹至工作区根（Settings）之下再压入，栈形 tabs+storage，
+        // 系统返回一次直达概览（不回落旧一级 Settings）
+        composeTestRule.runOnIdle { openSettingsSectionEmbedded(navController, SettingsSection.STORAGE) }
+        composeTestRule.onNodeWithText("storage").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        // 概览直达播放设置一级页，再进二级后用左栏/面包屑语义：栈内目标 pop 回一级页
+        composeTestRule.runOnIdle { navController.navigate(SettingsRoute) }
+        composeTestRule.runOnIdle { navController.navigate(QualityRoute) }
+        composeTestRule.runOnIdle { openSettingsSectionEmbedded(navController, SettingsSection.SETTINGS) }
+        composeTestRule.onNodeWithText("settings").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        // 同分类 no-op
+        composeTestRule.runOnIdle { openSettingsSectionEmbedded(navController, SettingsSection.SETTINGS) }
+        composeTestRule.onNodeWithText("settings").assertIsDisplayed()
+        // 左栏概览项：一次回概览占位（MainTabs），不再逐层退
+        composeTestRule.runOnIdle { openSettingsOverview(navController) }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        // 从概览直达外观：直接压入一级路由，返回一次回概览
+        composeTestRule.runOnIdle { openSettingsSectionEmbedded(navController, SettingsSection.APPEARANCE) }
+        composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+    }
+
+    @Test
     fun `hasPlayerInBackStack tracks player entries`() {
         lateinit var navController: TestNavHostController
         composeTestRule.setContent {

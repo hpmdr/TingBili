@@ -5,8 +5,16 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import androidx.navigation.compose.currentBackStackEntryAsState
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
+import cn.debubu.tingbili.feature.mine.MeViewModel
+import cn.debubu.tingbili.feature.mine.SettingsSplitShellHost
+import cn.debubu.tingbili.feature.mine.resolveSettingsWorkspaceSplit
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -56,7 +64,29 @@ fun AppRootNavHost(
     modifier: Modifier = Modifier,
     mainViewModel: MainViewModel = hiltViewModel(),
 ) {
+    // 设置域常驻分栏壳判定（纯函数单点，见 SettingsSplitPolicy）：属设置域且（设置路由 或
+    // MainTabsRoute 且 pager 在 Me 页）时，NavHost 整体嵌进壳右 pane、左栏只组合一次；
+    // 壳外目的地 NavHost 全幅（跨域切换时 NavHost 子树重组一次，靠 NavController/saveable 保态）。
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val pagerIsMePage by remember(pagerState) {
+        derivedStateOf { pagerState.currentPage == 3 }
+    }
+    val shellSelection = resolveSettingsShellSelection(
+        route = backStackEntry?.destination?.let { settingsRouteObjectOf(it) },
+        pagerIsMePage = pagerIsMePage,
+    )
+    val embeddedSplit = shellSelection !is SettingsShellSelection.Hidden &&
+        resolveSettingsWorkspaceSplit(LocalWindowLayout.current)
+    // 双栏嵌入态切分类走原地替换（见 openSettingsSectionEmbedded）；单栏保持现压栈语义。
+    val onOpenSectionDynamic: (SettingsSection) -> Unit = { section ->
+        if (embeddedSplit) {
+            openSettingsSectionEmbedded(navController, section)
+        } else {
+            openSettingsSection(navController, section)
+        }
+    }
 
+    val navHostContent: @Composable () -> Unit = {
     NavHost(
         navController = navController,
         startDestination = MainTabsRoute,
@@ -70,7 +100,12 @@ fun AppRootNavHost(
     ) {
         // 主页 Tab 容器（带底栏，见 MainTabsScaffold）
         // 主页 4 Tab：单个 destination + 横向分页（底栏点击与左右滑都在 pager 内）
-        composable<MainTabsRoute> {
+        composable<MainTabsRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             // 通知点击直达播放页（P1）：在 Tab 容器内部消费事件，此时导航图必然已挂好。
             // 事件放 VM 里而不是当参数传：destination lambda 会捕获旧布尔值（实测「冷启动能跳、热启动不跳」）。
             val openPlayer by mainViewModel.openPlayerRequest.collectAsStateWithLifecycle()
@@ -94,13 +129,23 @@ fun AppRootNavHost(
             )
         }
         // 独立全屏页：无底栏（「我的」的二级页）
-        composable<AppearanceRoute> {
+        composable<AppearanceRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             AppearanceScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<SettingsRoute> {
+        composable<SettingsRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenAudioDecoders = { navController.navigate(AudioDecodersRoute) },
@@ -108,76 +153,131 @@ fun AppRootNavHost(
                 onOpenCoverSettings = { navController.navigate(CoverSettingsRoute) },
                 onOpenSubtitleSettings = { navController.navigate(SubtitleSettingsRoute) },
                 onOpenShuffleRepeat = { navController.navigate(ShuffleRepeatSettingsRoute) },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<QualityRoute> {
+        composable<QualityRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             QualityScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<CoverSettingsRoute> {
+        composable<CoverSettingsRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             CoverSettingsScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<SubtitleSettingsRoute> {
+        composable<SubtitleSettingsRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             SubtitleSettingsScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<ShuffleRepeatSettingsRoute> {
+        composable<ShuffleRepeatSettingsRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             ShuffleRepeatSettingsScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<StorageRoute> {
+        composable<StorageRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             StorageSettingsScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<GeneralRoute> {
+        composable<GeneralRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             GeneralSettingsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenBackup = { navController.navigate(BackupRoute) },
                 onOpenImageFormat = { navController.navigate(ImageFormatRoute) },
                 onOpenHomeKeywords = { navController.navigate(HomeKeywordsRoute) },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<ImageFormatRoute> {
+        composable<ImageFormatRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             ImageFormatScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<HomeKeywordsRoute> {
+        composable<HomeKeywordsRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             HomeKeywordsScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<AboutRoute> {
+        composable<AboutRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             AboutScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<BackupRoute> {
+        composable<BackupRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             BackupScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<AudioDecodersRoute> {
+        composable<AudioDecodersRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             AudioDecodersScreen(
                 onBack = { navController.popBackStack() },
-                onOpenSection = { openSettingsSection(navController, it) },
+                onOpenSection = onOpenSectionDynamic,
             )
         }
         composable<BiliFavoritesRoute> {
@@ -312,6 +412,39 @@ fun AppRootNavHost(
             }
         }
     }
+    }
+
+    if (shellSelection is SettingsShellSelection.Hidden) {
+        navHostContent()
+    } else {
+        // MeViewModel 按 MainTabs 条目作用域取实例：与嵌入态 MeScreen 共用同一 VM
+        // （退出确认/资料/概览快照单份），壳左栏与概览页看到同一状态。
+        val tabsEntry = remember(navController, backStackEntry) {
+            runCatching { navController.getBackStackEntry(MainTabsRoute) }.getOrNull()
+        }
+        if (tabsEntry == null) {
+            navHostContent()
+        } else {
+            val meViewModel: MeViewModel = hiltViewModel(tabsEntry)
+            val shellScope = rememberCoroutineScope()
+            SettingsSplitShellHost(
+                viewModel = meViewModel,
+                overviewSelected = shellSelection is SettingsShellSelection.Overview,
+                currentSection = (shellSelection as? SettingsShellSelection.Section)?.section,
+                onOpenSection = { section -> openSettingsSectionEmbedded(navController, section) },
+                onOpenOverview = {
+                    openSettingsOverview(navController)
+                    shellScope.launch { pagerState.scrollToPage(3) }
+                },
+                onOpenLogin = {
+                    navController.navigate(LoginRoute) { launchSingleTop = true }
+                },
+                modifier = modifier,
+            ) {
+                navHostContent()
+            }
+        }
+    }
 }
 
 // 旧入口 AppNavHost 已删除：4 Tab 改为 HorizontalPager 后，唯一入口是 AppRootNavHost
@@ -349,6 +482,50 @@ internal fun openSettingsSection(navController: NavHostController, section: Sett
         }
     }
     navController.navigate(target) { launchSingleTop = true }
+}
+
+/**
+ * 双栏嵌入态左栏切分类（常驻壳）：目的地只在右 pane 内替换，左栏在壳外恒定组合、
+ * 实例/滚动/选中不触碰（故 pop 工作区条目不再连带重建左栏）。
+ * - 目标已在栈中（面包屑回父级等）→ popBackStack 到该路由（系统返回再退一级到概览）；
+ * - 目标不在栈且当前在设置工作区 → popUpTo 工作区根（含它）后压入目标一级路由：
+ *   栈形收敛为「Tabs + 目标一级」，系统返回一次直达概览（与 §5.6-4 一致，与单栏 legacy 同路）；
+ * - 当前在概览（MainTabs）或工作区外（深链/播放页垫底）→ 直接 navigate（不弹出工作区外条目）；
+ * - 当前页即该一级分类 → no-op。
+ */
+internal fun openSettingsSectionEmbedded(navController: NavHostController, section: SettingsSection) {
+    val current = navController.currentDestination ?: return
+    if (current.matchesSection(section)) return
+    val target: Any = section.workspaceRoute()
+    if (runCatching { navController.getBackStackEntry(target) }.isSuccess) {
+        navController.popBackStack(target, inclusive = false)
+        return
+    }
+    val currentRoute = settingsRouteObjectOf(current)
+    if (currentRoute == MainTabsRoute) {
+        navController.navigate(target) { launchSingleTop = true }
+        return
+    }
+    // 工作区根 = 栈中最靠下的设置工作区条目（含一级优先探测，与 legacy 同口径）；
+    // 找不到（工作区外进入）则不弹栈直接压入。
+    val workspaceRoot = WORKSPACE_ROUTES.firstOrNull { route ->
+        runCatching { navController.getBackStackEntry(route) }.isSuccess
+    }
+    if (workspaceRoot != null) {
+        navController.navigate(target) {
+            popUpTo(workspaceRoot) { inclusive = true }
+            launchSingleTop = true
+        }
+    } else {
+        navController.navigate(target) { launchSingleTop = true }
+    }
+}
+
+/** 左栏「我的（概览）」项：回右 pane 概览占位详情（栈回 MainTabs），不靠系统返回逐层退。 */
+internal fun openSettingsOverview(navController: NavHostController) {
+    val current = navController.currentDestination ?: return
+    if (current.hasRoute<MainTabsRoute>()) return
+    navController.popBackStack(MainTabsRoute, inclusive = false)
 }
 
 /** 工作区全部路由（探测工作区根用）：一级分类优先，其次二级/三级页（播放页直推场景）。 */

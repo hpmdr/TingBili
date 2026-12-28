@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,11 +58,13 @@ import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.PanePolicy
 import cn.debubu.tingbili.core.ui.component.AdaptiveSplitLayout
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
+import cn.debubu.tingbili.core.ui.component.PaneHeader
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
+import cn.debubu.tingbili.core.ui.theme.settingsRightPaneColor
 import cn.debubu.tingbili.core.ui.theme.tingBiliSelectionBorder
 import cn.debubu.tingbili.core.ui.theme.tingBiliSelectionBrush
 
@@ -88,8 +93,15 @@ private val SETTINGS_LEFT_WIDTH_XL_BREAKPOINT = 1200.dp
  * 设置工作区是否左右双栏（纯函数，可单测）：只消费 L1 派生结果 [AppWindowLayout.panePolicy] 与
  * [AppWindowLayout.allowsTextSplit]，不再二次比较 fontScale（判定收敛至 core/ui L1，§4.1）。
  */
-internal fun resolveSettingsWorkspaceSplit(window: AppWindowLayout): Boolean =
+fun resolveSettingsWorkspaceSplit(window: AppWindowLayout): Boolean =
     window.panePolicy != PanePolicy.Single && window.allowsTextSplit
+
+/**
+ * 当前设置页是否嵌在常驻分栏壳（[SettingsSplitShell]）右 pane 内。
+ * 嵌入为真时页面只渲染右 pane 内容（无整份 Scaffold/全级顶栏，安全区与底部避让由壳承接）；
+ * 单栏/壳外为假，走现状单栏目的地 + 返回箭头顶栏。仅壳在组合期提供，页面只读不写。
+ */
+val LocalSettingsEmbedded = compositionLocalOf { false }
 
 /** 设置页宽内容字号门控单点读取（L1 派生结果，页面不自算 fontScale；审查 P1-2）。 */
 @Composable
@@ -108,13 +120,17 @@ internal fun resolveSettingsLeftWidth(window: AppWindowLayout): Dp = when {
 }
 
 /**
- * 设置工作区左导航面板（任一设置子页及「我的」宽窗共用）。
+ * 设置工作区左导航面板（兜底专用，非嵌入 split 分支使用）。
+ *
+ * 常态双栏左栏已由常驻壳（`SettingsSplitShell`）恒定组合（紧凑资料行粘性 + 分类可滚 +
+ * 账号卡粘性底），不再走本函数；本函数仅在非嵌入 split 兜底分支
+ * （如 `tabsEntry == null` 时壳不可达，见 [SettingsSubpageScaffold] KDoc）保留。
  *
  * - 背景走 `background`，顶部自行避让状态栏与横向挖孔（左栏无页级顶栏）；
  * - 5 项整行可点/`selectable`，选中项 `tingBiliSelectionBrush()` 底 + 左侧 3dp `primary` 指示 +
  *   1dp `tingBiliSelectionBorder`；图标容器 34dp 用 `SettingAccent` 分类色；
  * - 行高 ≥56dp（L）/ ≥48dp（H 紧凑）；文本承担语义（图标 `contentDescription = null`）；
- * - [header] 可放紧凑资料/四宫格（「我的」宽窗左栏），[footer] 放登录/退出卡。
+ * - [header] / [footer] 形参仅为兜底保留（旧「我的」宽窗形态已删除），常态不传。
  */
 @Composable
 internal fun SettingsNavPane(
@@ -159,13 +175,49 @@ internal fun SettingsNavPane(
 }
 
 @Composable
-private fun SettingsNavItem(
+internal fun SettingsNavItem(
     section: SettingsSection,
     selected: Boolean,
     compact: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = section.accent.colors()
+    SettingsNavRow(
+        title = section.title,
+        icon = section.icon,
+        accent = section.accent,
+        selected = selected,
+        compact = compact,
+        onClick = onClick,
+    )
+}
+
+/** 常驻壳左栏顶部「我的（概览）」伪项（Q1）：选中态表示右 pane 为概览占位详情，点它从任意子页回概览。 */
+@Composable
+internal fun SettingsOverviewNavItem(
+    selected: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    SettingsNavRow(
+        title = "我的（概览）",
+        icon = Icons.Filled.Person,
+        accent = SettingAccent.PINK,
+        selected = selected,
+        compact = compact,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun SettingsNavRow(
+    title: String,
+    icon: ImageVector,
+    accent: SettingAccent,
+    selected: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    val accentColors = accent.colors()
     val shape = TingBiliShapes.medium
     Row(
         modifier = Modifier
@@ -196,19 +248,19 @@ private fun SettingsNavItem(
             modifier = Modifier
                 .size(34.dp)
                 .clip(TingBiliShapes.medium)
-                .background(accent.background),
+                .background(accentColors.background),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = section.icon,
+                imageVector = icon,
                 contentDescription = null,
-                tint = accent.tint,
+                tint = accentColors.tint,
                 modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.width(if (compact) TingBiliDimens.space2 else TingBiliDimens.space3))
         Text(
-            text = section.title,
+            text = title,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
@@ -221,9 +273,10 @@ private fun SettingsNavItem(
 
 /**
  * 设置子页统一外壳（只换外壳，不改各页内容布局）：
- * - 双栏（L/H，allowsTextSplit）：左 [SettingsNavPane] 固定宽 + 1dp 分隔，右栏顶栏**无返回箭头**
- *   （官方 list-detail 语义，A 档手工对齐）；二级页 pane 头以面包屑「父分类 / 本页」呈现，
- *   点父分类经 [onOpenSection] 回一级页（与系统返回同路 popTo 父路由）；
+ * - 嵌入常驻壳右 pane（主链，[LocalSettingsEmbedded] 为真）：只渲染 PaneHeader
+ *   （标题或面包屑、无返回箭头）+ 内容，左栏由壳恒定组合，不再自建 split；
+ * - 兜底双栏（非嵌入且 split）：左 [SettingsNavPane] 固定宽 + 1dp 分隔，右栏顶栏**无返回箭头**；
+ *   仅当壳不可达（如宿主 `tabsEntry == null` 回退全幅 NavHost）走此路，正常双栏不达；
  * - 单列（S/M 或字号回退）：仅 `TingBiliScaffold` + 返回箭头，压栈语义不变。
  *
  * 标题口径（Q5 全称归一）：一级页不传 [pageTitle]，顶栏直接用 [SettingsSection.title] 全称
@@ -247,6 +300,60 @@ internal fun SettingsSubpageScaffold(
     val split = resolveSettingsWorkspaceSplit(window)
     val leftWidth = resolveSettingsLeftWidth(window)
     val displayTitle = pageTitle ?: currentSection.title
+    // 嵌入常驻壳右 pane：无整份 Scaffold/全级顶栏，只渲染 PaneHeader + 内容；
+    // 横向安全区由外层 MainTabsScaffold 消费、顶部状态栏由壳根消费，底部 MiniPlayer 避让由壳右 pane 容器承接
+    // （壳在嵌入时把 LocalMiniPlayerClearance 置 0，各页自带避让自动去重，不双倍）。
+    if (LocalSettingsEmbedded.current) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(settingsRightPaneColor()),
+        ) {
+            PaneHeader(
+                title = displayTitle,
+                compact = window.heightCompact,
+                trailing = { Row(content = actions) },
+                titleContent = if (pageTitle != null) {
+                    {
+                        SettingsBreadcrumb(
+                            parent = currentSection,
+                            pageTitle = pageTitle,
+                            onClickParent = { onOpenSection(currentSection) },
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        start = TingBiliDimens.space4,
+                        top = TingBiliDimens.space1,
+                    ),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TingBiliDimens.paneDividerThickness)
+                    .background(
+                        MaterialTheme.colorScheme.outlineVariant.copy(
+                            alpha = TingBiliDimens.paneDividerAlpha,
+                        ),
+                    ),
+            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                content(PaddingValues(top = 0.dp))
+            }
+        }
+        return
+    }
     val topBar: @Composable () -> Unit = {
         TingBiliTopAppBar(
             title = displayTitle,
