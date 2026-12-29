@@ -13,6 +13,7 @@ import cn.debubu.tingbili.core.data.model.DarkMode
 import cn.debubu.tingbili.core.data.model.ImageFormat
 import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.data.model.ThemeMode
+import cn.debubu.tingbili.core.ui.component.darkModeAfterToggle
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import cn.debubu.tingbili.data.bilibili.auth.BiliSession
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -89,11 +90,9 @@ class MeViewModel @Inject constructor(
         viewModelScope, SharingStarted.WhileSubscribed(5000), false
     )
 
-    /** 头部明暗快捷切换：当前为暗（含跟随系统且系统暗）则切浅色，否则切深色 */
+    /** 头部明暗快捷切换：目标档位与轨底钮共用 core:ui 单点 [darkModeAfterToggle]（同一偏好源）。 */
     fun toggleDarkMode(currentEffectiveDark: Boolean) {
-        viewModelScope.launch {
-            prefs.setDarkMode(if (currentEffectiveDark) DarkMode.LIGHT else DarkMode.DARK)
-        }
+        viewModelScope.launch { prefs.setDarkMode(darkModeAfterToggle(currentEffectiveDark)) }
     }
 
     /** 本地累计收听时长（ms），无需登录 */

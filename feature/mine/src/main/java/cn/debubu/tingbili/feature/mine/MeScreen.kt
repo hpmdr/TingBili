@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
@@ -36,7 +35,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -64,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -77,6 +76,7 @@ import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.data.model.ThemeMode
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.component.DarkModeToggleButton
 import cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
@@ -396,8 +396,9 @@ internal fun meSectionSubtitle(section: SettingsSection, overview: MeOverviewSta
 // ── 头部 ─────────────────────────────────────────────
 
 /**
- * 「我的」头部（单列与宽屏左面板共用单点）：[compact] 为左面板紧凑档（头像 40dp、内边距收紧、
- * 收听时长走分行展示不截断数值）；紧凑档由壳根承接状态栏/cutout，故不再自理 insets（防双倍）。
+ * 「我的」头部（单列与宽屏左面板共用单点）：竖屏非紧凑档保持渐变头 +「我的」标题行 + 明暗钮原样零改动；
+ * [compact] 为横屏左面板变体 C 卡片紧凑档（见 [MineCompactHeader]：删标题行/头内明暗钮——
+ * 宽屏明暗钮已迁导航轨底，竖屏原位不动），由壳根承接状态栏/cutout，故不再自理 insets（防双倍）。
  */
 @Composable
 internal fun MeHeader(
@@ -407,7 +408,18 @@ internal fun MeHeader(
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
     compact: Boolean = false,
+    // 仅紧凑档变体 C 消费：卡内统计行可用宽（左面板叶子以容器约束量得后传入）；竖屏非紧凑档不用，默认值仅防误传整窗宽
+    compactStatsAvailableWidth: Dp = 192.dp,
 ) {
+    if (compact) {
+        MineCompactHeader(
+            totalListenMs = totalListenMs,
+            session = session,
+            statsAvailableWidth = compactStatsAvailableWidth,
+            onUserClick = onUserClick,
+        )
+        return
+    }
     val colors = MaterialTheme.colorScheme
     // 柔和渐变：primaryContainer → surface，动态取色/自定义色/纯黑 AMOLED 自动跟随
     val gradient = Brush.verticalGradient(listOf(colors.primaryContainer, colors.surface))
@@ -417,17 +429,16 @@ internal fun MeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(gradient, TingBiliShapes.xxLarge)
-            .then(if (compact) Modifier else Modifier.statusBarsPadding())
-            .then(
-                if (compact) Modifier else Modifier.windowInsetsPadding(
-                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-                )
+            // 紧凑档已在上方 early-return 走变体 C，此处恒为竖屏非紧凑档（取值与原 else 分支一致）
+            .statusBarsPadding()
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
             )
             .padding(
-                start = if (compact) TingBiliDimens.space3 else TingBiliDimens.space5,
-                end = if (compact) TingBiliDimens.space1 else TingBiliDimens.space3,
+                start = TingBiliDimens.space5,
+                end = TingBiliDimens.space3,
                 top = TingBiliDimens.space1,
-                bottom = if (compact) TingBiliDimens.space3 else TingBiliDimens.space6,
+                bottom = TingBiliDimens.space6,
             )
     ) {
         // 顶栏：左侧页标题 + 右侧明暗切换
@@ -459,8 +470,8 @@ internal fun MeHeader(
                 onClick = onUserClick,
             ),
         ) {
-            MeAvatar(session = session, size = if (compact) 40.dp else 64.dp)
-            Spacer(Modifier.width(if (compact) TingBiliDimens.space2 else TingBiliDimens.space4))
+            MeAvatar(session = session, size = 64.dp)
+            Spacer(Modifier.width(TingBiliDimens.space4))
             Column(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.Start
@@ -468,7 +479,7 @@ internal fun MeHeader(
                 Text(
                     text = session?.userName?.ifBlank { null } ?: "未登录",
                     color = onHeaderColor,
-                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -477,32 +488,13 @@ internal fun MeHeader(
                 Text(
                     text = if (session != null) "UID ${session.uid}" else "登录后同步你的收藏与历史",
                     color = colors.onSurfaceVariant,
-                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(TingBiliDimens.space1))
-                if (compact) {
-                    // 左面板窄宽（232dp）：收听时长标签/数值分行，数值不截断（compactListenDisplay 单点）
-                    val display = compactListenDisplay(totalListenMs)
-                    Text(
-                        text = display.label,
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (display.value != null) {
-                        Text(
-                            text = display.value,
-                            color = onHeaderColor,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                } else {
-                // 第三行：数字用 onPrimaryContainer（对 primaryContainer 派生的渐变两端都保持高对比）
+                // 第三行：数字用 onPrimaryContainer（对 primaryContainer 派生的渐变两端都保持高对比）；
+                // 紧凑档分行统计已随变体 C 独立实现（MineCompactHeader），此处恒为竖屏单行口径
                 val numberColor = colors.onPrimaryContainer
                 val listenText = remember(totalListenMs, onHeaderColor, numberColor) {
                     if (totalListenMs <= 0L) {
@@ -530,36 +522,18 @@ internal fun MeHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                }
             }
         }
     }
 }
 
-/** 明暗切换钮单点（单列头部与宽窗左栏共用）：视觉 34dp 圆，48dp 点击区。 */
+/**
+ * 明暗切换钮（竖屏单列头块用）：配方单点已下沉 `core:ui` 的 `DarkModeToggleButton`
+ * （宽屏导航轨底钮共用同一组件，用户决议：宽屏迁轨底、竖屏保原位）。
+ */
 @Composable
 internal fun MeDarkToggle(darkTheme: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                if (darkTheme) Icons.Filled.WbSunny else Icons.Filled.DarkMode,
-                contentDescription = if (darkTheme) "切换到浅色模式" else "切换到深色模式",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
+    DarkModeToggleButton(darkTheme = darkTheme, onClick = onClick)
 }
 
 /** 头像单点（单列渐变头与宽窗紧凑资料卡共用）：有面图走统一 Avatar 档，否则默认人形占位。 */

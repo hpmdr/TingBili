@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -51,7 +52,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import cn.debubu.tingbili.core.data.update.UpdateChecker
 import cn.debubu.tingbili.core.ui.BaseMiniPlayerClearance
 import cn.debubu.tingbili.core.ui.LocalMiniPlayerClearance
+import cn.debubu.tingbili.core.ui.component.DarkModeToggleButton
 import cn.debubu.tingbili.core.ui.component.UpdateAvailableDialog
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
+import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
 import cn.debubu.tingbili.core.ui.util.openUrlInBrowser
 import cn.debubu.tingbili.feature.mine.resolveSettingsWorkspaceSplit
 import kotlinx.coroutines.launch
@@ -138,6 +142,7 @@ fun MainTabsScaffold(
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
 
     CompositionLocalProvider(LocalMiniPlayerClearance provides miniPlayerClearance) {
+    Box(modifier = Modifier.fillMaxSize()) {
         NavigationSuiteScaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -236,6 +241,44 @@ fun MainTabsScaffold(
             }
         }
     }
+        // 轨底明暗钮（用户决议 O2）：锁定版 NavigationSuiteScaffold(1.5.0) 无 header/footer 槽
+        // （签名仅 navigationSuiteItems/layoutType/colors/content），故不重写 Scaffold 导航行为，
+        // 在轨列底部以独立覆盖叶子放钮——四签居中布局、shellInsets 一次消费与 mini 避让口径全部不动。
+        // 钮随轨存废：轨形态且轨在场（showSuite）时全页签恒显；轨隐藏的压栈全幅页随轨消失（Q-H9）。
+        // 竖屏底栏形态恒不渲染（竖屏「我的」头钮原位不动，两套落位同一偏好源、状态同步）；
+        // 矮窗下叶子内门控隐藏（见 shouldShowRailDarkToggle），407dp 横屏正常显示。
+        if (showSuite && layoutType == NavigationSuiteType.NavigationRail) {
+            RailDarkToggleLeaf(
+                viewModel = viewModel,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .width(NAV_RAIL_WIDTH)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
+                    .navigationBarsPadding()
+                    .padding(bottom = 8.dp),
+            )
+        }
+    }
+    }
+}
+
+/** 收起导航轨宽（与 `rememberMainNavigationSuiteType` 的 Medium+ 轨形态同源，轨底钮热区居中其上）。 */
+internal val NAV_RAIL_WIDTH = 80.dp
+
+/**
+ * 导航轨底明暗钮叶子：只读叶子级 `LocalDarkTheme`/`LocalWindowLayout`/`LocalDensity.fontScale`
+ * （壳顶层不收集偏好流，订阅纪律）；矮窗门控 [shouldShowRailDarkToggle] 不满足时不组合
+ *（零占位、零高度，不挤压四签居中组）。点击走 `MainViewModel.toggleDarkMode` 写同一
+ * `PreferencesRepository.darkMode` 源（与竖屏头钮同口径），图标-only、48dp 热区/34dp 视觉圆。
+ */
+@Composable
+private fun RailDarkToggleLeaf(viewModel: MainViewModel, modifier: Modifier = Modifier) {
+    val windowHeight = LocalWindowLayout.current.heightDp
+    val fontScale = LocalDensity.current.fontScale
+    if (!shouldShowRailDarkToggle(windowHeight, fontScale)) return
+    val darkTheme = LocalDarkTheme.current
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        DarkModeToggleButton(darkTheme = darkTheme, onClick = { viewModel.toggleDarkMode(darkTheme) })
     }
 }
 

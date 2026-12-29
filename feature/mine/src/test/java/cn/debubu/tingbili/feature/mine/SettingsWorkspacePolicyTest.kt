@@ -109,6 +109,28 @@ class SettingsWorkspacePolicyTest {
     }
 
     @Test
+    fun `variant C header stats single line only when container wide enough`() {
+        // 卡内统计行可用宽（已扣卡边距）：H 左栏约 192dp 必分行保数值不截断，L 约 272dp 可单行（已登录无尾标口径）
+        assertEquals(240.dp, MINE_HEADER_STATS_SINGLE_LINE_MIN_WIDTH)
+        assertFalse(mineHeaderStatsSingleLine(192.dp, isLoggedIn = true))
+        assertFalse(mineHeaderStatsSingleLine(239.dp, isLoggedIn = true))
+        assertTrue(mineHeaderStatsSingleLine(240.dp, isLoggedIn = true))
+        assertTrue(mineHeaderStatsSingleLine(272.dp, isLoggedIn = true))
+        assertTrue(mineHeaderStatsSingleLine(312.dp, isLoggedIn = true))
+    }
+
+    @Test
+    fun `variant C header stats deducts chevron width when logged out`() {
+        // 未登录统计行尾 20dp chevron 占位：比较前先扣（259−20=239 分行 / 260−20=240 单行）
+        assertEquals(20.dp, MINE_HEADER_CHEVRON_WIDTH)
+        assertFalse(mineHeaderStatsSingleLine(259.dp, isLoggedIn = false))
+        assertTrue(mineHeaderStatsSingleLine(260.dp, isLoggedIn = false))
+        // L 档未登录可用约 272dp，扣尾标后 252dp 仍单行；H 档 192dp 扣后必分行
+        assertTrue(mineHeaderStatsSingleLine(272.dp, isLoggedIn = false))
+        assertFalse(mineHeaderStatsSingleLine(192.dp, isLoggedIn = false))
+    }
+
+    @Test
     fun `five sections keep unique titles and non-danger accents`() {
         val sections = SettingsSection.values().toList()
         assertEquals(

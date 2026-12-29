@@ -195,4 +195,48 @@
 
 **验证要点（实施后交 device-tester，摘要）**：H 904×407 头块 bounds 高 ≤156dp 且四签 bounds 不漂移；轨底钮 48dp 热区可点、深浅两态图标/描述正确、rot1/rot3 不被 cutout 遮；左栏滚至中段切右栏页头块锚点不漂移；已登录资料行不可点（控件树无 click 语义）、未登录点头像区进登录 D1；长昵称 + 未登录提示 + 收听时长 0/大数值三样本在 232dp 下无数值截断；fontScale 1.5+ 宽窗回单栏落点不变；竖屏头块与底栏回归。
 
-STATUS: DESIGN_PASS docs/design/MINE_LANDSCAPE_HEADER_REDESIGN.md（落位选项5 / 变体3 / 待确认10）
+## 8. 实施收尾（2026-12-29，用户决议与落地事实补记）
+
+> 本节为实施后收尾留痕，supersede 本蓝图 §1/§4.4/§6 中「推荐 B、待用户确认、未开工」口径；§2 现状核实（改版前基线）与 §4.1–§4.3 三变体规格原文保留作历史记录，不回改。
+
+### 8.1 用户决议（Q-H1–Q-H10 落定）
+
+用户决议：**全按蓝图推荐，除变体外**。
+
+| 问题 | 决议 | 依据/规格口径 |
+|---|---|---|
+| Q-H3 变体选择 | **选变体 C，覆盖蓝图 §4.4 推荐 B**（用户原话倾向 C）；不混入 B 的删标题行+48dp 头像等规格 | 以 §4.3 变体 C 规格为准（卡片紧凑版：`surfaceContainerLow`+`large` 圆角、头像 40dp、昵称/UID 双行、1dp 分隔、统计行、未登录尾标 ›），不用 B 口径 |
+| Q-H1 轨底钮落位与可见范围 | 轨底（O2）、轨形态下**全页签恒显** | §3.4 推荐项，用户定全页签可见 |
+| Q-H2 竖屏保持 | **双落位**：宽屏轨底钮 + 竖屏头钮原位原配方不动 | §3.4「竖屏不变」推荐项 |
+| Q-H4 标题行去留 | **删标题行**，按 C 规格（§4.3）执行，不用 B 变体的标题行/高度口径 | C 无「我的」标题行行高，头块总高以 §4.3 C 预算（H 退分行时约 117dp）为准 |
+| Q-H5 可点区与箭头 | 未登录尾随 `›`（C 规格尾标），已登录无尾标呼应不可点；整卡 `clickable(enabled = session == null)` | §4.3 C 双态口径（覆盖 §6 Q-H5 中「不新增 chevron」的 Lead 推荐句，因选 C 而随之变更） |
+| Q-H6 收听时长合并 | 按 C 规格：统计行门控 **240dp**（卡内可用宽口径，非 B 的 280dp 外宽口径）、未登录扣 20dp chevron 后比较；L/XL 单行、H 退分行保数值不截断 | §4.3「H 宽须退分行」+ 实施纯政策 `MINE_HEADER_STATS_SINGLE_LINE_MIN_WIDTH=240dp`（未登录扣 chevron 20dp） |
+| Q-H7 头像尺寸 | **40dp**（C/现状档，不用 B 的 48dp），长昵称省略截断 + 读全名兜底不变 | §4.3 C 规格 |
+| Q-H8 轨底钮标签 | **仅图标**，无小字标签，靠 `contentDescription` 表意 | §3.4 推荐项 |
+| Q-H9 钮随轨存废 | 随之落定：钮存废与轨存废绑定，轨隐藏压栈页随轨消失，不另放角落钮 | §3.4/§6 Q-H9 推荐口径，用户接受 |
+| Q-H10 原型对比方式 | 随之落定：原型单框切换已交付（提交 `7579a08`），单框 + 变体切换器形态 | §5 推荐对比方式 |
+
+### 8.2 实施落位（与蓝图预期偏差登记）
+
+- **变体 C = `MeCompactHeader`**（feature/mine 新增）：`surfaceContainerLow` + `large` 圆角、内边距 12dp、40dp 头像 + 昵称/UID 双行、1dp `outlineVariant` 分隔线、统计行未登录尾随 20dp `›`/已登录无尾标、整卡 `clickable(enabled = session == null)`；左面板宽经叶子量测透传作统计行门控（卡内可用宽 240dp，未登录扣 chevron 20dp 后比较）。`MeHeader` 紧凑档 early-return 走变体 C，非紧凑竖屏档原样零改。
+- **轨底钮走覆盖叶子备选路径**：锁定版 `material3-adaptive-navigation-suite:1.5.0` 无 footer 槽（签名仅 `navigationSuiteItems/modifier/layoutType/navigationSuiteColors/containerColor/contentColor/content`，含 `state` 重载亦无 header/footer 槽），故蓝图 §3.3 路径 A 不成立；未走路径 B 自研替壳，改在不重写 `NavigationSuiteScaffold` 导航行为前提下，于轨列底部以独立覆盖叶子 `RailDarkToggleLeaf` 放钮（宽 80dp 居中、`displayCutout.Start` + 导航栏避让、仅图标、48dp 热区），`showSuite && layoutType == NavigationRail` 才渲染——全页签恒显、底栏不显、轨隐随消失，四签居中布局与 `shellInsets` 一次消费零改。
+- **矮窗门控（审查 P1 整改新增）**：纯函数 `RailDarkTogglePolicy.shouldShowRailDarkToggle`——窗高 H ≥ 320 + 64×max(1, fontScale)dp 才显钮（推导：四项 60dp/项居中、钮区底部 56dp、16dp 安全余量），叶子层读 `LocalWindowLayout` 高 + `LocalDensity.fontScale` 门控；矮分屏/矮窗隐藏不组合，防钮与四签视觉重叠。
+- **依赖与纯函数落位偏差**：`core:ui` 补 `material-icons-extended`（同别名口径）供两钮共用图标；`darkModeAfterToggle` 下沉至 `core:ui` 单点（两 VM 共用、同写同一偏好源）——此为**备选落位**，原拟落 `core:data` 因工具权限拒绝而改走 `core:ui`，语义（按当前有效暗否切显式浅/深、含跟随系统首次点击口径）不变。
+
+### 8.3 三关结论（整改后事实）
+
+| 关 | 结论 |
+|---|---|
+| GATE_PASS | 整改后复跑 538 条单测全过（app 76 + mine 90 + core:ui 62 + core:data 100 + core:media 210；`RailDarkTogglePolicyTest` 5/5、`SettingsWorkspacePolicyTest` 9/9、`NavigationTest` 33/33，含 `CompactListenDisplayTest` 点名用例）+ `lintDebug` 新增 0 + `assemblePerfDebug` R8 冒烟过。两轮编译错迭代（core:ui 补 icons-extended 依赖、`maxWidth` 作用域与 `statsText` 类型统一）已修复复跑，见 `ADAPTIVE_REFLOW_PLAN.md` 本条历史。 |
+| DEVICE_PASS | 含变体 C 头部高 117dp（≤156 上限）、轨底钮 48dp 热区与四签 bounds 零漂移、竖屏静态双落位推定；**矮窗门控专项**：480 密度约 407dp 窗高钮显示、510 密度约 383dp 两栏下轨底钮 0 命中且四签无遮挡、648 密度约 301dp 单列页眉模式钮随轨隐藏、恢复 480 密度后钮回来。未覆盖保留：fontScale≠1.0 真机表现仅纯函数单测覆盖、竖屏头钮真实点击未直测（android CLI 点按改旋转工具 artifact，按同源组件推定）、长昵称真机、播放中态、字体 2.0 真机。 |
+| REVIEW | 首轮 BLOCK 两条 P1（矮窗遮挡、留痕与三关事实不一致）**已整改关闭**（矮窗门控 + 本节与总计划订正补记）；本节订正后**待审查复核确认**，无新增 P0/P1 待裁项。 |
+
+### 8.4 P2 遗留登记（不阻塞，续更）
+
+1. **矮窗门控 KDoc 未计 inset**：`shouldShowRailDarkToggle` 阈值推导未计系统栏/cutout inset，现阈值靠 407dp 显示 / 383dp 隐藏两档实测校准，风险低；后续如改阈值须真机双档复验。
+2. **纯函数落 UI 组件文件**：`darkModeAfterToggle` 现落 `core:ui` 组件文件（备选落位，原拟 `core:data`）待后续迁移至 `core:data` 纯政策层，迁移须两 VM 调用点同步。
+3. **紧凑档占位参已注释**：紧凑档永假分支与叶子未用参数读法已清理（占位参留注释），竖屏取值不变，后续删占位参时须回归竖屏头块。
+4. **轨宽常量 sanity 测试待补**：80dp 轨宽居中 48dp 热区现靠真机 bounds 证据，建议补纯函数/常量 sanity 断言防后续轨宽改动静默溢出。
+5. **竖屏头钮未直测残余风险**：竖屏头钮点击—状态回读链因 android CLI 点按改旋转工具 artifact 未直测，现按与轨底钮同源组件（同一纯函数与偏好源）推定；后续工具链修复后补直测回读。
+
+STATUS: DESIGN_PASS docs/design/MINE_LANDSCAPE_HEADER_REDESIGN.md（落位选项5 / 变体3 / 待确认10；§8 实施收尾补记）

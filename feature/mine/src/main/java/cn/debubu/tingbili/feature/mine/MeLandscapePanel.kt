@@ -20,7 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
-import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
 import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import cn.debubu.tingbili.core.ui.theme.settingsLeftPaneColor
@@ -85,7 +84,11 @@ internal fun MeLandscapePanel(
     }
 }
 
-/** 账号头块叶子：订阅 session + 收听时长；选中（右栏登录页）走选择底 + 边框高亮，未登录点行进登录（#5/#6）。 */
+/**
+ * 账号头块叶子：订阅 session + 收听时长；选中（右栏登录页）走选择底 + 边框高亮，未登录点卡进登录（#5/#6）。
+ * 变体 C（用户决议）：卡面为 [MineCompactHeader]（surfaceContainerLow + large 圆角，无标题行/头内明暗钮——
+ * 宽屏明暗钮在导航轨底），外层选中包覆改挂同为 large 的卡形。
+ */
 @Composable
 private fun MinePanelHeaderLeaf(
     viewModel: MeViewModel,
@@ -94,8 +97,7 @@ private fun MinePanelHeaderLeaf(
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val totalListenMs by viewModel.totalListenMs.collectAsStateWithLifecycle()
-    val darkTheme = LocalDarkTheme.current
-    val shape = TingBiliShapes.xxLarge
+    val shape = TingBiliShapes.large
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -103,14 +105,22 @@ private fun MinePanelHeaderLeaf(
             .then(if (selected) Modifier.background(tingBiliSelectionBrush()) else Modifier)
             .then(if (selected) Modifier.border(tingBiliSelectionBorder(), shape) else Modifier),
     ) {
-        MeHeader(
-            darkTheme = darkTheme,
-            totalListenMs = totalListenMs,
-            session = session,
-            onToggleDark = { viewModel.toggleDarkMode(darkTheme) },
-            onUserClick = { onOpenDestination(MineLeftDestination.Login) },
-            compact = true,
-        )
+        // 变体 C 统计行可用宽在此量取：maxWidth 为左面板内容宽（H 216/L 296/XL 336dp，已扣面板边距），
+        // 再扣卡左右边距各 space3 得卡内可用宽（H≈192 分行 / L≈272 单行，门控见 mineHeaderStatsSingleLine）；
+        // 以普通 Dp 传入头组件纯函数门控，不把整窗宽/方向带入。
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            MeHeader(
+                // 紧凑档变体 C 不消费 darkTheme/onToggleDark（宽屏明暗钮在轨底、竖屏头钮才用），
+                // 此处显式传未用值防误读为本叶子需要明暗状态；MeHeader 签名保留供竖屏单列复用
+                darkTheme = false,
+                totalListenMs = totalListenMs,
+                session = session,
+                onToggleDark = {},
+                onUserClick = { onOpenDestination(MineLeftDestination.Login) },
+                compact = true,
+                compactStatsAvailableWidth = maxWidth - TingBiliDimens.space3 - TingBiliDimens.space3,
+            )
+        }
     }
 }
 

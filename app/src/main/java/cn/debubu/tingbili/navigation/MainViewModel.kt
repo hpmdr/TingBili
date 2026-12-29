@@ -17,6 +17,7 @@ import cn.debubu.tingbili.core.data.update.UpdateChecker
 import cn.debubu.tingbili.core.data.update.UpdateDataSource
 import cn.debubu.tingbili.core.media.PlayerManager
 import cn.debubu.tingbili.core.ui.HomeScrollTopBus
+import cn.debubu.tingbili.core.ui.component.darkModeAfterToggle
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.data.bilibili.auth.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -253,6 +254,15 @@ class MainViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = cn.debubu.tingbili.core.data.model.DarkMode.FOLLOW_SYSTEM,
     )
+
+    /**
+     * 导航轨底明暗钮切换（与「我的」竖屏头钮同一偏好数据源）：
+     * 按当前有效暗否切显式浅/深，与 `MeViewModel.toggleDarkMode` 同口径（含跟随系统首次点击）。
+     */
+    fun toggleDarkMode(currentEffectiveDark: Boolean) {
+        viewModelScope.launch { prefs.setDarkMode(darkModeAfterToggle(currentEffectiveDark)) }
+    }
+
     val darkThemeStyle = prefs.darkThemeStyle.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
