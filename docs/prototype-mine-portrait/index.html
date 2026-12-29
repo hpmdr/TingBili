@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,7 +11,35 @@
  --pri:#ffb1c8;--onpri:#57002c;--pricont:#7c294d;--onpricont:#ffd9e3;
  --seccont:#4a3442;--onseccont:#f5d7ea;--tercont:#57441a;--ontercont:#ffe1a6;
  --err:#ffb4ab;--errcont:#5f1410;--onerrcont:#ffb4ab;--pcont35:rgba(255,177,200,.14);
+ --subcont:#0c2a3a;--onsubcont:#7dd3fc;--bluec:#7dd3fc;
 }
+/* 浅色覆盖集：M3 lightColorScheme 默认表面 + brandedColorScheme(seed #FF6699) 派生（Theme.kt:56-86） */
+html[data-theme="light"]{
+ --bg:#fef7ff;--surface:#fef7ff;--low:#f7f2fa;--cont:#f3edf7;--high:#ece6f0;--highest:#e6e0e9;
+ --on:#1d1b20;--onv:#49454f;--outline:#79747e;--ov:#cac4d0;--ov55:rgba(121,116,126,.55);
+ --pri:#ff6699;--onpri:#ffffff;--pricont:#ffd4e2;--onpricont:#5e0022;
+ --seccont:#ffe3ed;--onseccont:#4a1526;--tercont:#ffd8e4;--ontercont:#291a00;
+ --err:#ba1a1a;--errcont:#ffdad6;--onerrcont:#410002;--pcont35:rgba(255,102,153,.16);
+ --subcont:#e8f6fd;--onsubcont:#0369a1;--bluec:#0369a1;
+}
+html[data-theme="light"] body{background:radial-gradient(1000px 600px at 50% 0%,#f3e8f2,#e9e2ee 70%)}
+html[data-theme="light"] .phone{border-color:#201d24;box-shadow:0 24px 80px rgba(73,50,80,.28),0 0 0 2px #c9c2d4}
+html[data-theme="light"] .a-pink{background:#fff0f5;color:#b80c42}
+html[data-theme="light"] .a-green{background:#ecfdf5;color:#067a55}
+html[data-theme="light"] .a-amber{background:#fff7e6;color:#9a5b00}
+html[data-theme="light"] .a-purple{background:#f3e8ff;color:#6941c6}
+html[data-theme="light"] .a-indigo{background:#eef2ff;color:#3943b7}
+html[data-theme="light"] .a-cyan{background:#ecfeff;color:#087d96}
+html[data-theme="light"] .a-blue{background:#e8f6fd;color:#0369a1}
+html[data-theme="light"] .dangerrow{background:rgba(255,218,214,.65);border-color:rgba(186,26,26,.45)}
+html[data-theme="light"] .alertbar{background:rgba(255,218,214,.65)}
+html[data-theme="light"] .field{background:rgba(227,222,232,.65)}
+html[data-theme="light"] .row:active,html[data-theme="light"] .qitem:active{background:rgba(29,27,32,.06)}
+html[data-theme="light"] #mini{box-shadow:0 8px 24px rgba(73,50,80,.22)}
+html[data-theme="light"] .mehead{background:linear-gradient(180deg,#ffd4e2,#f7f2fa 78%)}
+html[data-theme="light"] .notch{background:#201d24}
+html[data-theme="light"] .topbar{background:var(--bg)}
+html[data-theme="light"] .seg button.sel small{color:rgba(255,255,255,.92)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:radial-gradient(1000px 600px at 50% 0%,#2a2833,#17151c 70%);color:var(--on);display:flex;align-items:center;justify-content:center;min-height:100dvh}
@@ -331,7 +359,7 @@ input[type=range]:disabled{opacity:.38}
 <section class="screen" id="s-me">
  <div class="mehead">
   <div class="r1"><div class="t-title">我的</div>
-   <button class="darkbtn" id="darkToggle" aria-label="切换明暗示意"><span class="circ" id="darkIcon"><svg class="ic"><use href="#i-moon"/></svg></span></button>
+   <button class="darkbtn" id="darkToggle" aria-label="切换深色/浅色"><span class="circ" id="darkIcon"><svg class="ic"><use href="#i-moon"/></svg></span></button>
   </div>
   <button class="avatarrow" id="avatarRow" aria-label="登录">
    <span class="avatar" id="avatarBox"><svg class="ic"><use href="#i-person"/></svg></span>
@@ -388,7 +416,7 @@ input[type=range]:disabled{opacity:.38}
    <button class="themecard" data-theme="跟随系统"><span class="dot" style="background:conic-gradient(#f66,#fc3,#6f6,#3cf,#66f,#f6f,#f66)"></span><span class="lM" style="font-weight:600">跟随系统</span><span class="hex">DYNAMIC</span></button>
    <button class="themecard" data-theme="自定义" id="themeCustom"><span class="dot" id="customDot" style="background:#e91e63"></span><span class="lM" style="font-weight:600">自定义</span><span class="hex" id="customHex">#E91E63</span></button>
   </div>
-  <p class="bS" style="margin-top:16px;padding:0 4px">本页为固定深色示意：明暗切换只做高亮反馈,不整页换肤。</p>
+  <p class="bS" style="margin-top:16px;padding:0 4px">选择浅色/深色立即整页切换；跟随系统按浏览器外观（prefers-color-scheme）解析。</p>
  </div>
 </section>
 
@@ -440,7 +468,7 @@ input[type=range]:disabled{opacity:.38}
    <div class="usagebar"><i id="barAudio" style="background:var(--pri);width:52%"></i><i id="barImg" style="background:#d7b24a;width:8%"></i><i id="barSub" style="background:#7dd3fc;width:2%"></i></div>
    <div class="legend" style="background:var(--pricont);color:var(--onpricont)"><span class="cdot" style="background:var(--pri)"></span>音频<span class="lv" id="legAudio">522 MB</span></div>
    <div class="legend" style="background:var(--tercont);color:var(--ontercont)"><span class="cdot" style="background:#d7b24a"></span>图片<span class="lv" id="legImg">50 MB</span></div>
-   <div class="legend" style="background:#0c2a3a;color:#7dd3fc"><span class="cdot" style="background:#7dd3fc"></span>字幕<span class="lv" id="legSub">18 MB</span></div>
+   <div class="legend" style="background:var(--subcont);color:var(--onsubcont)"><span class="cdot" style="background:var(--bluec)"></span>字幕<span class="lv" id="legSub">18 MB</span></div>
    <p class="bS" id="limitLine" style="margin-top:8px">上限 音频 1GB / 图片 256MB</p>
   </div>
   <p class="gtitle">分别清理</p>
@@ -746,7 +774,7 @@ input[type=range]:disabled{opacity:.38}
     <p class="helpmini" style="margin-top:12px">密码经 RSA 加密后传输，明文不出本机；触发风控时请改用扫码或 Cookie</p>
    </div>
    <div class="lpanel" id="panel-cookie" style="margin-top:18px;display:none">
-    <div style="background:rgba(58,53,64,.55);border-radius:16px;padding:14px">
+    <div style="background:var(--high);border-radius:16px;padding:14px">
      <p style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600"><svg class="ic" style="width:18px;height:18px;color:var(--pri)"><use href="#i-info"/></svg>如何获取 Cookie</p>
      <div class="helpsteps" style="margin-top:10px">
       <p class="hs"><span class="n">1.</span><span>电脑打开 bilibili.com 并登录</span></p>
@@ -962,11 +990,10 @@ $$("[data-slider] input[type=range]").forEach(inp=>{
  const upd=()=>{out.textContent=fmtVal(inp.dataset.fmt,inp.value);};
  inp.addEventListener("input",upd);upd();
 });
-let darkSun=false;
+let themePref="深色",resolvedTheme="dark";
 $("#darkToggle").addEventListener("click",()=>{
- darkSun=!darkSun;
- $("#darkIcon").innerHTML='<svg class="ic"><use href="#i-'+(darkSun?"sun":"moon")+'"/></svg>';
- toast("固定深色示意：仅切换图标反馈");
+ setThemeMode(resolvedTheme==="light"?"深色":"浅色");
+ toast(resolvedTheme==="light"?"已切换浅色":"已切换深色");
 });
 let loggedIn=false;
 function setLoggedIn(on,user){
@@ -996,16 +1023,34 @@ $("#miniPlay").addEventListener("click",e=>{
  $("#miniState").textContent=(playing?"播放中 · ":"暂停中 · ")+"UP主 · P1（示意）";
 });
 $("#mini").addEventListener("click",()=>toast("示意：不进入播放页"));
-let appMode="跟随系统",appStyle="深灰",appTheme="默认";
+let appMode="深色",appStyle="深灰",appTheme="默认";
 function syncMeAppearance(){
  const themeShort=appTheme==="默认"?"默认粉":appTheme==="跟随系统"?"跟随系统":"自定义";
  $("#meAppSub").textContent=appMode+" · "+themeShort;
 }
+/* 整页明暗双状态分离：mode（跟随系统/浅色/深色，中文）只管分段高亮与概览副标题；
+   resolved（light/dark，英文）只写 html[data-theme] 驱动 CSS 并判置灰/图标。不触碰 hash 与各屏状态。 */
+function setThemeMode(mode){
+ themePref=mode;
+ appMode=mode;
+ resolvedTheme=mode==="跟随系统"
+  ?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")
+  :(mode==="浅色"?"light":"dark");
+ document.documentElement.dataset.theme=resolvedTheme;
+ $$("#modeSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.v===mode));
+ $("#darkIcon").innerHTML='<svg class="ic"><use href="#i-'+(resolvedTheme==="light"?"sun":"moon")+'"/></svg>';
+ $("#styleCards").classList.toggle("disabledgrp",resolvedTheme==="light");
+ syncMeAppearance();
+}
 segWire("modeSeg",v=>{
- appMode=v;syncMeAppearance();
- $("#styleCards").classList.toggle("disabledgrp",v==="浅色");
- toast("深色模式："+v+"（高亮示意，不换肤）");
+ setThemeMode(v);
+ toast("深色模式："+v+"（当前"+(resolvedTheme==="light"?"浅色":"深色")+"）");
 });
+const mqLight=window.matchMedia("(prefers-color-scheme: light)");
+const onSchemeChange=()=>{if(themePref==="跟随系统")setThemeMode("跟随系统");};
+if(mqLight.addEventListener)mqLight.addEventListener("change",onSchemeChange);
+else if(mqLight.addListener)mqLight.addListener(onSchemeChange);
+setThemeMode("深色");/* 初始化：mode=深色、resolved=dark，默认深色且外观页「深色」档高亮 */
 $$("#styleCards .stylecard").forEach(c=>c.addEventListener("click",()=>{
  if($("#styleCards").classList.contains("disabledgrp"))return;
  $$("#styleCards .stylecard").forEach(x=>x.classList.remove("selc"));c.classList.add("selc");appStyle=c.dataset.style;
