@@ -18,6 +18,7 @@ import cn.debubu.tingbili.core.biliui.BiliNoAuthGate
 import cn.debubu.tingbili.core.biliui.BiliVideoCardGrid
 import cn.debubu.tingbili.core.data.Result
 import cn.debubu.tingbili.core.media.PlayerManager
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliTopAppBar
@@ -116,16 +117,7 @@ fun BiliToviewScreen(
     val hasMore by vm.hasMore.collectAsStateWithLifecycle()
     val currentBvid by vm.currentBvid.collectAsStateWithLifecycle()
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "稍后再看",
-                navigationIcon = { BackNavIcon(onBack = onBack) },
-                // H 矮窗非播放页 40dp 常驻顶栏（UI_DESIGN_SYSTEM §5.2）
-                compactScrollAway = false,
-            )
-        },
-    ) { padding ->
+    val body: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 loading && list.isEmpty() -> Box(
@@ -150,5 +142,23 @@ fun BiliToviewScreen(
                 )
             }
         }
+    }
+    if (cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current) {
+        cn.debubu.tingbili.core.ui.component.EmbeddedPaneScaffold(
+            title = "稍后再看",
+            compact = LocalWindowLayout.current.heightCompact,
+            content = body,
+        )
+    } else {
+        TingBiliScaffold(
+            topBar = {
+                TingBiliTopAppBar(
+                    title = "稍后再看",
+                    navigationIcon = { BackNavIcon(onBack = onBack) },
+                    compactScrollAway = false,
+                )
+            },
+            content = body,
+        )
     }
 }

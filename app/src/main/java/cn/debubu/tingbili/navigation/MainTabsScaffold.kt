@@ -53,6 +53,7 @@ import cn.debubu.tingbili.core.ui.BaseMiniPlayerClearance
 import cn.debubu.tingbili.core.ui.LocalMiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.UpdateAvailableDialog
 import cn.debubu.tingbili.core.ui.util.openUrlInBrowser
+import cn.debubu.tingbili.feature.mine.resolveSettingsWorkspaceSplit
 import kotlinx.coroutines.launch
 
 /**
@@ -78,10 +79,18 @@ fun MainTabsScaffold(
     val destination = navBackStackEntry?.destination
     val scope = rememberCoroutineScope()
     val currentPage = pagerState.currentPage
-    val isHomeSelected = currentPage == 0
-    val isFavoritesSelected = currentPage == 1
-    val isHistorySelected = currentPage == 2
-    val isMeSelected = currentPage == 3
+    // T7 轨恒在：宽屏「我的」域内（含设置子页/登录/B站列表/D2 详情）导航轨恒显、「我的」恒亮；
+    // 判定复用 SettingsSplitPolicy 单点（域成员）+ resolveSettingsWorkspaceSplit（宽屏三区成立），
+    // 单栏压栈页无栏总则不变（split 不成立时此项恒假）。
+    val inMineDomainSibling = destination != null &&
+        settingsRouteObjectOf(destination) != null &&
+        !isMainTabDestination(destination)
+    val mineDomainRail = inMineDomainSibling &&
+        resolveSettingsWorkspaceSplit(cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout.current)
+    val isHomeSelected = currentPage == 0 && !mineDomainRail
+    val isFavoritesSelected = currentPage == 1 && !mineDomainRail
+    val isHistorySelected = currentPage == 2 && !mineDomainRail
+    val isMeSelected = currentPage == 3 || mineDomainRail
     // M3 默认配色：选中指示块为 secondaryContainer 胶囊
     val itemColors = NavigationSuiteDefaults.itemColors()
     // 推荐 tab 双击回顶（item{} 是 DSL 非组合作用域，helper 必须在外层调）
@@ -90,6 +99,17 @@ fun MainTabsScaffold(
     val miniPlayerVisibility = rememberMiniPlayerVisibility()
     // 壳常驻、NavHost 调用点唯一：在 tab 与独立页之间导航时不重建，转场动画才跑得起来
     val inTabs = isMainTabDestination(destination)
+    val showSuite = inTabs || mineDomainRail
+    // #16 我的域点其他页签：先退栈到 MainTabs 再切 pager（sibling 栈顶时滚 pager 无效），
+    // 我的域条目随之销毁（Q7）；#15/Q8 轨上点「我的」在我的域内自指无反应。
+    val onTabClick: (Int) -> Unit = { page ->
+        if (mineDomainRail && page != 3) {
+            navController.popBackStack(MainTabsRoute, inclusive = false)
+        }
+        if (!(mineDomainRail && page == 3)) {
+            scope.launch { pagerState.scrollToPage(page) }
+        }
+    }
     // 除全屏播放页/登录页外，二级页也常驻 mini；
     // 有播放页垫底的二级页不显示（掐掉“播放页→二级页→迷你条→播放页”的成环入口）。
     val onPlayerOrLogin = destination?.hierarchy?.any {
@@ -123,10 +143,13 @@ fun MainTabsScaffold(
             .fillMaxSize()
             .nestedScroll(miniPlayerVisibility.connection),
         navigationSuiteItems = {
-            if (inTabs) {
+            if (showSuite) {
                 item(
                     selected = isHomeSelected,
-                    onClick = homeTabClick,
+                    onClick = {
+                        if (mineDomainRail) navController.popBackStack(MainTabsRoute, inclusive = false)
+                        homeTabClick()
+                    },
                     icon = {
                         Icon(
                             imageVector = if (isHomeSelected) Icons.AutoMirrored.Filled.ManageSearch else Icons.AutoMirrored.Outlined.ManageSearch,
@@ -138,7 +161,7 @@ fun MainTabsScaffold(
                 )
                 item(
                     selected = isFavoritesSelected,
-                    onClick = { scope.launch { pagerState.scrollToPage(1) } },
+                    onClick = { onTabClick(1) },
                     icon = {
                         Icon(
                             imageVector = if (isFavoritesSelected) Icons.AutoMirrored.Filled.List else Icons.AutoMirrored.Outlined.List,
@@ -150,7 +173,7 @@ fun MainTabsScaffold(
                 )
                 item(
                     selected = isHistorySelected,
-                    onClick = { scope.launch { pagerState.scrollToPage(2) } },
+                    onClick = { onTabClick(2) },
                     icon = {
                         Icon(
                             imageVector = if (isHistorySelected) Icons.Filled.History else Icons.Outlined.History,
@@ -162,7 +185,7 @@ fun MainTabsScaffold(
                 )
                 item(
                     selected = isMeSelected,
-                    onClick = { scope.launch { pagerState.scrollToPage(3) } },
+                    onClick = { onTabClick(3) },
                     icon = {
                         Icon(
                             imageVector = if (isMeSelected) Icons.Filled.Person else Icons.Outlined.Person,
@@ -174,7 +197,7 @@ fun MainTabsScaffold(
                 )
             }
         },
-        layoutType = if (inTabs) layoutType else NavigationSuiteType.None,
+        layoutType = if (showSuite) layoutType else NavigationSuiteType.None,
     ) {
         Box(
             modifier = Modifier

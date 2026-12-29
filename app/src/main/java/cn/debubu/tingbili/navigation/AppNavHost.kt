@@ -7,12 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import androidx.navigation.compose.currentBackStackEntryAsState
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.feature.mine.MeViewModel
+import cn.debubu.tingbili.feature.mine.MineLeftDestination
+import cn.debubu.tingbili.feature.mine.MineLeftSelection
 import cn.debubu.tingbili.feature.mine.SettingsSplitShellHost
 import cn.debubu.tingbili.feature.mine.resolveSettingsWorkspaceSplit
 import kotlinx.coroutines.flow.first
@@ -77,6 +77,11 @@ fun AppRootNavHost(
     )
     val embeddedSplit = shellSelection !is SettingsShellSelection.Hidden &&
         resolveSettingsWorkspaceSplit(LocalWindowLayout.current)
+    // 左面板滚动状态上提至壳分支之上（saveable）：切页签离开「我的」域（壳卸载）回来仍保留左栏滚动位
+    // （§5；区别于 Q7 右栏主级页回顶销毁——保留的是左面板滚动，不是右栏页面）。
+    val mineLeftScrollState = androidx.compose.runtime.saveable.rememberSaveable(
+        saver = androidx.compose.foundation.ScrollState.Saver,
+    ) { androidx.compose.foundation.ScrollState(0) }
     // 双栏嵌入态切分类走原地替换（见 openSettingsSectionEmbedded）；单栏保持现压栈语义。
     val onOpenSectionDynamic: (SettingsSection) -> Unit = { section ->
         if (embeddedSplit) {
@@ -121,8 +126,13 @@ fun AppRootNavHost(
                 pagerState = pagerState,
             )
         }
-        // 独立全屏页：无底栏（登录）
-        composable<LoginRoute> {
+        // 登录：单栏独立全屏页；宽屏入三区右面板（D1，Q5/T4，嵌入分支在 LoginScreen 内）。
+        composable<LoginRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             LoginScreen(
                 onBack = { navController.popBackStack() },
                 onSuccess = { navController.popBackStack() },
@@ -280,18 +290,35 @@ fun AppRootNavHost(
                 onOpenSection = onOpenSectionDynamic,
             )
         }
-        composable<BiliFavoritesRoute> {
+        composable<BiliFavoritesRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             ImageFormatScope(mainViewModel) {
                 BiliFavoritesScreen(
                     onBack = { navController.popBackStack() },
                     onFolderClick = { id, title -> navController.navigate(BiliFavDetailRoute(id, title)) },
-                    onToviewClick = { navController.navigate(BiliToviewRoute) },
-                    onLogin = { navController.navigate(LoginRoute) { launchSingleTop = true } },
+                    // 宽屏嵌入：稍后再看/登录走左面板主级替换（栈不增长，#3/#13）；单栏普通压栈。
+                    onToviewClick = {
+                        if (embeddedSplit) {
+                            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.BiliToview)
+                        } else {
+                            navController.navigate(BiliToviewRoute)
+                        }
+                    },
+                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                 )
             }
         }
-        composable<BiliFavDetailRoute> { entry ->
+        composable<BiliFavDetailRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) { entry ->
             val args = entry.toRoute<BiliFavDetailRoute>()
             ImageFormatScope(mainViewModel) {
                 BiliFavDetailScreen(
@@ -299,26 +326,42 @@ fun AppRootNavHost(
                     title = args.title,
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
-                    onLogin = { navController.navigate(LoginRoute) { launchSingleTop = true } },
-                    onToviewClick = { navController.navigate(BiliToviewRoute) },
+                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
+                    onToviewClick = {
+                        if (embeddedSplit) {
+                            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.BiliToview)
+                        } else {
+                            navController.navigate(BiliToviewRoute)
+                        }
+                    },
                 )
             }
         }
-        composable<BiliHistoryRoute> {
+        composable<BiliHistoryRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             ImageFormatScope(mainViewModel) {
                 BiliHistoryScreen(
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
-                    onLogin = { navController.navigate(LoginRoute) { launchSingleTop = true } },
+                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
                 )
             }
         }
-        composable<BiliToviewRoute> {
+        composable<BiliToviewRoute>(
+            enterTransition = SettingsPaneEnter,
+            exitTransition = SettingsPaneExit,
+            popEnterTransition = SettingsPanePopEnter,
+            popExitTransition = SettingsPanePopExit,
+        ) {
             ImageFormatScope(mainViewModel) {
                 BiliToviewScreen(
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
-                    onLogin = { navController.navigate(LoginRoute) { launchSingleTop = true } },
+                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
                 )
             }
         }
@@ -426,19 +469,13 @@ fun AppRootNavHost(
             navHostContent()
         } else {
             val meViewModel: MeViewModel = hiltViewModel(tabsEntry)
-            val shellScope = rememberCoroutineScope()
             SettingsSplitShellHost(
                 viewModel = meViewModel,
-                overviewSelected = shellSelection is SettingsShellSelection.Overview,
-                currentSection = (shellSelection as? SettingsShellSelection.Section)?.section,
-                onOpenSection = { section -> openSettingsSectionEmbedded(navController, section) },
-                onOpenOverview = {
-                    openSettingsOverview(navController)
-                    shellScope.launch { pagerState.scrollToPage(3) }
-                },
-                onOpenLogin = {
-                    navController.navigate(LoginRoute) { launchSingleTop = true }
-                },
+                leftSelection = mineLeftSelectionForRoute(
+                    backStackEntry?.destination?.let { settingsRouteObjectOf(it) },
+                ) ?: MineLeftSelection.None,
+                onOpenLeftDestination = { dest -> openLeftDestinationEmbedded(navController, dest) },
+                leftScrollState = mineLeftScrollState,
                 modifier = modifier,
             ) {
                 navHostContent()
@@ -485,18 +522,36 @@ internal fun openSettingsSection(navController: NavHostController, section: Sett
 }
 
 /**
- * 双栏嵌入态左栏切分类（常驻壳）：目的地只在右 pane 内替换，左栏在壳外恒定组合、
- * 实例/滚动/选中不触碰（故 pop 工作区条目不再连带重建左栏）。
- * - 目标已在栈中（面包屑回父级等）→ popBackStack 到该路由（系统返回再退一级到概览）；
- * - 目标不在栈且当前在设置工作区 → popUpTo 工作区根（含它）后压入目标一级路由：
- *   栈形收敛为「Tabs + 目标一级」，系统返回一次直达概览（与 §5.6-4 一致，与单栏 legacy 同路）；
- * - 当前在概览（MainTabs）或工作区外（深链/播放页垫底）→ 直接 navigate（不弹出工作区外条目）；
- * - 当前页即该一级分类 → no-op。
+ * 双栏嵌入态左栏切分类（常驻壳）：泛化入口 [openLeftDestinationEmbedded] 的分类别名，签名保留供既有调用点/测试。
+ * 目的地只在右面板内替换，左面板在壳外恒定组合、实例/滚动/选中不触碰。
  */
 internal fun openSettingsSectionEmbedded(navController: NavHostController, section: SettingsSection) {
+    openLeftDestinationEmbedded(navController, MineLeftDestination.Section(section))
+}
+
+/** 登录入口分流：宽屏嵌入走左面板主级替换（#13 栈不增长）；单栏普通压栈（launchSingleTop）。 */
+internal fun openLoginDynamic(navController: NavHostController, embeddedSplit: Boolean) {
+    if (embeddedSplit) {
+        openLeftDestinationEmbedded(navController, MineLeftDestination.Login)
+    } else {
+        navController.navigate(LoginRoute) { launchSingleTop = true }
+    }
+}
+
+/**
+ * 宽屏三区左面板主级目的地统一替换（泛化 openSettingsSectionEmbedded，零新路由）：
+ * - 当前页即目标路由 → no-op；
+ * - 目标已在回退栈中（如 D2 点父分类行/返回箭头）→ popBackStack 到该路由（保留其下条目）；
+ * - 目标不在栈且栈顶属我的域 → popUpTo 我的域根（含它）后压入目标：栈形收敛「Tabs + 目标主级」，
+ *   系统返回一次直达 D0；域根探测扩至 Login/B站路由，播放页直推子页无父级时同样以子页为根补建；
+ * - 栈顶为 MainTabs（D0）→ 直接压入目标主级；
+ * - 其余（域外垫底且无域根）→ 普通压栈，不弹域外条目。
+ * 主级页条目被 popUpTo inclusive 销毁、回来重建回顶（Q7，不改压栈模型）。
+ */
+internal fun openLeftDestinationEmbedded(navController: NavHostController, destination: MineLeftDestination) {
     val current = navController.currentDestination ?: return
-    if (current.matchesSection(section)) return
-    val target: Any = section.workspaceRoute()
+    val target: Any = destinationTargetRoute(destination)
+    if (current.matchesRouteObject(target)) return
     if (runCatching { navController.getBackStackEntry(target) }.isSuccess) {
         navController.popBackStack(target, inclusive = false)
         return
@@ -506,14 +561,18 @@ internal fun openSettingsSectionEmbedded(navController: NavHostController, secti
         navController.navigate(target) { launchSingleTop = true }
         return
     }
-    // 工作区根 = 栈中最靠下的设置工作区条目（含一级优先探测，与 legacy 同口径）；
-    // 找不到（工作区外进入）则不弹栈直接压入。
-    val workspaceRoot = WORKSPACE_ROUTES.firstOrNull { route ->
+    val domainRoot = MINE_DOMAIN_ROUTES.firstOrNull { route ->
         runCatching { navController.getBackStackEntry(route) }.isSuccess
     }
-    if (workspaceRoot != null) {
+    if (domainRoot != null) {
         navController.navigate(target) {
-            popUpTo(workspaceRoot) { inclusive = true }
+            popUpTo(domainRoot) { inclusive = true }
+            launchSingleTop = true
+        }
+    } else if (currentRoute != null) {
+        // 栈顶属我的域但无对象型域根可探（如收藏夹详情垫底）：收敛到 MainTabs 之上再压目标。
+        navController.navigate(target) {
+            popUpTo(MainTabsRoute) { inclusive = false }
             launchSingleTop = true
         }
     } else {
@@ -521,12 +580,50 @@ internal fun openSettingsSectionEmbedded(navController: NavHostController, secti
     }
 }
 
-/** 左栏「我的（概览）」项：回右 pane 概览占位详情（栈回 MainTabs），不靠系统返回逐层退。 */
-internal fun openSettingsOverview(navController: NavHostController) {
-    val current = navController.currentDestination ?: return
-    if (current.hasRoute<MainTabsRoute>()) return
-    navController.popBackStack(MainTabsRoute, inclusive = false)
+/** 左面板主级目的地 → 既有路由对象（零新路由，§8 复用清单）。 */
+private fun destinationTargetRoute(destination: MineLeftDestination): Any = when (destination) {
+    is MineLeftDestination.Section -> destination.section.workspaceRoute()
+    MineLeftDestination.LocalCache -> StorageRoute
+    MineLeftDestination.BiliFavorites -> BiliFavoritesRoute
+    MineLeftDestination.BiliHistory -> BiliHistoryRoute
+    MineLeftDestination.BiliToview -> BiliToviewRoute
+    MineLeftDestination.Login -> LoginRoute
 }
+
+/** 当前目的地是否就是目标路由对象本身（同页 no-op 判定）。 */
+private fun NavDestination.matchesRouteObject(target: Any): Boolean = when (target) {
+    AppearanceRoute -> hasRoute<AppearanceRoute>()
+    SettingsRoute -> hasRoute<SettingsRoute>()
+    StorageRoute -> hasRoute<StorageRoute>()
+    GeneralRoute -> hasRoute<GeneralRoute>()
+    AboutRoute -> hasRoute<AboutRoute>()
+    LoginRoute -> hasRoute<LoginRoute>()
+    BiliFavoritesRoute -> hasRoute<BiliFavoritesRoute>()
+    BiliHistoryRoute -> hasRoute<BiliHistoryRoute>()
+    BiliToviewRoute -> hasRoute<BiliToviewRoute>()
+    else -> false
+}
+
+/** 我的域根探测序（popUpTo 用）：一级主级路由优先，其次二级/三级页（播放页直推场景）。 */
+private val MINE_DOMAIN_ROUTES: List<Any> = listOf(
+    AppearanceRoute,
+    SettingsRoute,
+    StorageRoute,
+    GeneralRoute,
+    AboutRoute,
+    LoginRoute,
+    BiliFavoritesRoute,
+    BiliHistoryRoute,
+    BiliToviewRoute,
+    QualityRoute,
+    CoverSettingsRoute,
+    SubtitleSettingsRoute,
+    ShuffleRepeatSettingsRoute,
+    AudioDecodersRoute,
+    ImageFormatRoute,
+    HomeKeywordsRoute,
+    BackupRoute,
+)
 
 /** 工作区全部路由（探测工作区根用）：一级分类优先，其次二级/三级页（播放页直推场景）。 */
 private val WORKSPACE_ROUTES: List<Any> = listOf(

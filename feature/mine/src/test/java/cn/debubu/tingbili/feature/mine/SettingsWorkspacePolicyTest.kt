@@ -102,6 +102,13 @@ class SettingsWorkspacePolicyTest {
     }
 
     @Test
+    fun `mine panel quick grid two-by-two threshold matches 64dp cells`() {
+        // 左面板四宫格：格宽 <64dp（容器 <256dp，如 232dp 左宽扣内边距）退 2×2；常量即 4×64dp。
+        assertEquals(256.dp, MINE_PANEL_GRID_TWO_BY_TWO_MAX_WIDTH)
+        assertEquals(64.dp, MINE_PANEL_GRID_TWO_BY_TWO_MAX_WIDTH / 4)
+    }
+
+    @Test
     fun `five sections keep unique titles and non-danger accents`() {
         val sections = SettingsSection.values().toList()
         assertEquals(

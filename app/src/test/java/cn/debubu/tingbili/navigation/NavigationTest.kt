@@ -619,8 +619,8 @@ class NavigationTest {
 
     @Test
     fun `embedded settings section replaces current pane entry without growing stack`() {
-        // 常驻壳双栏语义：左栏切分类 = 右 pane 内弹至工作区根之下再压入目标（栈收敛、不堆叠），
-        // 系统返回一次直达概览（§5.6-4）；切「我的（概览）」= popBackStack(MainTabsRoute) 回概览占位。
+        // 常驻壳双栏语义：左栏切分类 = 右面板内弹至工作区根之下再压入目标（栈收敛、不堆叠），
+        // 系统返回一次直达概览（§5.6-4）；D0 靠系统返回（#11），「我的（概览）」伪项已删除（T2）。
         lateinit var navController: TestNavHostController
         composeTestRule.setContent {
             navController = TestNavHostController(LocalContext.current)
@@ -653,14 +653,77 @@ class NavigationTest {
         // 同分类 no-op
         composeTestRule.runOnIdle { openSettingsSectionEmbedded(navController, SettingsSection.SETTINGS) }
         composeTestRule.onNodeWithText("settings").assertIsDisplayed()
-        // 左栏概览项：一次回概览占位（MainTabs），不再逐层退
-        composeTestRule.runOnIdle { openSettingsOverview(navController) }
+        // D1 系统返回一次直达 D0（MainTabs 占位，左面板无高亮），伪概览项已删除（T2）
+        composeTestRule.runOnIdle { navController.popBackStack() }
         composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
         // 从概览直达外观：直接压入一级路由，返回一次回概览
         composeTestRule.runOnIdle { openSettingsSectionEmbedded(navController, SettingsSection.APPEARANCE) }
         composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
         composeTestRule.runOnIdle { navController.popBackStack() }
         composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+    }
+
+    @Test
+    fun `openLeftDestinationEmbedded replaces login and bili destinations without growing stack`() {
+        // 三区泛化（T4/§8）：设置分类/Login/B站列表同走主级替换——目标在栈 pop 到它，
+        // 不在栈 popUpTo 域根 inclusive 后压入，栈形恒「Tabs + 目标主级」，返回一次直达 D0。
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<SettingsRoute> { Text("settings") }
+                composable<AppearanceRoute> { Text("appearance") }
+                composable<StorageRoute> { Text("storage") }
+                composable<LoginRoute> { Text("login") }
+                composable<BiliFavoritesRoute> { Text("bili favs") }
+                composable<BiliFavDetailRoute> { Text("bili fav detail") }
+                composable<BiliToviewRoute> { Text("bili toview") }
+            }
+        }
+        // D0 点四宫格本地缓存（别名存储）：直接压入主级，左高亮派生为存储行
+        composeTestRule.runOnIdle {
+            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.LocalCache)
+        }
+        composeTestRule.onNodeWithText("storage").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        // 点账号头（未登录）：替换为登录主级（D1），不经 D0、栈深不变
+        composeTestRule.runOnIdle {
+            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.Login)
+        }
+        composeTestRule.onNodeWithText("login").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        // 同页 no-op
+        composeTestRule.runOnIdle {
+            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.Login)
+        }
+        composeTestRule.onNodeWithText("login").assertIsDisplayed()
+        // 点 B站收藏格：替换为 B站收藏主级；再压收藏夹详情（D2）后点稍后再看格——
+        // 目标不在栈，popUpTo 域根（B站收藏）inclusive 后压稍后再看，返回一次直达 D0
+        composeTestRule.runOnIdle {
+            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.BiliFavorites)
+        }
+        composeTestRule.onNodeWithText("bili favs").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.navigate(BiliFavDetailRoute(7L, "fav")) }
+        composeTestRule.onNodeWithText("bili fav detail").assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.BiliToview)
+        }
+        composeTestRule.onNodeWithText("bili toview").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        // 分类行替换：目标不在栈则 popUpTo 域根后压入外观一级（栈收敛 Tabs+目标）
+        composeTestRule.runOnIdle { navController.navigate(SettingsRoute) }
+        composeTestRule.runOnIdle {
+            openLeftDestinationEmbedded(
+                navController,
+                cn.debubu.tingbili.feature.mine.MineLeftDestination.Section(SettingsSection.APPEARANCE),
+            )
+        }
+        composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
+        assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
     }
 
     @Test

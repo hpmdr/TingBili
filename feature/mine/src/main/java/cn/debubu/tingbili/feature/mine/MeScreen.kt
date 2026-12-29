@@ -53,6 +53,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -73,7 +77,7 @@ import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.data.model.ThemeMode
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
+import cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -179,25 +183,13 @@ fun MeScreen(
     val onToggleDark: () -> Unit = { vm.toggleDarkMode(darkTheme) }
     val onUserClick: () -> Unit = { if (session == null) onOpenLogin() }
     val onOpenLogout: () -> Unit = { vm.showLogoutConfirm = true }
-    // 嵌入常驻壳右 pane 时只渲染概览占位详情（左栏由壳恒定组合，不再自建 split，避免双左栏嵌套）；
-    // 单栏（或壳外）走现状单列整页。
+    // 嵌入常驻壳右面板时只渲染 D0 初始占位（Q1-A）：左面板本身即竖屏概览整块（账号头/四宫格/
+    // 分组行/底按钮），右栏不再放重复的概览仪表盘（T3 删除）；单栏（或壳外）走现状单列整页不变。
     val embedded = LocalSettingsEmbedded.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (embedded) {
-            MeOverviewDashboard(
-                overview = overview,
-                compact = LocalWindowLayout.current.heightCompact,
-                isLogin = session != null,
-                onOpenBiliFav = onOpenBiliFav,
-                onOpenBiliHistory = onOpenBiliHistory,
-                onOpenBiliToview = onOpenBiliToview,
-                onOpenAppearance = onOpenAppearance,
-                onOpenSettings = onOpenSettings,
-                onOpenStorage = onOpenStorage,
-                onOpenGeneral = onOpenGeneral,
-                onOpenAbout = onOpenAbout,
-            )
+            MePlaceholderDetail()
         } else {
             MeSingleColumn(
                 profile = profile,
@@ -218,7 +210,7 @@ fun MeScreen(
         }
 
         // 页内浮层必须与页面内容同根 Box（Pager 页只认单个根节点），否则弹层不显示；
-        // 嵌入双栏时退出确认由常驻壳渲染（子页停留时本页不在组合内），此处互斥避免双弹窗。
+        // 嵌入三区时退出确认由常驻壳渲染（子页停留时本页不在组合内），此处互斥避免双弹窗。
         if (showLogoutConfirm && !embedded) {
             TingBiliConfirmDialog(
                 title = "退出登录",
@@ -227,6 +219,45 @@ fun MeScreen(
                 destructive = true,
                 onConfirm = { vm.logout() },
                 onDismiss = { vm.showLogoutConfirm = false },
+            )
+        }
+    }
+}
+
+/**
+ * 宽屏三区右面板 D0 初始占位（Q1-A，detailPlaceholder 语义）：居中图标 + 提示文案，
+ * 不替用户选页、不自动导航；从任意 D1 按系统返回回此态（#11），左面板置无高亮。
+ */
+@Composable
+private fun MePlaceholderDetail() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Spacer(Modifier.height(TingBiliDimens.space3))
+            Text(
+                text = "从左侧选择查看",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(TingBiliDimens.space1))
+            Text(
+                text = "选择左侧的分类、收藏或登录，内容将在这里显示",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -364,13 +395,18 @@ internal fun meSectionSubtitle(section: SettingsSection, overview: MeOverviewSta
 
 // ── 头部 ─────────────────────────────────────────────
 
+/**
+ * 「我的」头部（单列与宽屏左面板共用单点）：[compact] 为左面板紧凑档（头像 40dp、内边距收紧、
+ * 收听时长走分行展示不截断数值）；紧凑档由壳根承接状态栏/cutout，故不再自理 insets（防双倍）。
+ */
 @Composable
-private fun MeHeader(
+internal fun MeHeader(
     darkTheme: Boolean,
     totalListenMs: Long,
     session: BiliSession?,
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
+    compact: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     // 柔和渐变：primaryContainer → surface，动态取色/自定义色/纯黑 AMOLED 自动跟随
@@ -381,13 +417,17 @@ private fun MeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(gradient, TingBiliShapes.xxLarge)
-            .statusBarsPadding()
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .then(if (compact) Modifier else Modifier.statusBarsPadding())
+            .then(
+                if (compact) Modifier else Modifier.windowInsetsPadding(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                )
+            )
             .padding(
-                start = TingBiliDimens.space5,
-                end = TingBiliDimens.space3,
+                start = if (compact) TingBiliDimens.space3 else TingBiliDimens.space5,
+                end = if (compact) TingBiliDimens.space1 else TingBiliDimens.space3,
                 top = TingBiliDimens.space1,
-                bottom = TingBiliDimens.space6,
+                bottom = if (compact) TingBiliDimens.space3 else TingBiliDimens.space6,
             )
     ) {
         // 顶栏：左侧页标题 + 右侧明暗切换
@@ -419,8 +459,8 @@ private fun MeHeader(
                 onClick = onUserClick,
             ),
         ) {
-            MeAvatar(session = session, size = 64.dp)
-            Spacer(Modifier.width(TingBiliDimens.space4))
+            MeAvatar(session = session, size = if (compact) 40.dp else 64.dp)
+            Spacer(Modifier.width(if (compact) TingBiliDimens.space2 else TingBiliDimens.space4))
             Column(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.Start
@@ -428,7 +468,7 @@ private fun MeHeader(
                 Text(
                     text = session?.userName?.ifBlank { null } ?: "未登录",
                     color = onHeaderColor,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -437,11 +477,31 @@ private fun MeHeader(
                 Text(
                     text = if (session != null) "UID ${session.uid}" else "登录后同步你的收藏与历史",
                     color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(TingBiliDimens.space1))
+                if (compact) {
+                    // 左面板窄宽（232dp）：收听时长标签/数值分行，数值不截断（compactListenDisplay 单点）
+                    val display = compactListenDisplay(totalListenMs)
+                    Text(
+                        text = display.label,
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (display.value != null) {
+                        Text(
+                            text = display.value,
+                            color = onHeaderColor,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
                 // 第三行：数字用 onPrimaryContainer（对 primaryContainer 派生的渐变两端都保持高对比）
                 val numberColor = colors.onPrimaryContainer
                 val listenText = remember(totalListenMs, onHeaderColor, numberColor) {
@@ -470,6 +530,7 @@ private fun MeHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                }
             }
         }
     }
@@ -580,6 +641,8 @@ internal fun MeQuickGrid(
     onBiliToview: () -> Unit,
     onCache: () -> Unit,
     compact: Boolean = false,
+    /** 宽屏左面板当前选中格标题（B站收藏/历史/稍后再看）：选中格走选择底+边框高亮；单列传 null 不变。 */
+    selectedTitle: String? = null,
 ) {
     val items = dashboardItems(isLogin, cacheBytes, onBiliFav, onBiliHistory, onBiliToview, onCache)
     Card(
@@ -604,7 +667,7 @@ internal fun MeQuickGrid(
                 items.chunked(2).forEach { rowItems ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         rowItems.forEach { item ->
-                            GridItem(item = item, compact = compact, modifier = Modifier.weight(1f))
+                            GridItem(item = item, compact = compact, selected = item.title == selectedTitle, modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -612,7 +675,7 @@ internal fun MeQuickGrid(
         } else {
             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                 items.forEach { item ->
-                    GridItem(item = item, compact = false, modifier = Modifier.weight(1f))
+                    GridItem(item = item, compact = false, selected = item.title == selectedTitle, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -624,12 +687,20 @@ private fun GridItem(
     item: DashboardItem,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    selected: Boolean = false,
 ) {
     val accent = item.accent.colors()
+    val shape = TingBiliShapes.medium
     Column(
         modifier = modifier
-            .clip(TingBiliShapes.medium)
+            .clip(shape)
+            .then(if (selected) Modifier.background(cn.debubu.tingbili.core.ui.theme.tingBiliSelectionBrush()) else Modifier)
+            .then(if (selected) Modifier.border(cn.debubu.tingbili.core.ui.theme.tingBiliSelectionBorder(), shape) else Modifier)
             .clickable(onClick = item.onClick)
+            .semantics {
+                this.selected = selected
+                role = Role.Tab
+            }
             .padding(vertical = if (compact) 6.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

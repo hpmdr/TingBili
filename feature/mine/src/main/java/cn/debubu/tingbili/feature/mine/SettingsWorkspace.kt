@@ -26,13 +26,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +55,7 @@ import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.PanePolicy
 import cn.debubu.tingbili.core.ui.component.AdaptiveSplitLayout
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
+import cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded
 import cn.debubu.tingbili.core.ui.component.PaneHeader
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -97,11 +95,36 @@ fun resolveSettingsWorkspaceSplit(window: AppWindowLayout): Boolean =
     window.panePolicy != PanePolicy.Single && window.allowsTextSplit
 
 /**
- * 当前设置页是否嵌在常驻分栏壳（[SettingsSplitShell]）右 pane 内。
- * 嵌入为真时页面只渲染右 pane 内容（无整份 Scaffold/全级顶栏，安全区与底部避让由壳承接）；
- * 单栏/壳外为假，走现状单栏目的地 + 返回箭头顶栏。仅壳在组合期提供，页面只读不写。
+ * 宽屏三区左面板选中项（由栈顶路由纯函数派生，不单独存；D0 无选中）：
+ * - [None]：右栏初始占位态（Q1-A），左面板无高亮；
+ * - [Account]：右栏为登录页（D1），账号头块高亮（底部登录按钮仅入口不表选中）；
+ * - [QuickGrid]：右栏为 B 站收藏/历史/稍后再看（D1）或收藏夹详情（D2，归收藏格）；
+ * - [Section]：右栏为某设置分类一级页（D1）或其子页（D2，归父分类）。
  */
-val LocalSettingsEmbedded = compositionLocalOf { false }
+sealed interface MineLeftSelection {
+    data object None : MineLeftSelection
+    data object Account : MineLeftSelection
+    data class QuickGrid(val item: MineQuickGridItem) : MineLeftSelection
+    data class Section(val section: SettingsSection) : MineLeftSelection
+}
+
+/** 四宫格中可单独高亮的三格（本地缓存格是存储分类的别名，走 [MineLeftDestination.LocalCache]，不单独高亮）。 */
+enum class MineQuickGridItem { BILI_FAVORITES, BILI_HISTORY, BILI_TOVIEW }
+
+/**
+ * 左面板主级目的地（点账号头/四宫格/分组行/底部登录按钮统一走此回调）：
+ * 宿主按「目标在栈→pop 到它；栈顶属我的域→popUpTo 域根 inclusive 后压目标；栈顶 MainTabs→直接压」
+ * 泛化替换（见 app `openLeftDestinationEmbedded`），主级互跳栈深不增、右栏整块替换。
+ */
+sealed interface MineLeftDestination {
+    data class Section(val section: SettingsSection) : MineLeftDestination
+    /** 四宫格·本地缓存：别名到存储与缓存一级页，高亮存储行。 */
+    data object LocalCache : MineLeftDestination
+    data object BiliFavorites : MineLeftDestination
+    data object BiliHistory : MineLeftDestination
+    data object BiliToview : MineLeftDestination
+    data object Login : MineLeftDestination
+}
 
 /** 设置页宽内容字号门控单点读取（L1 派生结果，页面不自算 fontScale；审查 P1-2）。 */
 @Composable
@@ -120,58 +143,32 @@ internal fun resolveSettingsLeftWidth(window: AppWindowLayout): Dp = when {
 }
 
 /**
- * 设置工作区左导航面板（兜底专用，非嵌入 split 分支使用）。
- *
- * 常态双栏左栏已由常驻壳（`SettingsSplitShell`）恒定组合（紧凑资料行粘性 + 分类可滚 +
- * 账号卡粘性底），不再走本函数；本函数仅在非嵌入 split 兜底分支
- * （如 `tabsEntry == null` 时壳不可达，见 [SettingsSubpageScaffold] KDoc）保留。
- *
- * - 背景走 `background`，顶部自行避让状态栏与横向挖孔（左栏无页级顶栏）；
- * - 5 项整行可点/`selectable`，选中项 `tingBiliSelectionBrush()` 底 + 左侧 3dp `primary` 指示 +
- *   1dp `tingBiliSelectionBorder`；图标容器 34dp 用 `SettingAccent` 分类色；
- * - 行高 ≥56dp（L）/ ≥48dp（H 紧凑）；文本承担语义（图标 `contentDescription = null`）；
- * - [header] / [footer] 形参仅为兜底保留（旧「我的」宽窗形态已删除），常态不传。
+ * 设置工作区左面板（兜底分支专用）：与常态三区左面板共用同一 [MeLandscapePanel] 组件（T6，
+ * 旧纯标题版退役，不再保留分叉）。仅非嵌入 split 兜底分支
+ * （如 `tabsEntry == null` 时壳不可达，见 [SettingsSubpageScaffold] KDoc）走此路，正常宽屏不达；
+ * 此路 VM 按当前条目作用域取（数据流单份，选中/副标题口径与常态一致）。
+ * 顶部自行避让状态栏与横向挖孔（左栏无页级顶栏；常态由壳根一次消费，见 SettingsSplitShell）。
  */
 @Composable
 internal fun SettingsNavPane(
     current: SettingsSection?,
     onOpenSection: (SettingsSection) -> Unit,
     modifier: Modifier = Modifier,
-    header: (@Composable () -> Unit)? = null,
-    footer: (@Composable () -> Unit)? = null,
 ) {
     val compact = LocalWindowLayout.current.heightCompact
-    Column(
+    val viewModel: MeViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+    MeLandscapePanel(
+        viewModel = viewModel,
+        selection = current?.let { MineLeftSelection.Section(it) } ?: MineLeftSelection.None,
+        onOpenDestination = { dest ->
+            if (dest is MineLeftDestination.Section) onOpenSection(dest.section)
+        },
+        scrollState = rememberScrollState(),
+        compact = compact,
         modifier = modifier
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-            .verticalScroll(rememberScrollState())
-    ) {
-        header?.invoke()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .padding(
-                    horizontal = if (compact) TingBiliDimens.space2 else TingBiliDimens.space3,
-                    vertical = if (compact) TingBiliDimens.space1 else TingBiliDimens.space2,
-                ),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else TingBiliDimens.space1),
-        ) {
-            SettingsSection.values().forEach { section ->
-                SettingsNavItem(
-                    section = section,
-                    selected = current == section,
-                    compact = compact,
-                    onClick = { onOpenSection(section) },
-                )
-            }
-        }
-        footer?.invoke()
-        Spacer(Modifier.height(if (compact) TingBiliDimens.space2 else TingBiliDimens.space4))
-    }
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+    )
 }
 
 @Composable
@@ -180,6 +177,8 @@ internal fun SettingsNavItem(
     selected: Boolean,
     compact: Boolean,
     onClick: () -> Unit,
+    /** 非空时行内展示副标题 + 右箭头（竖屏概览同款分组行；兜底旧纯标题行传 null）。 */
+    subtitle: String? = null,
 ) {
     SettingsNavRow(
         title = section.title,
@@ -188,23 +187,7 @@ internal fun SettingsNavItem(
         selected = selected,
         compact = compact,
         onClick = onClick,
-    )
-}
-
-/** 常驻壳左栏顶部「我的（概览）」伪项（Q1）：选中态表示右 pane 为概览占位详情，点它从任意子页回概览。 */
-@Composable
-internal fun SettingsOverviewNavItem(
-    selected: Boolean,
-    compact: Boolean,
-    onClick: () -> Unit,
-) {
-    SettingsNavRow(
-        title = "我的（概览）",
-        icon = Icons.Filled.Person,
-        accent = SettingAccent.PINK,
-        selected = selected,
-        compact = compact,
-        onClick = onClick,
+        subtitle = subtitle,
     )
 }
 
@@ -216,6 +199,7 @@ private fun SettingsNavRow(
     selected: Boolean,
     compact: Boolean,
     onClick: () -> Unit,
+    subtitle: String? = null,
 ) {
     val accentColors = accent.colors()
     val shape = TingBiliShapes.medium
@@ -259,22 +243,40 @@ private fun SettingsNavRow(
             )
         }
         Spacer(Modifier.width(if (compact) TingBiliDimens.space2 else TingBiliDimens.space3))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (subtitle != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
 /**
  * 设置子页统一外壳（只换外壳，不改各页内容布局）：
  * - 嵌入常驻壳右 pane（主链，[LocalSettingsEmbedded] 为真）：只渲染 PaneHeader
- *   （标题或面包屑、无返回箭头）+ 内容，左栏由壳恒定组合，不再自建 split；
+ *   （主级仅标题无箭头；子级返回箭头+本页标题、无面包屑，Q6/T5）+ 内容，左栏由壳恒定组合，不再自建 split；
  * - 兜底双栏（非嵌入且 split）：左 [SettingsNavPane] 固定宽 + 1dp 分隔，右栏顶栏**无返回箭头**；
  *   仅当壳不可达（如宿主 `tabsEntry == null` 回退全幅 NavHost）走此路，正常双栏不达；
  * - 单列（S/M 或字号回退）：仅 `TingBiliScaffold` + 返回箭头，压栈语义不变。
@@ -309,21 +311,13 @@ internal fun SettingsSubpageScaffold(
                 .fillMaxSize()
                 .background(settingsRightPaneColor()),
         ) {
+            // Q6 子页头：返回箭头 + 本页标题，不加面包屑（T5）；主级（pageTitle==null）无箭头。
+            // 箭头走 onOpenSection(currentSection)：栈内父级 pop 到它，深链无父级时嵌入替换补建父一级（迁移 #9/#23）。
             PaneHeader(
                 title = displayTitle,
                 compact = window.heightCompact,
                 trailing = { Row(content = actions) },
-                titleContent = if (pageTitle != null) {
-                    {
-                        SettingsBreadcrumb(
-                            parent = currentSection,
-                            pageTitle = pageTitle,
-                            onClickParent = { onOpenSection(currentSection) },
-                        )
-                    }
-                } else {
-                    null
-                },
+                onBack = if (pageTitle != null) ({ onOpenSection(currentSection) }) else null,
             )
             if (subtitle != null) {
                 Text(

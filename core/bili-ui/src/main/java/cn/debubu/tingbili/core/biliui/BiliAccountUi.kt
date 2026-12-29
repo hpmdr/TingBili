@@ -70,7 +70,47 @@ fun formatSpaceDuration(sec: Long): String {
 }
 
 @Composable
-fun BiliNoAuthGate(title: String, onBack: () -> Unit = {}, onLogin: () -> Unit) {
+fun BiliNoAuthGate(
+    title: String,
+    onBack: () -> Unit = {},
+    onLogin: () -> Unit,
+    /** 嵌入宽屏三区右面板且为窗格内二级深度（收藏夹详情 D2）时带返回箭头；D1 主级页不传。 */
+    embeddedBackArrow: Boolean = false,
+) {
+    // 宽屏三区嵌入：PaneHeader 承接标题（D1 无箭头 / D2 带箭头），不渲染整份 Scaffold；内容与门禁按钮不变。
+    if (cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current) {
+        cn.debubu.tingbili.core.ui.component.EmbeddedPaneScaffold(
+            title = title,
+            onBack = if (embeddedBackArrow) onBack else null,
+            compact = cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout.current.heightCompact,
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "未登录哔哩哔哩",
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "登录后查看你的B站数据",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onLogin) { Text("去登录") }
+                }
+            }
+        }
+        return
+    }
     TingBiliScaffold(
         topBar = {
             TingBiliTopAppBar(

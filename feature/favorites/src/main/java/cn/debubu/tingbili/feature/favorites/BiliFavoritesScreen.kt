@@ -191,7 +191,10 @@ fun BiliFavoritesScreen(
 
     LaunchedEffect(session?.uid) { vm.ensureLoaded() }
     val window = LocalWindowLayout.current
-    val split = resolveBiliFavoritesWorkspaceSplit(window)
+    // 宽屏三区嵌入（Q5/T4）：右面板已是「我的」域详情窗，页内不再自建收藏 List-Detail，
+    // 强制单列清单（点收藏夹走 onFolderClick 压 D2 详情）；单栏/域外维持原双栏判据不变。
+    val embedded = cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current
+    val split = resolveBiliFavoritesWorkspaceSplit(window) && !embedded
     val folders by vm.folders.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val resolvedSelectedId = resolveBiliSelectedFolderId(vm.selectedFolderId, folders)
@@ -322,20 +325,12 @@ private fun BiliFavoritesSingleScreen(
     val defaultFolder = folders.firstOrNull { it.isDefault }
     val createdFolders = folders.filterNot { it.isDefault }
 
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "B站收藏",
-                navigationIcon = { BackNavIcon(onBack = onBack) },
-                compactScrollAway = false,
-                actions = {
-                    IconButton(onClick = { vm.load() }, enabled = !loading) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                    }
-                },
-            )
-        },
-    ) { padding ->
+    val refreshAction: @Composable () -> Unit = {
+        IconButton(onClick = { vm.load() }, enabled = !loading) {
+            Icon(Icons.Default.Refresh, contentDescription = "刷新")
+        }
+    }
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 loading && folders.isEmpty() -> Box(
@@ -420,6 +415,27 @@ private fun BiliFavoritesSingleScreen(
                 }
             }
         }
+    }
+    // Q5/T4 嵌入右面板（D1 无箭头）：PaneHeader 承接标题 + 刷新动作位不变；单栏维持全幅顶栏不变。
+    if (cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current) {
+        cn.debubu.tingbili.core.ui.component.EmbeddedPaneScaffold(
+            title = "B站收藏",
+            compact = LocalWindowLayout.current.heightCompact,
+            trailing = refreshAction,
+            content = body,
+        )
+    } else {
+        TingBiliScaffold(
+            topBar = {
+                TingBiliTopAppBar(
+                    title = "B站收藏",
+                    navigationIcon = { BackNavIcon(onBack = onBack) },
+                    compactScrollAway = false,
+                    actions = { refreshAction() },
+                )
+            },
+            content = body,
+        )
     }
 }
 

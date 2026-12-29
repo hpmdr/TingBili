@@ -177,11 +177,18 @@ fun BiliFavDetailScreen(
 ) {
     val session by vm.session.collectAsStateWithLifecycle()
     if (session == null) {
-        BiliNoAuthGate(title = title.ifBlank { "收藏详情" }, onBack = onBack, onLogin = onLogin)
+        BiliNoAuthGate(
+            title = title.ifBlank { "收藏详情" },
+            onBack = onBack,
+            onLogin = onLogin,
+            embeddedBackArrow = true,
+        )
         return
     }
     val window = LocalWindowLayout.current
-    val split = resolveBiliFavoritesWorkspaceSplit(window)
+    // Q5/T4 嵌入三区右面板（D2）：不再自建收藏 List-Detail，强制单列详情 + PaneHeader 返回箭头回列表（#4）。
+    val embedded = cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current
+    val split = resolveBiliFavoritesWorkspaceSplit(window) && !embedded
     val selectedFolderId = favoritesVm.selectedFolderId
     val activeFolderId = selectedFolderId ?: mediaId
     // 跨断点保持选中夹：宽窗切夹后转窄窗以 favoritesVm.selectedFolderId 为准，不重置回路由旧夹；
@@ -297,16 +304,7 @@ private fun BiliFavDetailSingleScreen(
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
     val boundTitle by vm.boundTitle.collectAsStateWithLifecycle()
     val displayTitle = boundTitle.ifBlank { fallbackTitle.ifBlank { title } }.ifBlank { "收藏详情" }
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = displayTitle,
-                navigationIcon = { BackNavIcon(onBack = onBack) },
-                // H 紧凑高度常驻顶栏：2x 回退单列时返回/标题不随滚动隐藏
-                compactScrollAway = false,
-            )
-        },
-    ) { padding ->
+    val body: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -342,5 +340,25 @@ private fun BiliFavDetailSingleScreen(
                 }
             }
         }
+    }
+    // Q5/T4 嵌入右面板（D2）：PaneHeader 返回箭头+收藏夹名标题回列表；单栏维持全幅顶栏不变。
+    if (cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current) {
+        cn.debubu.tingbili.core.ui.component.EmbeddedPaneScaffold(
+            title = displayTitle,
+            onBack = onBack,
+            compact = LocalWindowLayout.current.heightCompact,
+            content = body,
+        )
+    } else {
+        TingBiliScaffold(
+            topBar = {
+                TingBiliTopAppBar(
+                    title = displayTitle,
+                    navigationIcon = { BackNavIcon(onBack = onBack) },
+                    compactScrollAway = false,
+                )
+            },
+            content = body,
+        )
     }
 }

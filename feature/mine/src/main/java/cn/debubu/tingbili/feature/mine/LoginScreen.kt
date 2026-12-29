@@ -104,6 +104,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
+import cn.debubu.tingbili.core.ui.component.EmbeddedPaneScaffold
+import cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded
 import cn.debubu.tingbili.core.ui.component.TingBiliPrimarySegmentColors
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
 import cn.debubu.tingbili.core.ui.component.TingBiliSegmentOption
@@ -165,19 +167,7 @@ fun LoginScreen(
             vm.stopQr()
         }
     }
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "登录哔哩哔哩",
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                compactScrollAway = false,
-            )
-        },
-    ) { innerPadding ->
+    val loginBody: @Composable (PaddingValues) -> Unit = { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -217,6 +207,30 @@ fun LoginScreen(
                 )
             }
         }
+    }
+    // Q5/T4：宽屏入三区右面板（D1 无箭头，PaneHeader 承接标题，安全区/IME 作用域限右面板）；
+    // 单栏维持全幅独立页 + 返回箭头顶栏不变。四表单/扫码状态机/VM 零改。
+    if (LocalSettingsEmbedded.current) {
+        EmbeddedPaneScaffold(
+            title = "登录哔哩哔哩",
+            compact = LocalWindowLayout.current.heightCompact,
+            content = loginBody,
+        )
+    } else {
+        TingBiliScaffold(
+            topBar = {
+                TingBiliTopAppBar(
+                    title = "登录哔哩哔哩",
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                    compactScrollAway = false,
+                )
+            },
+            content = loginBody,
+        )
     }
 }
 
