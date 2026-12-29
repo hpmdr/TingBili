@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>听视频 · 我的（竖屏原型）</title>
+<style>
+:root{
+ --bg:#141218;--surface:#1d1b20;--low:#26232b;--cont:#2f2b35;--high:#3a3540;--highest:#47424f;
+ --on:#e8e1ec;--onv:#cbc3d3;--outline:#938f99;--ov:#49454f;--ov55:rgba(148,141,155,.55);
+ --pri:#ffb1c8;--onpri:#57002c;--pricont:#7c294d;--onpricont:#ffd9e3;
+ --seccont:#4a3442;--onseccont:#f5d7ea;--tercont:#57441a;--ontercont:#ffe1a6;
+ --err:#ffb4ab;--errcont:#5f1410;--onerrcont:#ffb4ab;--pcont35:rgba(255,177,200,.14);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:radial-gradient(1000px 600px at 50% 0%,#2a2833,#17151c 70%);color:var(--on);display:flex;align-items:center;justify-content:center;min-height:100dvh}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg.ic.fill{fill:currentColor;stroke:none}
+.phone{position:relative;width:412px;height:min(915px,96dvh);background:var(--bg);border-radius:40px;border:6px solid #000;box-shadow:0 24px 80px rgba(0,0,0,.65),0 0 0 2px #3a3842;overflow:hidden}
+@media (max-width:520px){body{display:block}.phone{width:100%;height:100dvh;border:0;border-radius:0;box-shadow:none}}
+.notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:110px;height:24px;background:#000;border-radius:14px;z-index:60;pointer-events:none}
+@media (max-width:520px){.notch{width:90px;height:20px;top:6px}}
+.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;display:none;padding-bottom:118px;scrollbar-width:thin;scrollbar-color:var(--highest) transparent}
+.screen.active{display:block}
+.screen.no-bottom{padding-bottom:96px}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+.hint-sample{text-align:right;font-size:10px;color:var(--outline);padding:6px 2px 0}
+.topbar{position:sticky;top:0;z-index:20;background:var(--bg);height:64px;display:flex;align-items:center;gap:4px;padding:26px 8px 0 4px}
+.topbar .back{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;flex:none}
+.topbar .back:active{background:var(--cont)}
+.topbar h1{font-size:22px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .act{min-width:48px;min-height:48px;padding:0 12px;display:grid;place-items:center;color:var(--pri);font-size:15px;font-weight:600;border-radius:12px}
+.topbar .act:disabled{color:var(--outline);opacity:.5;cursor:default}
+.topbar .act.iconbtn{padding:0;width:48px;color:var(--on)}
+#bottombar{position:absolute;left:0;right:0;bottom:0;height:80px;background:var(--cont);display:none;z-index:40;padding:8px 8px 18px;box-shadow:0 -1px 0 rgba(0,0,0,.4)}
+#bottombar.show{display:flex}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:48px;color:var(--onv)}
+.tab .pill{width:56px;height:30px;border-radius:16px;display:grid;place-items:center}
+.tab.sel{color:var(--on)}
+.tab.sel .pill{background:var(--seccont);color:var(--onseccont)}
+.tab span{font-size:12px;font-weight:500}
+#mini{position:absolute;left:12px;right:12px;bottom:92px;z-index:39;background:var(--cont);border-radius:20px;padding:10px 12px 8px;display:none;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);border:1px solid var(--ov)}
+#mini.show{display:flex}
+#mini.nobar{bottom:14px}
+#mini .thumb{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,var(--pricont),var(--tercont));display:grid;place-items:center;color:var(--onpricont);flex:none}
+#mini .mt{flex:1;min-width:0}
+#mini .mt b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mini .mt i{font-style:normal;font-size:12px;color:var(--onv)}
+#mini .prog{height:3px;background:var(--highest);border-radius:2px;margin-top:6px;overflow:hidden}
+#mini .prog i{display:block;height:100%;width:32%;background:var(--pri)}
+#mini .mbtn{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:var(--on);flex:none}
+#mini .mbtn:active{background:var(--high)}
+#mini .mbtn2{width:40px;height:48px;display:grid;place-items:center;color:var(--onv);flex:none}
+.t-title{font-size:22px;font-weight:600}
+.t-med{font-size:16px;font-weight:600}
+.bL{font-size:16px;font-weight:500;line-height:1.45}
+.bM{font-size:14px;line-height:1.5;color:var(--onv)}
+.bS{font-size:12px;line-height:1.55;color:var(--onv)}
+.lL{font-size:14px;font-weight:500}
+.lM{font-size:12px;font-weight:500}
+.lS{font-size:11px;font-weight:600}
+.gtitle{font-size:14px;font-weight:500;color:var(--onv);margin:20px 8px 6px}
+.card{background:var(--low);border-radius:20px;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.cardp{padding:16px}
+.divider{height:1px;background:var(--ov55);margin-left:16px}
+.iconbox{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none}
+.iconbox svg{width:17px;height:17px}
+.a-pink{background:#3b1220;color:#ff8eac}.a-green{background:#062b22;color:#5ed6a6}.a-amber{background:#2e2306;color:#ffc55a}
+.a-purple{background:#231038;color:#c2a4ff}.a-indigo{background:#1e1b4b;color:#aeb4ff}.a-cyan{background:#083344;color:#65d8ed}.a-blue{background:#0c2a3a;color:#7dd3fc}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 16px;width:100%;text-align:left}
+.row .tx{flex:1;min-width:0}
+.row .val{font-size:14px;color:var(--onv);text-align:right;max-width:160px;flex:none}
+.row .chev{color:var(--onv);flex:none}
+.row .chev svg{width:20px;height:20px;display:block}
+.row:active{background:rgba(255,255,255,.04)}
+.row.dis{opacity:.38;pointer-events:none}
+.switch{width:52px;height:32px;border-radius:16px;border:2px solid var(--outline);position:relative;flex:none;transition:.18s;background:var(--high)}
+.switch i{position:absolute;top:50%;left:6px;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;background:var(--outline);transition:.18s}
+.switch.on{background:var(--pri);border-color:var(--pri)}
+.switch.on i{left:26px;width:22px;height:22px;background:var(--onpri)}
+.seg{display:flex;gap:8px;background:var(--highest);border-radius:12px;padding:4px}
+.seg button{flex:1;min-height:48px;border-radius:9px;color:var(--onv);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:8px 2px;transition:.2s}
+.seg button b{font-size:14px;font-weight:600}
+.seg button small{font-size:11px;font-weight:400;opacity:.85}
+.seg button.sel{background:var(--pri);color:var(--onpri)}
+.seg button.sel small{color:rgba(255,255,255,.9)}
+.seg.loginseg{background:var(--high);gap:4px}
+.seg.loginseg button{flex-direction:row;gap:6px;font-size:12px;font-weight:500}
+.seg.loginseg svg{width:18px;height:18px}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--outline);flex:none;position:relative}
+.radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:transparent}
+.selrow .radio{border-color:var(--pri)}
+.selrow .radio::after{background:var(--pri)}
+.badge{font-size:11px;font-weight:600;padding:2px 6px;border-radius:12px;flex:none}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--highest)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--pri);margin-top:-8px;border:0}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--highest)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--pri);border:0}
+input[type=range]:disabled{opacity:.38}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;font-size:15px;font-weight:600}
+.btn.pri{background:var(--pri);color:var(--onpri)}
+.btn.tonal{background:var(--pricont);color:var(--onpricont)}
+.btn.text{color:var(--pri);width:auto;padding:0 16px}
+.btn:disabled{opacity:.38;cursor:default}
+.field{width:100%;min-height:52px;background:rgba(58,53,64,.55);border:1px solid var(--outline);border-radius:12px;padding:12px 14px;font-size:15px;outline:none;color:var(--on)}
+.field:focus{border-color:var(--pri)}
+.field::placeholder{color:var(--outline)}
+.flabel{display:block;font-size:12px;font-weight:500;color:var(--onv);margin:0 0 6px 4px}
+.errbar{display:flex;gap:8px;align-items:flex-start;background:var(--errcont);border-radius:12px;padding:10px 12px;color:var(--onerrcont);font-size:12px;line-height:1.5;border:1px solid rgba(255,180,171,.18)}
+.mehead{margin:34px 12px 0;border-radius:28px;background:linear-gradient(180deg,var(--pricont),var(--low) 78%);padding:14px 12px 40px 20px}
+.mehead .r1{display:flex;align-items:center}
+.mehead .r1 .t-title{flex:1}
+.darkbtn{width:48px;height:48px;display:grid;place-items:center}
+.darkbtn .circ{width:34px;height:34px;border-radius:50%;background:rgba(232,225,236,.08);display:grid;place-items:center;color:var(--on)}
+.darkbtn svg{width:18px;height:18px}
+.avatarrow{display:flex;align-items:center;gap:16px;margin-top:16px;width:100%;text-align:left;min-height:64px;border-radius:16px}
+.avatar{width:64px;height:64px;border-radius:50%;border:2px solid var(--ov);background:var(--surface);display:grid;place-items:center;color:var(--pri);flex:none;overflow:hidden}
+.avatar svg{width:36px;height:36px}
+.avatar.logged{background:linear-gradient(135deg,var(--pri),#eec27f);color:#3d0a2e;font-size:26px;font-weight:700}
+.avtx{flex:1;min-width:0}
+.avtx .nick{font-size:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.avtx .sub{font-size:14px;color:var(--onv);margin-top:3px}
+.avtx .dur{font-size:12px;font-weight:500;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.avtx .dur b{color:var(--onpricont)}
+.quickcard{margin:-16px 16px 0;background:var(--low);border-radius:20px;box-shadow:0 2px 4px rgba(0,0,0,.4);display:flex;padding:14px 4px 10px;position:relative;z-index:2}
+.qitem{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;min-height:64px;padding:2px;border-radius:16px}
+.qitem:active{background:rgba(255,255,255,.05)}
+.qic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
+.qic svg{width:20px;height:20px}
+.qitem .qt{font-size:12px;font-weight:500;text-align:center;line-height:1.3}
+.qitem .qv{font-size:11px;color:var(--onv);text-align:center;min-height:14px}
+.account-card{margin-top:20px;min-height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;width:100%}
+.account-card.out{background:var(--pricont);color:var(--onpricont)}
+.account-card.in{background:var(--low);color:var(--err)}
+.stylecards{display:flex;gap:12px}
+.stylecard{flex:1;border-radius:20px;background:var(--low);border:1px solid var(--ov);overflow:hidden;text-align:left;padding:0}
+.stylecard.selc{border-color:var(--pri)}
+.miniui{height:86px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.miniui i{display:block;height:10px;border-radius:5px;background:var(--highest)}
+.miniui i:nth-child(2){width:70%}.miniui i:nth-child(3){width:85%}
+.stylecard .sl{display:flex;align-items:center;padding:12px 14px;font-size:14px;font-weight:600}
+.stylecard .sl .ck{margin-left:auto;color:var(--pri);visibility:hidden}
+.stylecard.selc .ck{visibility:visible}
+.themecards{display:flex;gap:12px}
+.themecard{flex:1;border-radius:20px;background:var(--low);border:1px solid var(--ov);padding:16px 8px 14px;display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center}
+.themecard.selc{border-color:var(--pri);background:var(--pcont35)}
+.themecard .dot{width:44px;height:44px;border-radius:50%}
+.themecard.selc .dot{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--pri)}
+.themecard .hex{font-family:ui-monospace,monospace;font-size:11px;color:var(--onv);line-height:1.5}
+.disabledgrp{opacity:.38;pointer-events:none}
+.usagebar{height:10px;border-radius:5px;background:var(--highest);overflow:hidden;display:flex;margin:14px 0}
+.usagebar i{display:block;height:100%}
+.legend{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:12px;margin-bottom:6px;font-size:14px;font-weight:500}
+.legend .cdot{width:10px;height:10px;border-radius:50%;flex:none}
+.legend .lv{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums}
+.icon48btn{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:var(--on);flex:none}
+.spinning svg{animation:rot .7s linear}
+@keyframes rot{to{transform:rotate(360deg)}}
+.cleanbtn{color:var(--pri);font-weight:600;font-size:14px;min-width:48px;min-height:48px;padding:0 8px;flex:none}
+.dangerrow{background:rgba(95,20,16,.35);border:1px solid rgba(255,180,171,.5);border-radius:16px;width:100%;text-align:left;padding:14px 16px;min-height:56px}
+.dangerrow .dt{color:var(--err);font-size:16px;font-weight:500}
+.alertbar{background:rgba(95,20,16,.35);border-radius:16px;padding:12px 14px;font-size:12px;line-height:1.6;color:var(--onerrcont)}
+.fmtrow{display:flex;gap:10px}
+.fmtcard{flex:1;border-radius:16px;background:var(--low);border:1px solid var(--ov);padding:10px 8px 12px;text-align:left}
+.fmtcard.selc{border:2px solid var(--pri);background:var(--pcont35)}
+.scene{height:88px;border-radius:12px;position:relative;overflow:hidden;display:block;background:linear-gradient(180deg,#87b7d9 0%,#f3d9c8 60%,#7a9e7e 100%)}
+.scene::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(160deg,transparent 40%,#4d7263 41%)}
+.scene .sz{position:absolute;right:6px;bottom:6px;z-index:2;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:2px 6px;border-radius:8px;font-family:ui-monospace,monospace}
+.fmtcard .ft{font-size:15px;font-weight:600;margin-top:9px;text-align:center}
+.fmtcard .fs{font-size:10px;color:var(--onv);text-align:center;font-family:ui-monospace,monospace;margin-top:2px}
+.tagpill{display:block;width:max-content;max-width:100%;margin:7px auto 0;font-size:10px;font-weight:600;background:var(--cont);color:var(--onv);padding:3px 8px;border-radius:10px}
+.fmtcard.selc .tagpill{background:var(--pricont);color:var(--onpricont)}
+.volbar{height:6px;border-radius:3px;background:var(--high);overflow:hidden;margin-top:12px}
+.volbar i{display:block;height:100%;background:var(--pri);transition:width .25s}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.kchip{display:inline-flex;align-items:center;gap:6px;background:var(--highest);border-radius:18px;padding:8px 8px 8px 14px;font-size:14px;font-weight:500;min-height:36px}
+.kchip button{width:28px;height:28px;display:grid;place-items:center;color:var(--onv)}
+.kchip svg{width:15px;height:15px}
+.sliderblock{padding:14px 16px 8px}
+.sliderblock .sr{display:flex;align-items:center;gap:12px}
+.sliderblock .sv{margin-left:auto;font-size:14px;color:var(--on);font-variant-numeric:tabular-nums;flex:none}
+.hero{display:flex;gap:14px;align-items:center;padding:8px 2px 18px}
+.hero .hic{width:48px;height:48px;border-radius:50%;background:var(--pricont);color:var(--onpricont);display:grid;place-items:center;flex:none}
+.qrwrap{display:flex;flex-direction:column;align-items:center;padding:6px 0 2px}
+.qrcard{width:208px;height:208px;background:#fff;border:1px solid #eaeaea;border-radius:20px;padding:12px;position:relative;color:#202124}
+.qrgrid{width:100%;height:100%;display:grid;grid-template-columns:repeat(9,1fr);grid-auto-rows:1fr;gap:2px}
+.qrgrid i{background:#fff}.qrgrid i.b{background:#191b1e}
+.qrbrand{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;background:#fb7299;border-radius:10px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;border:3px solid #fff}
+.qrprog{width:208px;height:3px;background:#e8eaed;border-radius:2px;overflow:hidden;margin-top:16px}
+.qrprog i{display:block;height:100%;width:65%;background:var(--pri)}
+.qrmeta{width:208px;display:flex;align-items:center;margin-top:8px;font-size:12px;color:var(--onv)}
+.qrmeta .rf{margin-left:auto;color:var(--pri);font-weight:600;display:flex;gap:4px;align-items:center;min-height:40px;padding:0 6px}
+.qrmeta svg{width:16px;height:16px}
+.pwdwrap{position:relative}
+.pwdwrap .eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:48px;height:48px;display:grid;place-items:center;color:var(--onv)}
+.helpmini{font-size:12px;line-height:1.55;color:var(--onv);text-align:center}
+.helpsteps{display:flex;flex-direction:column;gap:9px}
+.helpsteps .hs{display:flex;gap:10px;font-size:12px;line-height:1.6;color:var(--onv)}
+.helpsteps .n{color:var(--pri);font-weight:600;flex:none}
+.skelrow{display:flex;gap:12px;align-items:center;padding:14px 16px}
+.skelbar{height:12px;border-radius:6px;background:var(--highest)}
+.skelthumb{width:56px;height:56px;border-radius:14px;background:var(--highest);flex:none}
+.emptybox{text-align:center;padding:56px 28px 20px}
+.emptybox .eic{width:72px;height:72px;border-radius:50%;background:var(--cont);color:var(--onv);display:grid;place-items:center;margin:0 auto 16px}
+.gatecard{margin:24px 4px;background:var(--low);border-radius:20px;padding:28px 20px;text-align:center}
+#scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:70;display:none}
+#scrim.show{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:75;background:var(--cont);border-radius:24px 24px 0 0;padding:10px 20px 26px;display:none;max-height:88%;overflow-y:auto;animation:up .25s}
+.sheet.show{display:block}
+@keyframes up{from{transform:translateY(40px);opacity:.5}}
+.grab{width:32px;height:4px;border-radius:2px;background:var(--outline);margin:4px auto 14px}
+.sheet h2{font-size:20px;font-weight:600;text-align:center}
+.sheet .sub{text-align:center;font-size:13px;color:var(--onv);margin:6px 8px 16px;line-height:1.5}
+.sheetbtns{display:flex;gap:10px;margin-top:20px}
+.sheetbtns .btn{flex:1}
+.dialog{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);z-index:76;background:var(--cont);border-radius:28px;padding:24px;display:none;box-shadow:0 16px 48px rgba(0,0,0,.6)}
+.dialog.show{display:block}
+.dialog h2{font-size:20px;font-weight:600}
+.dialog .dbody{font-size:14px;line-height:1.65;color:var(--onv);margin-top:14px;white-space:pre-line}
+.dialog .dbtns{display:flex;justify-content:flex-end;gap:6px;margin-top:22px;flex-wrap:wrap}
+.dialog .dbtns button{min-height:40px;padding:0 14px;font-weight:600;font-size:14px;color:var(--pri);border-radius:10px}
+.dialog .dbtns button.dng{color:var(--err)}
+.stepnum{text-align:center;font-size:36px;font-weight:600;color:var(--pri);font-variant-numeric:tabular-nums}
+.stepnum small{font-size:16px;color:var(--onv);font-weight:400;margin-left:4px}
+.chiprow2{display:flex;gap:8px;justify-content:center;margin-top:6px}
+.fchip{min-height:36px;padding:0 16px;border-radius:10px;border:1px solid var(--ov);background:var(--high);color:var(--onv);font-weight:500;font-size:13px}
+.fchip.selc{background:var(--pricont);color:var(--onpricont);border-color:var(--pri)}
+.optrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 12px;border-radius:14px;min-height:56px}
+.optrow.selc{background:var(--pcont35)}
+.optrow .sub2{font-size:12px;color:var(--onv);margin-top:2px}
+.pills3{display:flex;gap:8px;margin-bottom:14px}
+.pills3 .pv{flex:1;border-radius:18px;padding:10px 6px;text-align:center;font-size:11px;font-family:ui-monospace,monospace;line-height:1.5}
+.plate{height:150px;border-radius:12px;position:relative;cursor:pointer;background:linear-gradient(to right,#fff,transparent),linear-gradient(to top,#000,transparent),linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.plate .ring{position:absolute;width:26px;height:26px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);transform:translate(-50%,-50%)}
+.huebar{height:28px;border-radius:14px;margin-top:14px;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);position:relative;cursor:pointer}
+.huebar .hr{position:absolute;top:50%;width:24px;height:24px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);transform:translate(-50%,-50%)}
+#toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%) translateY(8px);background:var(--highest);color:var(--on);padding:10px 18px;border-radius:24px;font-size:13px;z-index:90;opacity:0;pointer-events:none;transition:.2s;max-width:86%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+<div class="notch"></div>
+
+<svg width="0" height="0" style="position:absolute">
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a6.8 6.8 0 0 0 9.5 9.5Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8Z"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3.5h12V21l-6-4.2-6 4.2Z"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v10M7.5 10 12 14.5 16.5 10"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.7-.9 1.7-1.8 0-.8-.6-1.3-1.4-1.5-.5-.2-.8-.5-.8-1 0-.8.7-1.4 1.7-1.4H16a4.5 4.5 0 0 0 4.5-4.5C20.5 6.4 16.6 3.5 12 3.5Z"/><circle cx="7.5" cy="10.5" r=".6" fill="currentColor"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/><circle cx="16" cy="10.5" r=".6" fill="currentColor"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
+<symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".7" fill="currentColor"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M10.5 6.5 5 12l5.5 5.5"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.8M9.5 2.8h5M12 2.8v3"/></symbol>
+<symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 1 0 0 3.6M17.5 10.2a2.4 2.4 0 1 0 0 3.6"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 3.5 3.5L17 12l3 3"/></symbol>
+<symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6.5h4l10 11h4M3 17.5h4l2.8-3.1M13.5 9.6 17 6.5h4M18.5 4l2.5 2.5-2.5 2.5M18.5 15l2.5 2.5-2.5 2.5"/></symbol>
+<symbol id="i-hq" viewBox="0 0 24 24"><path d="m12 3 2.2 5.3L20 9l-4.2 4 1.1 5.7L12 15.8l-4.9 2.9L8.2 13 4 9l5.8-.7Z"/></symbol>
+<symbol id="i-listnum" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+<symbol id="i-light" viewBox="0 0 24 24"><path d="M6 16a6 6 0 0 1 12 0"/><path d="M3 20h18M12 4v2M4.9 7.5l1.4 1.4M19.1 7.5l-1.4 1.4"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></symbol>
+<symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18v-6h13l5 3.5V18"/><path d="M3 18h18"/><circle cx="7.5" cy="9.5" r="2.5"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11L9.5 21.5 19 10.5h-6.5Z"/></symbol>
+<symbol id="i-memory" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V3.5M14 7V3.5M10 20.5V17M14 20.5V17M7 10H3.5M7 14H3.5M20.5 10H17M20.5 14H17"/></symbol>
+<symbol id="i-storage" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5h-5"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 3.5H12l8.5 8.5-8.5 8.5L3.5 12Z"/><circle cx="8" cy="8" r="1.4"/></symbol>
+<symbol id="i-backup" viewBox="0 0 24 24"><path d="M12 15.5v-11M8 8.5 12 4.5l4 4"/><path d="M4 15v4.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+<symbol id="i-restore" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7"/><path d="M4 3.5v5h5"/><path d="M12 8v4l2.5 1.8"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M13.5 13.5h3v3h-3ZM17.5 17.5h3v3h-3Z"/></symbol>
+<symbol id="i-sms" viewBox="0 0 24 24"><path d="M4 4.5h16V16H9l-5 4.5Z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8-8M16.5 7.5l3 3M14 10l2.5 2.5"/></symbol>
+<symbol id="i-cookie" viewBox="0 0 24 24"><path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5Z"/><circle cx="9" cy="10" r=".8" fill="currentColor"/><circle cx="13.5" cy="15" r=".8" fill="currentColor"/><circle cx="8" cy="16.5" r=".8" fill="currentColor"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-paste" viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="17" rx="2"/><path d="M9.5 4.5a2.5 2.5 0 0 1 5 0"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></symbol>
+<symbol id="i-head" viewBox="0 0 24 24"><path d="M4 15v-2.5a8 8 0 0 1 16 0V15"/><rect x="3" y="14" width="4.5" height="6.5" rx="2"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4L19 12Z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M7.5 5v14M16.5 5v14"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5.5v13L15 12Z"/><path d="M18.5 5.5v13"/></symbol>
+<symbol id="i-update" viewBox="0 0 24 24"><path d="M12 3.5v10M7.8 9.8 12 14l4.2-4.2"/><path d="M12 14v6.5"/><circle cx="12" cy="12" r="9"/></symbol>
+<symbol id="i-filesize" viewBox="0 0 24 24"><path d="M5 20V7.5M5 7.5 3.5 9M5 7.5 6.5 9"/><path d="M13 4v13M13 17l-1.5-1.5M13 17l1.5-1.5"/><path d="M19 20V10M19 10l-1.3 1.3M19 10l1.3 1.3"/></symbol>
+<symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+<symbol id="i-zoomout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8.5 11h5"/></symbol>
+<symbol id="i-zoomin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8.5 11h5M11 8.5v5"/></symbol>
+<symbol id="i-grad" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 14h16M4 19h16" opacity=".7"/></symbol>
+<symbol id="i-blur" viewBox="0 0 24 24"><path d="M12 3.5c3 3.8 5.5 6.8 5.5 10a5.5 5.5 0 1 1-11 0c0-3.2 2.5-6.2 5.5-10Z"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="6.5" rx="1.5"/><path d="M7 9v3M11 9v3.5M15 9v3M19 9v3.5"/></symbol>
+<symbol id="i-err" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.3" r=".7" fill="currentColor"/></symbol>
+</svg>
+
+<section class="screen" id="s-search">
+ <div class="topbar" style="padding-left:20px"><h1>搜索</h1></div>
+ <div class="wrap">
+  <div class="card" style="display:flex;align-items:center;gap:10px;padding:0 16px;height:52px;color:var(--onv)"><svg class="ic"><use href="#i-search"/></svg><span style="font-size:15px">搜索视频、音频</span></div>
+  <div class="card" style="margin-top:16px">
+   <div class="skelrow"><div class="skelthumb"></div><div style="flex:1"><div class="skelbar" style="width:80%"></div><div class="skelbar" style="width:55%;margin-top:10px"></div></div></div>
+   <div class="skelrow"><div class="skelthumb"></div><div style="flex:1"><div class="skelbar" style="width:70%"></div><div class="skelbar" style="width:45%;margin-top:10px"></div></div></div>
+   <div class="skelrow"><div class="skelthumb"></div><div style="flex:1"><div class="skelbar" style="width:76%"></div><div class="skelbar" style="width:50%;margin-top:10px"></div></div></div>
+  </div>
+  <p class="bS" style="text-align:center;margin-top:18px">占位屏 · 竖屏结构见 App 首页</p>
+ </div>
+</section>
+
+<section class="screen" id="s-favorites">
+ <div class="topbar" style="padding-left:20px"><h1>收藏</h1></div>
+ <div class="wrap"><div class="emptybox"><div class="eic"><svg class="ic" style="width:30px;height:30px"><use href="#i-list"/></svg></div>
+  <p class="bL">暂无收藏</p><p class="bS" style="margin-top:8px">占位屏 · 竖屏结构见 App 收藏页</p></div></div>
+</section>
+
+<section class="screen" id="s-history">
+ <div class="topbar" style="padding-left:20px"><h1>历史</h1></div>
+ <div class="wrap"><div class="emptybox"><div class="eic"><svg class="ic" style="width:30px;height:30px"><use href="#i-history"/></svg></div>
+  <p class="bL">暂无历史</p><p class="bS" style="margin-top:8px">占位屏 · 竖屏结构见 App 历史页</p></div></div>
+</section>
+
+<section class="screen" id="s-me">
+ <div class="mehead">
+  <div class="r1"><div class="t-title">我的</div>
+   <button class="darkbtn" id="darkToggle" aria-label="切换明暗示意"><span class="circ" id="darkIcon"><svg class="ic"><use href="#i-moon"/></svg></span></button>
+  </div>
+  <button class="avatarrow" id="avatarRow" aria-label="登录">
+   <span class="avatar" id="avatarBox"><svg class="ic"><use href="#i-person"/></svg></span>
+   <span class="avtx">
+    <span class="nick" id="nickTxt" style="display:block">未登录</span>
+    <span class="sub" id="subTxt" style="display:block">登录后同步你的收藏与历史</span>
+    <span class="dur" id="durTxt" style="display:block">开始收听，积累你的收听时长</span>
+   </span>
+  </button>
+ </div>
+ <div class="quickcard">
+  <button class="qitem" data-go="#/bili/favorites"><span class="qic a-pink"><svg class="ic fill"><use href="#i-star"/></svg></span><span class="qt">B站收藏</span><span class="qv" data-qv="fav">未登录</span></button>
+  <button class="qitem" data-go="#/bili/history"><span class="qic a-blue"><svg class="ic"><use href="#i-history"/></svg></span><span class="qt">B站历史</span><span class="qv" data-qv="hist">未登录</span></button>
+  <button class="qitem" data-go="#/bili/toview"><span class="qic a-purple"><svg class="ic"><use href="#i-bookmark"/></svg></span><span class="qt">稍后再看</span><span class="qv" data-qv="toview">未登录</span></button>
+  <button class="qitem" data-go="#/settings/storage"><span class="qic a-amber"><svg class="ic"><use href="#i-download"/></svg></span><span class="qt">本地缓存</span><span class="qv" id="meCacheVal">590 MB</span></button>
+ </div>
+ <div class="wrap">
+  <p class="gtitle">个性化与播放</p>
+  <div class="card">
+   <button class="row" data-go="#/settings/appearance"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-palette"/></svg></span><span class="tx"><span class="bL" style="display:block">外观设置</span><span class="bM" style="display:block" id="meAppSub">跟随系统 · 默认粉</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/playback"><span class="iconbox a-green"><svg class="ic"><use href="#i-gear"/></svg></span><span class="tx"><span class="bL" style="display:block">播放设置</span><span class="bM" style="display:block" id="mePlaySub">步长 15s · 字幕完整 · 132K</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  </div>
+  <p class="gtitle">空间与其他</p>
+  <div class="card">
+   <button class="row" data-go="#/settings/storage"><span class="iconbox a-amber"><svg class="ic"><use href="#i-download"/></svg></span><span class="tx"><span class="bL" style="display:block">存储与缓存</span><span class="bM" style="display:block" id="meStoreSub">已用 590 MB · 上限 1GB</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/general"><span class="iconbox a-purple"><svg class="ic"><use href="#i-tune"/></svg></span><span class="tx"><span class="bL" style="display:block">其他设置</span><span class="bM" style="display:block" id="meGenSub">WebP · 3个推荐词</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/about"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-info"/></svg></span><span class="tx"><span class="bL" style="display:block">关于</span><span class="bM" style="display:block">版本信息 · 更新与声明</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  </div>
+  <button class="account-card out" id="accountCard">登录哔哩哔哩账号</button>
+  <p class="hint-sample">动态值与数字为示意</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-appearance">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>外观设置</h1></div>
+ <div class="wrap">
+  <p class="gtitle">深色模式</p>
+  <div class="seg" id="modeSeg">
+   <button class="sel" data-v="跟随系统"><b>跟随系统</b><small>自动切换</small></button>
+   <button data-v="浅色"><b>浅色</b><small>始终日间</small></button>
+   <button data-v="深色"><b>深色</b><small>始终夜间</small></button>
+  </div>
+  <p class="gtitle">深色风格</p>
+  <div class="stylecards" id="styleCards">
+   <button class="stylecard selc" data-style="深灰"><span class="miniui" style="background:#26232b"><i></i><i></i><i></i></span><span class="sl">深灰<span class="ck"><svg class="ic" style="width:18px;height:18px"><use href="#i-check"/></svg></span></span></button>
+   <button class="stylecard" data-style="纯黑"><span class="miniui" style="background:#000"><i style="background:#1a1a1a"></i><i style="background:#1a1a1a"></i><i style="background:#1a1a1a"></i></span><span class="sl">纯黑<span class="ck"><svg class="ic" style="width:18px;height:18px"><use href="#i-check"/></svg></span></span></button>
+  </div>
+  <p class="gtitle">主题色</p>
+  <div class="themecards" id="themeCards">
+   <button class="themecard selc" data-theme="默认"><span class="dot" style="background:#ff6699"></span><span class="lM" style="font-weight:600">默认</span><span class="hex">默认主题色<br>#FF6699</span></button>
+   <button class="themecard" data-theme="跟随系统"><span class="dot" style="background:conic-gradient(#f66,#fc3,#6f6,#3cf,#66f,#f6f,#f66)"></span><span class="lM" style="font-weight:600">跟随系统</span><span class="hex">DYNAMIC</span></button>
+   <button class="themecard" data-theme="自定义" id="themeCustom"><span class="dot" id="customDot" style="background:#e91e63"></span><span class="lM" style="font-weight:600">自定义</span><span class="hex" id="customHex">#E91E63</span></button>
+  </div>
+  <p class="bS" style="margin-top:16px;padding:0 4px">本页为固定深色示意：明暗切换只做高亮反馈,不整页换肤。</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-playback">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>播放设置</h1></div>
+ <div class="wrap">
+  <p class="gtitle">播放</p>
+  <div class="card">
+   <button class="row" id="stepRow"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-timer"/></svg></span><span class="tx"><span class="bL" style="display:block">前进 / 后退步长</span><span class="bM" style="display:block">播放页快进或快退一次跳过的秒数</span></span><span class="val" id="stepVal">15s</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/playback/subtitle"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-cc"/></svg></span><span class="tx"><span class="bL" style="display:block">字幕</span><span class="bM" style="display:block">播放模式与全屏效果</span></span><span class="val" id="pbSubVal">完整</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/playback/cover"><span class="iconbox a-pink"><svg class="ic"><use href="#i-image"/></svg></span><span class="tx"><span class="bL" style="display:block">播放封面</span><span class="bM" style="display:block">播放页、迷你播放器与系统媒体封面</span></span><span class="val" id="pbCoverVal">BV 封面</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/playback/shuffle"><span class="iconbox a-purple"><svg class="ic"><use href="#i-shuffle"/></svg></span><span class="tx"><span class="bL" style="display:block">随机与循环</span><span class="bM" style="display:block">随机决定下一首怎么挑，播完是否回头单独设置</span></span><span class="val" id="pbShufVal">洗牌 · 播完循环</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/playback/quality"><span class="iconbox a-amber"><svg class="ic"><use href="#i-hq"/></svg></span><span class="tx"><span class="bL" style="display:block">默认音质</span><span class="bM" style="display:block">高档需登录/会员，拿不到自动回落</span></span><span class="val" id="pbQualVal">132K</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row swrow"><span class="iconbox a-green"><svg class="ic"><use href="#i-listnum"/></svg></span><span class="tx"><span class="bL" style="display:block">显示序号</span><span class="bM" style="display:block">章节标题前加队列序号；关掉只显示 P 名（播放页/迷你条/通知栏同步）</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+   <div class="divider"></div>
+   <button class="row swrow"><span class="iconbox a-amber"><svg class="ic"><use href="#i-light"/></svg></span><span class="tx"><span class="bL" style="display:block">播放页常亮</span><span class="bM" style="display:block">仅正在播放且停留在播放页（含全屏歌词）时保持亮屏；暂停、离开页面或切后台自动恢复系统熄屏</span></span><span class="switch" role="switch" aria-checked="false"><i></i></span></button>
+   <div class="divider"></div>
+   <button class="row" id="notifRow"><span class="iconbox a-blue"><svg class="ic"><use href="#i-bell"/></svg></span><span class="tx"><span class="bL" style="display:block">通知栏播放控制</span><span class="bM" style="display:block" id="notifSub">开启时「通知栏和锁屏可暂停、切歌，耳机线控可用」</span></span><span class="val" id="notifVal">已开启</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  </div>
+  <p class="gtitle">睡眠偏好</p>
+  <div class="card">
+   <button class="row swrow"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-bed"/></svg></span><span class="tx"><span class="bL" style="display:block">到点后播完本章再停</span><span class="bM" style="display:block">下次睡眠定时的默认选项，进行中的定时不受影响</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+  </div>
+  <p class="gtitle">解码（切换后下一首生效）</p>
+  <div class="card">
+   <button class="row swrow"><span class="iconbox a-amber"><svg class="ic"><use href="#i-bolt"/></svg></span><span class="tx"><span class="bL" style="display:block">优先硬件解码</span><span class="bM" style="display:block">硬解更省电，失败自动回落软解</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+   <div class="divider"></div>
+   <button class="row swrow"><span class="iconbox a-green"><svg class="ic"><use href="#i-memory"/></svg></span><span class="tx"><span class="bL" style="display:block">省电播放（DSP 卸载）</span><span class="bM" style="display:block">把压缩音频直接交给 DSP 解码，更省电；是否生效取决于本机</span></span><span class="switch" role="switch" aria-checked="false"><i></i></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/settings/playback/decoders"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-list"/></svg></span><span class="tx"><span class="bL" style="display:block">本机音频解码器</span><span class="bM" style="display:block">MediaCodec 实测列表，仅问题定位用</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  </div>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-storage">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>存储与缓存</h1></div>
+ <div class="wrap">
+  <p class="gtitle">用量</p>
+  <div class="card cardp">
+   <div style="display:flex;align-items:center;gap:10px">
+    <div style="flex:1"><div class="lL" style="color:var(--onv)">共占用</div><div id="totalUse" style="font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:4px">590 MB</div></div>
+    <button class="icon48btn" id="storageRefresh" aria-label="刷新"><svg class="ic"><use href="#i-refresh"/></svg></button>
+   </div>
+   <div class="usagebar"><i id="barAudio" style="background:var(--pri);width:52%"></i><i id="barImg" style="background:#d7b24a;width:8%"></i><i id="barSub" style="background:#7dd3fc;width:2%"></i></div>
+   <div class="legend" style="background:var(--pricont);color:var(--onpricont)"><span class="cdot" style="background:var(--pri)"></span>音频<span class="lv" id="legAudio">522 MB</span></div>
+   <div class="legend" style="background:var(--tercont);color:var(--ontercont)"><span class="cdot" style="background:#d7b24a"></span>图片<span class="lv" id="legImg">50 MB</span></div>
+   <div class="legend" style="background:#0c2a3a;color:#7dd3fc"><span class="cdot" style="background:#7dd3fc"></span>字幕<span class="lv" id="legSub">18 MB</span></div>
+   <p class="bS" id="limitLine" style="margin-top:8px">上限 音频 1GB / 图片 256MB</p>
+  </div>
+  <p class="gtitle">分别清理</p>
+  <div class="card">
+   <div class="row"><span class="tx"><span class="bL" style="display:block">音频缓存</span><span class="bM" style="display:block">上次播放的音频本地缓存，二次播放秒开且省流量</span></span><span class="val" id="clAudioVal" style="font-size:12px">522 MB / 1GB</span><button class="cleanbtn" data-clean="audio">清理</button></div>
+   <div class="divider"></div>
+   <div class="row"><span class="tx"><span class="bL" style="display:block">图片缓存</span><span class="bM" style="display:block">看过的内容封面都在本地，离线秒显且省流量</span></span><span class="val" id="clImgVal" style="font-size:12px">50 MB</span><button class="cleanbtn" data-clean="img">清理</button></div>
+   <div class="divider"></div>
+   <div class="row"><span class="tx"><span class="bL" style="display:block">字幕缓存</span><span class="bM" style="display:block">只留最近 50 集，看过的字幕秒显</span></span><span class="val" id="clSubVal" style="font-size:12px">18 MB（约 6 集）</span><button class="cleanbtn" data-clean="sub">清理</button></div>
+  </div>
+  <p class="gtitle">缓存上限（调整后重启生效）</p>
+  <div class="card">
+   <button class="row" id="limitRow"><span class="iconbox a-blue"><svg class="ic"><use href="#i-storage"/></svg></span><span class="tx"><span class="bL" style="display:block">共用上限</span><span class="bM" style="display:block">图片按上限四分之一自动配给</span></span><span class="val" id="limitVal">1GB</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  </div>
+  <p class="gtitle">危险区</p>
+  <button class="dangerrow" id="clearAllRow"><span class="dt" style="display:block">全部清空</span><span class="bM" style="display:block;margin-top:3px">清除音频 + 图片 + 字幕全部缓存，该操作不可撤销</span></button>
+  <p class="hint-sample">数值为示意</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-general">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>其他设置</h1></div>
+ <div class="wrap">
+  <p class="gtitle">图片</p>
+  <div class="card"><button class="row" data-go="#/general/image-format"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-image"/></svg></span><span class="tx"><span class="bL" style="display:block">B 站图片格式</span><span class="bM" style="display:block">遇到图片无法显示时可切换</span></span><span class="val" id="genFmtVal">WebP</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button></div>
+  <p class="gtitle">发现</p>
+  <div class="card"><button class="row" data-go="#/general/home-keywords"><span class="iconbox a-pink"><svg class="ic"><use href="#i-tag"/></svg></span><span class="tx"><span class="bL" style="display:block">首页推荐词</span><span class="bM" style="display:block">首页发现流按这些词轮换搜索</span></span><span class="val" id="genKwVal">3个</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button></div>
+  <p class="gtitle">数据</p>
+  <div class="card"><button class="row" data-go="#/general/backup"><span class="iconbox a-amber"><svg class="ic"><use href="#i-backup"/></svg></span><span class="tx"><span class="bL" style="display:block">备份与恢复</span><span class="bM" style="display:block">导出/导入收藏、历史与设置</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button></div>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-about">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>关于</h1></div>
+ <div class="wrap">
+  <div class="card cardp" style="display:flex;gap:14px;align-items:center;border:1px solid var(--ov55)">
+   <div style="width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#ff6699,#ffb1c8);display:grid;place-items:center;color:#57002c;flex:none"><svg class="ic" style="width:28px;height:28px"><use href="#i-head"/></svg></div>
+   <div><div style="font-size:22px;font-weight:600">听视频</div><div class="bS">版本 1.0（示意）</div></div>
+  </div>
+  <p class="gtitle">更新</p>
+  <div class="card">
+   <button class="row" id="checkUpdateRow"><span class="iconbox a-green"><svg class="ic"><use href="#i-update"/></svg></span><span class="tx"><span class="bL" style="display:block">检查更新</span><span class="bM" style="display:block" id="checkUpdateSub">尚未检查</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row swrow"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-refresh"/></svg></span><span class="tx"><span class="bL" style="display:block">启动时自动检查</span><span class="bM" style="display:block">每 12 小时最多一次</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+  </div>
+  <p class="gtitle">版权与声明</p>
+  <div class="card" style="padding:4px 16px">
+   <div style="padding:14px 0"><p class="bL">版权信息</p><p class="bS" style="margin-top:6px;white-space:pre-line">听视频 © 2026 hpmdr
+以 GNU AGPLv3 开源</p></div>
+   <div class="divider" style="margin:0"></div>
+   <div style="padding:14px 0"><p class="bL">免责声明</p><p class="bS" style="margin-top:6px;white-space:pre-line">本软件是第三方非官方客户端，与某站官方无任何隶属或授权关系；软件内资源均来自互联网，与作者无关，内容版权归原作者及平台所有，使用所产生的账号风险由使用者自行承担。
+
+本程序仅供学习测试使用，请在 24 小时内删除，禁止商用。请支持正版。</p></div>
+  </div>
+  <p class="gtitle">链接</p>
+  <div class="card">
+   <button class="row" data-toast="示意：不跳转外链"><span class="iconbox a-purple"><svg class="ic"><use href="#i-code"/></svg></span><span class="tx"><span class="bL" style="display:block">GitHub 仓库</span><span class="bM" style="display:block">查看源码与更新记录</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-toast="示意：不跳转外链"><span class="iconbox a-amber"><svg class="ic"><use href="#i-download"/></svg></span><span class="tx"><span class="bL" style="display:block">下载最新版本</span><span class="bM" style="display:block">前往 Releases 页</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  </div>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-subtitle">
+ <div class="topbar"><button class="back" data-go="#/settings/playback" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>字幕</h1></div>
+ <div class="wrap">
+  <p class="gtitle">播放模式 · 越往右越省电</p>
+  <div class="seg" id="subModeSeg">
+   <button class="sel" data-v="完整"><b>完整</b></button>
+   <button data-v="均衡"><b>均衡</b></button>
+   <button data-v="省电"><b>省电</b></button>
+  </div>
+  <div class="card cardp" style="margin-top:12px;min-height:76px">
+   <p class="bL" id="subModeTitle">完整 · 效果全开</p>
+   <p class="bM" id="subModeBody" style="margin-top:5px">字幕平滑滚动，正在唱的字逐个点亮。最费电，适合插着电或不在乎耗电的时候用。</p>
+  </div>
+  <p class="gtitle">基础 · 所有模式都生效</p>
+  <div class="card">
+   <div class="sliderblock" data-slider><div class="sr"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-palette"/></svg></span><span class="tx"><span class="bL" style="display:block">文字大小</span><span class="bM" style="display:block">小字幕和全屏字幕一起变</span></span><span class="sv">110%</span></div><input type="range" min="85" max="130" step="1" value="110" data-fmt="pct" aria-label="文字大小"></div>
+   <div class="divider"></div>
+   <div class="sliderblock" data-slider><div class="sr"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-filesize"/></svg></span><span class="tx"><span class="bL" style="display:block">行间距</span><span class="bM" style="display:block">行与行隔多远，小字幕和全屏字幕一起变</span></span><span class="sv">4dp</span></div><input type="range" min="0" max="12" step="1" value="4" data-fmt="dp" aria-label="行间距"></div>
+  </div>
+  <p class="gtitle">全屏字幕 · 当前行怎么跟</p>
+  <div class="card">
+   <div class="sliderblock" data-slider><div class="sr"><span class="iconbox a-blue"><svg class="ic"><use href="#i-chev"/></svg></span><span class="tx"><span class="bL" style="display:block">当前行停在多高</span><span class="bM" style="display:block">正在唱的那行，停在偏上还是居中</span></span><span class="sv">35%</span></div><input type="range" min="10" max="55" step="1" value="35" data-fmt="pct" aria-label="当前行停在多高"></div>
+   <div class="divider"></div>
+   <div class="sliderblock" data-slider><div class="sr"><span class="iconbox a-purple"><svg class="ic"><use href="#i-center"/></svg></span><span class="tx"><span class="bL" style="display:block">清楚范围多大</span><span class="bM" style="display:block">离当前行多远的字开始变小变淡</span></span><span class="sv">60%</span></div><input type="range" min="20" max="90" step="5" value="60" data-fmt="pct" aria-label="清楚范围多大"></div>
+   <div class="divider"></div>
+   <div class="sliderblock" data-slider><div class="sr"><span class="iconbox a-green"><svg class="ic"><use href="#i-zoomout"/></svg></span><span class="tx"><span class="bL" style="display:block">远处的字多小</span><span class="bM" style="display:block">离当前行最远的字能缩到多小</span></span><span class="sv">0.85</span></div><input type="range" min="80" max="100" step="1" value="85" data-fmt="ratio" aria-label="远处的字多小"></div>
+   <div class="divider"></div>
+   <div class="sliderblock" data-slider><div class="sr"><span class="iconbox a-amber"><svg class="ic"><use href="#i-zoomin"/></svg></span><span class="tx"><span class="bL" style="display:block">正在唱的字多大</span><span class="bM" style="display:block">把正在唱的那行突出到多大</span></span><span class="sv">1.15</span></div><input type="range" min="100" max="130" step="1" value="115" data-fmt="ratio" aria-label="正在唱的字多大"></div>
+   <div class="divider"></div>
+   <button class="row swrow" id="gradRow"><span class="iconbox a-pink"><svg class="ic"><use href="#i-grad"/></svg></span><span class="tx"><span class="bL" style="display:block">亮度顺滑过渡</span><span class="bM" style="display:block" id="gradSub">开：由近到远顺滑变小变暗；关：只有最亮和最暗两档</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+   <div class="divider"></div>
+   <button class="row swrow"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-blur"/></svg></span><span class="tx"><span class="bL" style="display:block">边缘淡入淡出</span><span class="bM" style="display:block">滑到顶部和底部的字慢慢消失</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+  </div>
+  <div id="sweepGroup">
+   <p class="gtitle">逐字点亮 · 只在完整里能调</p>
+   <div class="card">
+    <div style="padding:14px 16px 4px"><div class="seg" id="sweepSeg">
+     <button class="sel" data-v="经典"><b style="font-size:14px">经典</b><small>灰字一个一个变亮</small></button>
+     <button data-v="明亮"><b style="font-size:14px">明亮</b><small>整行先亮起，再扫过加亮</small></button>
+    </div></div>
+    <div class="sliderblock" data-slider><div class="sr"><span class="iconbox a-amber"><svg class="ic"><use href="#i-timer"/></svg></span><span class="tx"><span class="bL" style="display:block">点亮早晚</span><span class="bM" style="display:block">点亮和歌声对不上就调这个，往大调提前</span></span><span class="sv">0s</span></div><input type="range" min="-20" max="20" step="1" value="0" data-fmt="ms" aria-label="点亮早晚"></div>
+   </div>
+  </div>
+  <p class="gtitle">高级</p>
+  <div class="card">
+   <button class="row swrow"><span class="iconbox a-blue"><svg class="ic"><use href="#i-ruler"/></svg></span><span class="tx"><span class="bL" style="display:block">显示定位线（调试用）</span><span class="bM" style="display:block">画条线标出当前行位置，平时不用开</span></span><span class="switch" role="switch" aria-checked="false"><i></i></span></button>
+  </div>
+  <p class="bS" style="margin-top:16px;padding:0 6px">文字大小会再叠加手机系统字体；放大缩小只改变观感，不影响排版，行不会乱跳。</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-cover">
+ <div class="topbar"><button class="back" data-go="#/settings/playback" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>播放封面</h1></div>
+ <div class="wrap">
+  <div class="card" style="padding:12px;margin-top:6px">
+   <div style="display:flex;gap:10px">
+    <div class="coverprev" data-prev="bv" style="flex:1"><div style="aspect-ratio:16/9;border-radius:10px;background:var(--pricont);display:grid;place-items:center;color:var(--onpricont);border:2px solid var(--pri)"><svg class="ic"><use href="#i-image"/></svg></div><p class="bS" style="margin-top:7px;text-align:center;color:var(--pri);font-weight:600">BV 封面：所有分 P 同一张</p></div>
+    <div class="coverprev" data-prev="frame" style="flex:1"><div style="aspect-ratio:16/9;border-radius:10px;overflow:hidden;display:flex;border:2px solid transparent"><span style="flex:1;background:var(--seccont);display:grid;place-items:center;color:var(--onseccont)"><svg class="ic"><use href="#i-play"/></svg></span><span style="flex:1;background:var(--tercont);display:grid;place-items:center;color:var(--ontercont)"><svg class="ic"><use href="#i-play"/></svg></span></div><p class="bS" style="margin-top:7px;text-align:center">首帧：多 P 各不相同</p></div>
+   </div>
+   <p class="bS" id="coverPrevTip" style="margin-top:10px;text-align:center">当前：所有分 P 共用同一张稿件封面</p>
+  </div>
+  <p class="gtitle">封面来源</p>
+  <div class="card" id="coverRadios">
+   <button class="row selrow" data-cover="bv"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">BV 封面</span><span class="bM" style="display:block">所有分 P 使用稿件封面</span></span></button>
+   <div class="divider"></div>
+   <button class="row" data-cover="frame"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">BV 首帧</span><span class="bM" style="display:block">多 P 视频随分 P 展示不同首帧；缺失时自动回退 BV 封面</span></span></button>
+  </div>
+  <div class="card" id="singlePRow" style="margin-top:12px;display:none">
+   <button class="row swrow"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-image"/></svg></span><span class="tx"><span class="bL" style="display:block">单 P 仍用 BV 封面</span><span class="bM" style="display:block">开启时单 P 视频继续用稿件封面，仅多 P 用首帧</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+  </div>
+  <p class="bS" style="margin-top:16px;padding:0 6px">只影响播放页、迷你播放器与系统媒体封面；详情、收藏、历史等列表仍用 BV 封面。</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-shuffle">
+ <div class="topbar"><button class="back" data-go="#/settings/playback" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>随机循环方式</h1></div>
+ <div class="wrap">
+  <p class="gtitle">随机方式</p>
+  <div class="card" id="shuffleRadios">
+   <button class="row selrow" data-shuf="洗牌"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">洗牌播放</span><span class="bM" style="display:block">把列表按随机顺序打散，每轮每集最多播一次</span></span></button>
+   <div class="divider"></div>
+   <button class="row" data-shuf="纯随机"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">纯随机</span><span class="bM" style="display:block">每次下一首都随机挑，可能重复播同一集</span></span></button>
+  </div>
+  <p class="bS" style="margin:10px 6px 0">决定在播放列表里选择「随机」后，下一首怎么挑。模式本身属于每条列表，在播放页的播放列表里切换。</p>
+  <p class="gtitle">播完怎么办</p>
+  <div class="card">
+   <button class="row swrow" id="loopRow"><span class="iconbox a-blue"><svg class="ic"><use href="#i-refresh"/></svg></span><span class="tx"><span class="bL" style="display:block">列表播放完后循环</span><span class="bM" style="display:block">顺序播放到最后一集后回到第一集；随机模式下播完一轮重洗续播</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button>
+  </div>
+  <p class="bS" style="margin:10px 6px 0">只决定「播完一轮后是否继续」。单曲循环、顺序、随机三种模式在播放页的播放列表里互斥选择；纯随机下一次总有下一首，本身就是无限循环，不受本开关影响。</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-quality">
+ <div class="topbar"><button class="back" data-go="#/settings/playback" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>默认音质</h1></div>
+ <div class="wrap">
+  <p class="gtitle">新播放默认使用这档</p>
+  <div class="card" id="qualityList">
+   <button class="row" data-q="Hi-Res无损" data-short="Hi-Res"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">Hi-Res无损</span><span class="bM" style="display:block">需登录/大会员</span></span><span class="badge a-amber">大会员</span></button>
+   <div class="divider"></div>
+   <button class="row" data-q="杜比全景声" data-short="杜比"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">杜比全景声</span><span class="bM" style="display:block">需登录/大会员</span></span><span class="badge a-amber">大会员</span></button>
+   <div class="divider"></div>
+   <button class="row" data-q="高品质 192K" data-short="192K"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">高品质 192K</span><span class="bM" style="display:block">需登录</span></span><span class="badge a-cyan">需登录</span></button>
+   <div class="divider"></div>
+   <button class="row selrow" data-q="标准 132K" data-short="132K"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">标准 132K</span><span class="bM" style="display:block">免登录</span></span><span class="badge a-green">免登录</span></button>
+   <div class="divider"></div>
+   <button class="row" data-q="流畅 64K" data-short="64K"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">流畅 64K</span><span class="bM" style="display:block">免登录</span></span><span class="badge a-green">免登录</span></button>
+  </div>
+  <p class="bS" style="margin-top:16px;padding:0 6px">实际能拿到哪档由登录和会员状态决定，拿不到自动用可用最高档，不断播。切换后下一首生效。</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-decoders">
+ <div class="topbar"><button class="back" data-go="#/settings/playback" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
+  <h1>本机音频解码器</h1>
+  <button class="act iconbtn" id="decRefreshTop" aria-label="重新读取"><svg class="ic"><use href="#i-refresh"/></svg></button></div>
+ <div class="wrap">
+  <p class="bS" style="padding:4px 2px 12px">MediaCodec 实测的 audio/ 解码器，按硬解优先排序，仅供问题定位（厂商前缀只看不判）。</p>
+  <p class="lL" style="margin:2px 2px 10px">共 6 项（硬解优先排序）。</p>
+  <div class="card">
+   <div class="row" style="cursor:default"><span class="tx"><span class="bL" style="display:block">c2.android.aac.decoder</span><span class="bM" style="display:block;font-size:12px">audio/mp4a-latm</span></span><span class="lS" style="color:var(--pri);text-align:right;max-width:160px">硬解 · Android</span></div>
+   <div class="divider"></div>
+   <div class="row" style="cursor:default"><span class="tx"><span class="bL" style="display:block">c2.qti.avc.decoder</span><span class="bM" style="display:block;font-size:12px">audio/avc1</span></span><span class="lS" style="color:var(--pri);text-align:right;max-width:160px">硬解 · 高通</span></div>
+   <div class="divider"></div>
+   <div class="row" style="cursor:default"><span class="tx"><span class="bL" style="display:block">OMX.google.mp3.decoder</span><span class="bM" style="display:block;font-size:12px">audio/mpeg</span></span><span class="lS" style="color:var(--pri);text-align:right;max-width:160px">软解 · Google</span></div>
+   <div class="divider"></div>
+   <div class="row" style="cursor:default"><span class="tx"><span class="bL" style="display:block">c2.mtk.flac.decoder</span><span class="bM" style="display:block;font-size:12px">audio/flac</span></span><span class="lS" style="color:var(--pri);text-align:right;max-width:160px">硬解 · 联发科</span></div>
+   <div class="divider"></div>
+   <div class="row" style="cursor:default"><span class="tx"><span class="bL" style="display:block">OMX.google.opus.decoder</span><span class="bM" style="display:block;font-size:12px">audio/opus</span></span><span class="lS" style="color:var(--pri);text-align:right;max-width:160px">软解 · Google</span></div>
+   <div class="divider"></div>
+   <div class="row" style="cursor:default"><span class="tx"><span class="bL" style="display:block">c2.exynos.vorbis.decoder</span><span class="bM" style="display:block;font-size:12px">audio/vorbis</span></span><span class="lS" style="color:var(--pri);text-align:right;max-width:160px">硬解 · 三星</span></div>
+  </div>
+  <p class="bS" style="text-align:center;margin-top:14px">示例数据为示意</p>
+  <div style="text-align:center;margin-top:8px"><button class="btn text" id="decRefreshBottom">重新读取</button></div>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-imageformat">
+ <div class="topbar"><button class="back" data-go="#/settings/general" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>B 站图片格式</h1></div>
+ <div class="wrap">
+  <div class="fmtrow" id="fmtCards">
+   <button class="fmtcard" data-fmtk="avif"><span class="scene"><span class="sz">~80KB</span></span><span class="ft" style="display:block">AVIF</span><span class="fs" style="display:block">.avif · 默认</span><span class="tagpill">体积最小</span></button>
+   <button class="fmtcard selc" data-fmtk="webp"><span class="scene" style="background:linear-gradient(180deg,#a8c8e8,#f6e3c8 60%,#8ab08a)"><span class="sz">~120KB</span></span><span class="ft" style="display:block">WebP</span><span class="fs" style="display:block">.webp · 均衡</span><span class="tagpill">均衡省流</span></button>
+   <button class="fmtcard" data-fmtk="jpeg"><span class="scene" style="background:linear-gradient(180deg,#c3d9ea,#f2d5bd 60%,#90a887)"><span class="sz">~210KB</span></span><span class="ft" style="display:block">JPEG</span><span class="fs" style="display:block">.jpg · 兜底</span><span class="tagpill">兼容最广</span></button>
+  </div>
+  <div class="card cardp" style="margin-top:14px;border:1px solid var(--ov)">
+   <p class="bM" id="fmtDetail" style="color:var(--on);font-size:14px">Google 于 2010 年发布，编码沿用 VP8/VP9 路线。体积居中，同样封面约为 JPEG 的一半。解码要求低，Android 4.2 起完整支持透明与无损，覆盖机型极广，在本 App 支持的 Android 10+ 上均可显示。压缩率介于 AVIF 与 JPEG 之间。</p>
+   <p class="bS" id="fmtSizeLabel" style="margin-top:10px">约 120KB（JPEG 的约 57%）</p>
+   <div class="volbar"><i id="fmtVol" style="width:57%"></i></div>
+  </div>
+  <p class="bS" style="margin-top:16px;padding:0 6px">遇到图片无法显示时切换，切换后对后续请求生效，已缓存的不重下。</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-homekeywords">
+ <div class="topbar"><button class="back" data-go="#/settings/general" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>首页推荐词</h1>
+  <button class="act" id="kwSaveBtn" disabled>保存</button></div>
+ <div class="wrap" style="max-width:640px">
+  <div class="card cardp">
+   <p class="t-med" id="kwTitle">当前推荐词（3）</p>
+   <div class="chiprow" id="kwChips"></div>
+   <p class="bS" id="kwEmpty" style="display:none;margin-top:10px">暂无推荐词</p>
+  </div>
+  <div class="card cardp" style="margin-top:16px">
+   <p class="t-med">添加推荐词</p>
+   <div style="display:flex;gap:10px;margin-top:14px;align-items:center">
+    <input class="field" id="kwInput" placeholder="添加推荐词" style="flex:1" aria-label="添加推荐词">
+    <button class="btn pri" id="kwAddBtn" style="width:auto;padding:0 22px;flex:none" disabled>添加</button>
+   </div>
+   <p class="bS" style="margin-top:12px">首页发现流按这些词轮换搜索；点词条删除至少保留一个。点右上保存后生效。</p>
+  </div>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-backup">
+ <div class="topbar"><button class="back" data-go="#/settings/general" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>备份与恢复</h1></div>
+ <div class="wrap">
+  <div class="card cardp">
+   <p class="t-med">备份内容</p>
+   <p class="bS" style="margin-top:8px">收藏夹、BV 收藏、播放历史、搜索历史与用户设置会写入一个 JSON 文件；当前播放队列/进度、缓存和设备信息不会备份。</p>
+  </div>
+  <div class="card cardp" style="margin-top:16px">
+   <div style="display:flex;align-items:center;gap:12px"><span class="iconbox a-amber"><svg class="ic"><use href="#i-backup"/></svg></span><p class="t-med">导出备份</p></div>
+   <button class="row swrow" style="padding:14px 0 4px"><span class="iconbox a-purple"><svg class="ic"><use href="#i-key"/></svg></span><span class="tx"><span class="bL" style="display:block">包含登录信息</span><span class="bS" style="display:block;margin-top:3px">默认不包含；打开后明文保存 SESSDATA，文件泄露后他人可登录你的账号，请妥善保管</span></span><span class="switch" role="switch" aria-checked="false"><i></i></span></button>
+   <button class="btn pri" id="exportBtn" style="margin-top:16px;width:100%"><svg class="ic" style="width:20px;height:20px"><use href="#i-backup"/></svg>导出备份</button>
+   <div id="exportBusy" style="display:none;margin-top:12px"><div class="qrprog" style="width:100%;margin:0"><i style="width:45%"></i></div><p class="bS" style="text-align:center;margin-top:8px">处理中…</p></div>
+  </div>
+  <div class="card cardp" style="margin-top:16px">
+   <div style="display:flex;align-items:center;gap:12px"><span class="iconbox a-blue"><svg class="ic"><use href="#i-restore"/></svg></span><p class="t-med">恢复备份</p></div>
+   <button class="btn tonal" id="importBtn" style="margin-top:16px;width:100%"><svg class="ic" style="width:20px;height:20px"><use href="#i-restore"/></svg>导入备份</button>
+   <p class="bS" style="margin-top:12px">先预览内容，再选择合并或替换</p>
+   <div class="alertbar" style="margin-top:12px">替换导入会先清空本地收藏夹、BV 收藏、播放历史与当前播放队列，再写入备份内容；此操作不可撤销。</div>
+  </div>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-login">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>登录哔哩哔哩</h1></div>
+ <div class="wrap" style="max-width:520px">
+  <div class="hero">
+   <span class="hic"><svg class="ic"><use href="#i-head"/></svg></span>
+   <span><span class="t-title" style="display:block;font-size:20px">登录解锁高音质与字幕</span><span class="bS" style="display:block;margin-top:3px">同步收藏 · 历史 · 稍后再看</span></span>
+  </div>
+  <div class="card cardp" style="max-width:480px;margin:0 auto">
+   <div class="seg loginseg" id="loginSeg">
+    <button class="sel" data-panel="qr"><svg class="ic"><use href="#i-qr"/></svg>扫码</button>
+    <button data-panel="sms"><svg class="ic"><use href="#i-sms"/></svg>短信</button>
+    <button data-panel="pwd"><svg class="ic"><use href="#i-key"/></svg>密码</button>
+    <button data-panel="cookie"><svg class="ic"><use href="#i-cookie"/></svg>Cookie</button>
+   </div>
+   <div class="lpanel" id="panel-qr" style="margin-top:18px">
+    <div class="qrwrap">
+     <div style="position:relative"><div class="qrcard"><div class="qrgrid" id="qrGrid"></div><div class="qrbrand">B站</div></div></div>
+     <div class="qrprog"><i></i></div>
+     <div class="qrmeta"><span>有效期剩余 180s</span><button class="rf" id="qrRefresh"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button></div>
+     <p class="bS" style="text-align:center;margin-top:10px">使用哔哩哔哩 App 扫码登录</p>
+     <p class="bS" style="text-align:center;margin-top:6px;font-size:11px">假二维码仅为示意（待扫码态），不可扫码；失败提示：扫不上？可能被风控（412），换个网络再试，或改用 Cookie 导入</p>
+    </div>
+   </div>
+   <div class="lpanel" id="panel-sms" style="margin-top:18px;display:none">
+    <div style="display:flex;gap:12px">
+     <div style="width:96px;flex:none"><label class="flabel">区号</label><input class="field" id="smsArea" value="+86" inputmode="numeric" maxlength="4" aria-label="区号"></div>
+     <div style="flex:1"><label class="flabel">手机号</label><input class="field" id="smsPhone" placeholder="请输入手机号" inputmode="numeric" maxlength="15" aria-label="手机号"></div>
+    </div>
+    <label class="flabel" style="margin-top:14px">验证码</label>
+    <div style="display:flex;gap:12px;align-items:stretch">
+     <input class="field" id="smsCode" placeholder="请输入验证码" inputmode="numeric" maxlength="6" style="flex:1" aria-label="验证码">
+     <button class="btn tonal" id="smsGet" style="width:auto;padding:0 18px;flex:none;min-width:108px">获取验证码</button>
+    </div>
+    <div class="errbar" id="smsErr" style="display:none;margin-top:14px"><svg class="ic" style="width:18px;height:18px"><use href="#i-err"/></svg><span>验证码错误或已过期，请重新获取（示意错误条）</span></div>
+    <button class="btn pri" id="smsLogin" style="margin-top:18px;width:100%">登录</button>
+    <p class="helpmini" style="margin-top:12px">验证码 5 分钟内有效；发送前需先完成安全验证，风控期可换扫码或 Cookie</p>
+   </div>
+   <div class="lpanel" id="panel-pwd" style="margin-top:18px;display:none">
+    <label class="flabel">手机号 / 邮箱</label>
+    <input class="field" id="pwdAccount" placeholder="请输入手机号 / 邮箱" inputmode="email" aria-label="手机号或邮箱">
+    <label class="flabel" style="margin-top:14px">密码</label>
+    <div class="pwdwrap"><input class="field" id="pwdInput" type="password" placeholder="请输入密码" aria-label="密码" style="padding-right:52px"><button class="eye" id="pwdEye" aria-label="显示或隐藏密码"><svg class="ic"><use href="#i-eye"/></svg></button></div>
+    <div class="errbar" id="pwdErr" style="display:none;margin-top:14px"><svg class="ic" style="width:18px;height:18px"><use href="#i-err"/></svg><span>账号或密码不正确（示意错误条）</span></div>
+    <button class="btn pri" id="pwdLogin" style="margin-top:18px;width:100%">登录</button>
+    <p class="helpmini" style="margin-top:12px">密码经 RSA 加密后传输，明文不出本机；触发风控时请改用扫码或 Cookie</p>
+   </div>
+   <div class="lpanel" id="panel-cookie" style="margin-top:18px;display:none">
+    <div style="background:rgba(58,53,64,.55);border-radius:16px;padding:14px">
+     <p style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600"><svg class="ic" style="width:18px;height:18px;color:var(--pri)"><use href="#i-info"/></svg>如何获取 Cookie</p>
+     <div class="helpsteps" style="margin-top:10px">
+      <p class="hs"><span class="n">1.</span><span>电脑打开 bilibili.com 并登录</span></p>
+      <p class="hs"><span class="n">2.</span><span>按 F12 → Network（网络）→ 刷新页面，点任意一条请求</span></p>
+      <p class="hs"><span class="n">3.</span><span>在「请求标头」里找到 Cookie，右键 → 复制值</span></p>
+     </div>
+    </div>
+    <div style="display:flex;align-items:center;margin-top:16px"><span class="flabel" style="margin:0">Cookie 字符串</span><button class="btn text" id="cookiePaste" style="margin-left:auto"><svg class="ic" style="width:16px;height:16px"><use href="#i-paste"/></svg>粘贴</button></div>
+    <textarea class="field" id="cookieInput" rows="4" placeholder="SESSDATA=xxx; bili_jct=yyy; DedeUserID=zzz" style="margin-top:8px;resize:vertical" aria-label="Cookie 字符串"></textarea>
+    <p class="bS" style="margin-top:6px">整段粘贴，不要只复制其中几项，少一项就会登录失败</p>
+    <button class="btn pri" id="cookieSave" style="margin-top:16px;width:100%">保存并验证</button>
+    <p class="helpmini" style="margin-top:12px">手机上取不到，需要在电脑上复制后发到手机粘贴</p>
+   </div>
+  </div>
+  <p class="bS" style="text-align:center;margin-top:16px;display:flex;align-items:center;justify-content:center;gap:5px"><svg class="ic" style="width:14px;height:14px"><use href="#i-lock"/></svg>凭证仅加密保存在本机</p>
+  <p class="lS" style="text-align:center;color:var(--onv);margin-top:5px;font-weight:400">第三方非官方客户端 · AGPLv3 开源</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-bili-favorites">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>B站收藏</h1>
+  <button class="act iconbtn" data-toast="示意：已刷新" aria-label="刷新"><svg class="ic"><use href="#i-refresh"/></svg></button></div>
+ <div class="wrap">
+  <button class="row" data-go="#/bili/fav-detail" style="background:var(--low);border-radius:16px;margin-bottom:10px"><span class="iconbox a-pink"><svg class="ic"><use href="#i-bookmark"/></svg></span><span class="tx"><span class="bL" style="display:block">稍后再看</span><span class="bM" style="display:block">示意收藏夹</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  <div class="card">
+   <button class="row" data-go="#/bili/fav-detail"><span class="iconbox a-purple"><svg class="ic"><use href="#i-list"/></svg></span><span class="tx"><span class="bL" style="display:block">默认收藏夹</span><span class="bM" style="display:block">128 个视频（示意）</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/bili/fav-detail"><span class="iconbox a-blue"><svg class="ic"><use href="#i-star"/></svg></span><span class="tx"><span class="bL" style="display:block">音乐收藏</span><span class="bM" style="display:block">36 个视频（示意）</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+   <div class="divider"></div>
+   <button class="row" data-go="#/bili/fav-detail"><span class="iconbox a-green"><svg class="ic"><use href="#i-list"/></svg></span><span class="tx"><span class="bL" style="display:block">播客收藏</span><span class="bM" style="display:block">12 个视频（示意）</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  </div>
+  <p class="bS" style="text-align:center;margin-top:16px">占位屏 · 骨架示意</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-bili-favdetail">
+ <div class="topbar"><button class="back" data-go="#/bili/favorites" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>默认收藏夹</h1></div>
+ <div class="wrap">
+  <div class="card">
+   <div class="skelrow"><div class="skelthumb"></div><div style="flex:1"><div class="skelbar" style="width:78%"></div><div class="skelbar" style="width:50%;margin-top:10px"></div></div></div>
+   <div class="skelrow"><div class="skelthumb"></div><div style="flex:1"><div class="skelbar" style="width:66%"></div><div class="skelbar" style="width:44%;margin-top:10px"></div></div></div>
+   <div class="skelrow"><div class="skelthumb"></div><div style="flex:1"><div class="skelbar" style="width:82%"></div><div class="skelbar" style="width:52%;margin-top:10px"></div></div></div>
+  </div>
+  <p class="bS" style="text-align:center;margin-top:16px">占位屏 · 收藏夹详情骨架（标题为收藏夹名）</p>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-bili-history">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>B站历史</h1></div>
+ <div class="gatecard">
+  <div style="width:64px;height:64px;border-radius:50%;background:var(--cont);color:var(--onv);display:grid;place-items:center;margin:0 auto 14px"><svg class="ic" style="width:28px;height:28px"><use href="#i-lock"/></svg></div>
+  <p class="bL">登录后查看 B 站历史</p>
+  <p class="bS" style="margin-top:8px">未登录门禁态占位 · 登录后为视频卡列表，空态文案「暂无B站历史」</p>
+  <button class="btn pri" data-go="#/login" style="margin-top:18px;width:auto;padding:0 28px;margin-left:auto;margin-right:auto">去登录</button>
+ </div>
+</section>
+
+<section class="screen no-bottom" id="s-bili-toview">
+ <div class="topbar"><button class="back" data-go="#/me" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>稍后再看</h1></div>
+ <div class="emptybox"><div class="eic"><svg class="ic" style="width:30px;height:30px"><use href="#i-bookmark"/></svg></div>
+  <p class="bL">稍后再看是空的</p><p class="bS" style="margin-top:8px">占位屏 · 空态示意（登录后为只读分页列表）</p></div>
+</section>
+
+<div id="mini">
+ <span class="thumb"><svg class="ic"><use href="#i-head"/></svg></span>
+ <span class="mt"><b>示意音频标题</b><i id="miniState">暂停中 · UP主 · P1（示意）</i><span class="prog" style="display:block"><i></i></span></span>
+ <button class="mbtn2" aria-label="下一集（示意占位）" data-toast="示意：下一集"><svg class="ic"><use href="#i-next"/></svg></button>
+ <button class="mbtn" id="miniPlay" aria-label="播放或暂停（示意）"><svg class="ic fill" id="miniPlayIcon"><use href="#i-play"/></svg></button>
+</div>
+
+<nav id="bottombar">
+ <button class="tab" data-tab="0" data-href="#/tab/search"><span class="pill"><svg class="ic"><use href="#i-search"/></svg></span><span>搜索</span></button>
+ <button class="tab" data-tab="1" data-href="#/tab/favorites"><span class="pill"><svg class="ic"><use href="#i-list"/></svg></span><span>收藏</span></button>
+ <button class="tab" data-tab="2" data-href="#/tab/history"><span class="pill"><svg class="ic"><use href="#i-history"/></svg></span><span>历史</span></button>
+ <button class="tab" data-tab="3" data-href="#/me"><span class="pill"><svg class="ic"><use href="#i-person"/></svg></span><span>我的</span></button>
+</nav>
+
+<div id="scrim"></div>
+
+<div class="sheet" id="sheet-step">
+ <div class="grab"></div><h2>前进 / 后退步长</h2><p class="sub">播放页快进或快退一次跳过的秒数。</p>
+ <div class="stepnum"><span id="stepBig">15</span><small>秒</small></div>
+ <input type="range" id="stepRange" min="5" max="60" step="5" value="15" aria-label="步长秒数" style="margin-top:10px">
+ <div class="chiprow2" id="stepChips">
+  <button class="fchip" data-step="5">5s</button><button class="fchip selc" data-step="15">15s</button><button class="fchip" data-step="30">30s</button><button class="fchip" data-step="60">60s</button>
+ </div>
+ <div class="sheetbtns"><button class="btn tonal" data-close>取消</button><button class="btn pri" id="stepApply">应用</button></div>
+</div>
+
+<div class="sheet" id="sheet-color">
+ <div class="grab"></div><h2>自定义主题色</h2><p class="sub">拖动选色，下方实时预览整套主题；应用后更新整个界面。</p>
+ <div class="pills3">
+  <span class="pv" id="pvMain" style="background:#e91e63;color:#fff">主色<br>#E91E63</span>
+  <span class="pv" id="pvCont" style="background:#f8bbd0;color:#880e4f">容器<br>#F8BBD0</span>
+  <span class="pv" id="pvAccent" style="background:#fce4ec;color:#880e4f">点缀<br>#FCE4EC</span>
+ </div>
+ <div class="plate" id="colorPlate"><span class="ring" id="plateRing" style="left:65%;top:35%"></span></div>
+ <div class="huebar" id="hueBar"><span class="hr" id="hueRing" style="left:92%"></span></div>
+ <div style="display:flex;gap:12px;align-items:flex-end;margin-top:16px">
+  <div style="flex:1"><label class="flabel">Hex</label><input class="field" id="hexInput" value="#E91E63" aria-label="Hex 色值"></div>
+  <span id="hexSample" style="width:36px;height:36px;border-radius:50%;background:#e91e63;border:2px solid var(--ov);margin-bottom:8px;flex:none"></span>
+ </div>
+ <p class="bS" id="hexErr" style="color:var(--err);display:none;margin-top:6px">格式应为 #RRGGBB</p>
+ <div class="sheetbtns"><button class="btn tonal" data-close>取消</button><button class="btn pri" id="colorApply">应用</button></div>
+</div>
+
+<div class="sheet" id="sheet-limit">
+ <div class="grab"></div><h2>缓存上限</h2><p class="sub">音频缓存上限；图片按上限四分之一自动配给，上限在启动时读取。</p>
+ <div id="limitOpts">
+  <button class="optrow" data-limit="1024"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">1024MB</span><span class="sub2" style="display:block">音频 1024MB · 图片 256MB</span></span></button>
+  <button class="optrow selc" data-limit="2048"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">2048MB</span><span class="sub2" style="display:block">音频 2048MB · 图片 512MB</span></span></button>
+  <button class="optrow" data-limit="3072"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">3072MB</span><span class="sub2" style="display:block">音频 3072MB · 图片 768MB</span></span></button>
+  <button class="optrow" data-limit="4096"><span class="radio"></span><span class="tx"><span class="bL" style="display:block">4096MB</span><span class="sub2" style="display:block">音频 4096MB · 图片 1024MB</span></span></button>
+ </div>
+</div>
+
+<div class="dialog" id="dlg-clear">
+ <h2>全部清空？</h2><p class="dbody">将清除音频 + 图片 + 字幕全部缓存，该操作不可撤销。</p>
+ <div class="dbtns"><button data-close>取消</button><button class="dng" id="clearConfirm">确认清空</button></div>
+</div>
+
+<div class="dialog" id="dlg-logout">
+ <h2>退出登录</h2><p class="dbody">将清除本机保存的登录凭证，需要重新登录。</p>
+ <div class="dbtns"><button data-close>取消</button><button class="dng" id="logoutConfirm">退出</button></div>
+</div>
+
+<div class="dialog" id="dlg-import">
+ <h2>确认导入</h2>
+ <div class="dbody"><span style="color:var(--err)">包含登录账号：导入后将覆盖当前登录</span>
+包含设置：导入后将覆盖当前设置
+导出时间：2026-12-20 21:30（示意）
+App 版本：1.0（示意）
+收藏夹/收藏：4 / 128
+BV 收藏/历史：128 / 56
+搜索历史/设置：20 / 12
+
+合并：备份与本地并存，重复项按备份更新。
+替换：先清空本地收藏夹、BV 收藏、播放历史与当前播放队列，再写入备份内容。</div>
+ <div class="dbtns"><button data-close>取消</button><button id="mergeBtn">合并导入</button><button class="dng" id="replaceBtn">替换导入</button></div>
+</div>
+
+<div class="dialog" id="dlg-replace">
+ <h2>替换导入？</h2><p class="dbody">将先清空本地收藏夹、BV 收藏、播放历史和当前播放队列，再写入备份内容；设置与登录信息按备份覆盖。此操作不可撤销。</p>
+ <div class="dbtns"><button data-close>取消</button><button class="dng" id="replaceConfirm">确认替换</button></div>
+</div>
+
+<div id="toast"></div>
+</div>
+
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+let toastT;
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2100);}
+const scrim=$("#scrim");
+function openLayer(el){$$(".sheet,.dialog").forEach(x=>x.classList.remove("show"));scrim.classList.add("show");el.classList.add("show");}
+function closeLayers(){scrim.classList.remove("show");$$(".sheet,.dialog").forEach(x=>x.classList.remove("show"));}
+scrim.addEventListener("click",closeLayers);
+$$("[data-close]").forEach(b=>b.addEventListener("click",closeLayers));
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeLayers();});
+const ROUTES={
+ "#/tab/search":{s:"s-search",tab:0},"#/tab/favorites":{s:"s-favorites",tab:1},"#/tab/history":{s:"s-history",tab:2},"#/me":{s:"s-me",tab:3},
+ "#/settings/appearance":{s:"s-appearance"}, "#/settings/playback":{s:"s-playback"}, "#/settings/storage":{s:"s-storage"},
+ "#/settings/general":{s:"s-general"}, "#/settings/about":{s:"s-about"},
+ "#/settings/playback/subtitle":{s:"s-subtitle"}, "#/settings/playback/cover":{s:"s-cover"},
+ "#/settings/playback/shuffle":{s:"s-shuffle"}, "#/settings/playback/quality":{s:"s-quality"},
+ "#/settings/playback/decoders":{s:"s-decoders"},
+ "#/general/image-format":{s:"s-imageformat"}, "#/general/home-keywords":{s:"s-homekeywords"}, "#/general/backup":{s:"s-backup"},
+ "#/login":{s:"s-login",mini:false},
+ "#/bili/favorites":{s:"s-bili-favorites"}, "#/bili/history":{s:"s-bili-history"},
+ "#/bili/toview":{s:"s-bili-toview"}, "#/bili/fav-detail":{s:"s-bili-favdetail"}
+};
+const scrollMap={};let curScreen=null;
+function applyRoute(){
+ let h=location.hash||"#/me";
+ const r=ROUTES[h]||ROUTES["#/me"];
+ if(curScreen)scrollMap[curScreen]=document.getElementById(curScreen).scrollTop;
+ $$(".screen").forEach(s=>s.classList.remove("active"));
+ const el=document.getElementById(r.s);el.classList.add("active");curScreen=r.s;
+ el.scrollTop=scrollMap[r.s]||0;
+ const bb=$("#bottombar"),mini=$("#mini");
+ if(r.tab!==undefined){bb.classList.add("show");mini.classList.add("show");mini.classList.remove("nobar");}
+ else{bb.classList.remove("show");if(r.mini===false){mini.classList.remove("show");}else{mini.classList.add("show");mini.classList.add("nobar");}}
+ $$(".tab").forEach(t=>t.classList.toggle("sel",r.tab!==undefined&&+t.dataset.tab===r.tab));
+ closeLayers();
+}
+window.addEventListener("hashchange",applyRoute);
+document.addEventListener("click",e=>{
+ const tb=e.target.closest("[data-href]");if(tb){location.hash=tb.dataset.href;return;}
+ const g=e.target.closest("[data-go]");if(g){location.hash=g.dataset.go;return;}
+ const ts=e.target.closest("[data-toast]");if(ts){toast(ts.dataset.toast);return;}
+});
+function segWire(id,cb){
+ const box=document.getElementById(id);if(!box)return;
+ box.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  $$("button",box).forEach(x=>x.classList.remove("sel"));b.classList.add("sel");cb&&cb(b.dataset.v||b.dataset.panel,b);});
+}
+$$(".swrow").forEach(row=>{
+ row.addEventListener("click",()=>{
+  if(row.classList.contains("dis"))return;
+  const sw=$(".switch",row);if(!sw)return;
+  sw.classList.toggle("on");sw.setAttribute("aria-checked",sw.classList.contains("on"));
+  if(row.id==="loopRow")syncShuffleVal();
+ });
+});
+function fmtVal(type,v){v=+v;
+ if(type==="pct")return v+"%"; if(type==="dp")return v+"dp";
+ if(type==="ratio")return (v/100).toFixed(2);
+ if(type==="ms"){const s=v/10;return s>0?"+"+s.toFixed(1).replace(/\.0$/,"")+"s":s<0?s.toFixed(1).replace(/\.0$/,"")+"s":"0s";}
+ return v;}
+$$("[data-slider] input[type=range]").forEach(inp=>{
+ const out=$(".sv",inp.closest("[data-slider]"));
+ const upd=()=>{out.textContent=fmtVal(inp.dataset.fmt,inp.value);};
+ inp.addEventListener("input",upd);upd();
+});
+let darkSun=false;
+$("#darkToggle").addEventListener("click",()=>{
+ darkSun=!darkSun;
+ $("#darkIcon").innerHTML='<svg class="ic"><use href="#i-'+(darkSun?"sun":"moon")+'"/></svg>';
+ toast("固定深色示意：仅切换图标反馈");
+});
+let loggedIn=false;
+function setLoggedIn(on,user){
+ loggedIn=on;
+ const av=$("#avatarBox"),nick=$("#nickTxt"),sub=$("#subTxt"),dur=$("#durTxt"),card=$("#accountCard");
+ $$("[data-qv]").forEach(q=>q.textContent=on?"":"未登录");
+ if(on){
+  av.classList.add("logged");av.textContent=(user||"示").slice(0,1);
+  nick.textContent=user||"示意用户";sub.textContent="UID 123456789";
+  dur.innerHTML='已累计听视频 <b>128</b> 小时（示意）';
+  card.className="account-card in";card.textContent="退出登录（"+(user||"示意用户")+"）";
+ }else{
+  av.classList.remove("logged");av.innerHTML='<svg class="ic"><use href="#i-person"/></svg>';
+  nick.textContent="未登录";sub.textContent="登录后同步你的收藏与历史";
+  dur.textContent="开始收听，积累你的收听时长";
+  card.className="account-card out";card.textContent="登录哔哩哔哩账号";
+ }
+}
+function fakeLogin(){setLoggedIn(true,"示意用户");toast("示意：已登录（未做真实登录）");location.hash="#/me";}
+$("#avatarRow").addEventListener("click",()=>{if(!loggedIn)location.hash="#/login";});
+$("#accountCard").addEventListener("click",()=>{if(loggedIn)openLayer($("#dlg-logout"));else location.hash="#/login";});
+$("#logoutConfirm").addEventListener("click",()=>{closeLayers();setLoggedIn(false);toast("示意：已退出登录");});
+let playing=false;
+$("#miniPlay").addEventListener("click",e=>{
+ e.stopPropagation();playing=!playing;
+ $("#miniPlayIcon").innerHTML='<use href="#i-'+(playing?"pause":"play")+'"/>';
+ $("#miniState").textContent=(playing?"播放中 · ":"暂停中 · ")+"UP主 · P1（示意）";
+});
+$("#mini").addEventListener("click",()=>toast("示意：不进入播放页"));
+let appMode="跟随系统",appStyle="深灰",appTheme="默认";
+function syncMeAppearance(){
+ const themeShort=appTheme==="默认"?"默认粉":appTheme==="跟随系统"?"跟随系统":"自定义";
+ $("#meAppSub").textContent=appMode+" · "+themeShort;
+}
+segWire("modeSeg",v=>{
+ appMode=v;syncMeAppearance();
+ $("#styleCards").classList.toggle("disabledgrp",v==="浅色");
+ toast("深色模式："+v+"（高亮示意，不换肤）");
+});
+$$("#styleCards .stylecard").forEach(c=>c.addEventListener("click",()=>{
+ if($("#styleCards").classList.contains("disabledgrp"))return;
+ $$("#styleCards .stylecard").forEach(x=>x.classList.remove("selc"));c.classList.add("selc");appStyle=c.dataset.style;
+}));
+$$("#themeCards .themecard").forEach(c=>c.addEventListener("click",()=>{
+ $$("#themeCards .themecard").forEach(x=>x.classList.remove("selc"));c.classList.add("selc");
+ appTheme=c.dataset.theme;syncMeAppearance();
+ if(appTheme==="自定义")openLayer($("#sheet-color"));
+}));
+const plate=$("#colorPlate"),hueBar=$("#hueBar");
+let hue=330,sat=85,val=91;
+function hsvToHex(h,s,v){s/=100;v/=100;const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;let r,g,b;
+ if(h<60){r=c;g=x;b=0}else if(h<120){r=x;g=c;b=0}else if(h<180){r=0;g=c;b=x}else if(h<240){r=0;g=x;b=c}else if(h<300){r=x;g=0;b=c}else{r=c;g=0;b=x}
+ const to=n=>Math.round((n+m)*255).toString(16).padStart(2,"0").toUpperCase();return "#"+to(r)+to(g)+to(b);}
+function lightHex(hex,f){
+ let r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+ const t=f>0?255:0,p=Math.abs(f);r=Math.round(r+(t-r)*p);g=Math.round(g+(t-g)*p);b=Math.round(b+(t-b)*p);
+ const to=n=>n.toString(16).padStart(2,"0").toUpperCase();return "#"+to(r)+to(g)+to(b);}
+function syncColorUI(fromHex){
+ let hex=fromHex?fromHex.toUpperCase():hsvToHex(hue,sat,val);
+ $("#hexInput").value=hex;$("#hexSample").style.background=hex;
+ const cont=lightHex(hex,.72),acc=lightHex(hex,.9);
+ const pm=$("#pvMain"),pc=$("#pvCont"),pa=$("#pvAccent");
+ pm.style.background=hex;pm.style.color="#fff";pm.innerHTML="主色<br>"+hex;
+ pc.style.background=cont;pc.innerHTML="容器<br>"+cont;
+ pa.style.background=acc;pa.innerHTML="点缀<br>"+acc;
+ $("#hexErr").style.display=/^#[0-9A-F]{6}$/i.test(hex)?"none":"block";
+ return hex;
+}
+function platePick(e){
+ const r=plate.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+ x=Math.min(1,Math.max(0,x));y=Math.min(1,Math.max(0,y));
+ sat=Math.round(x*100);val=Math.round((1-y)*100);
+ const ring=$("#plateRing");ring.style.left=(x*100)+"%";ring.style.top=(y*100)+"%";
+ const hex=syncColorUI();ring.style.background=hex;
+}
+let plateDrag=false;
+plate.addEventListener("pointerdown",e=>{plateDrag=true;plate.setPointerCapture(e.pointerId);platePick(e);});
+plate.addEventListener("pointermove",e=>{if(plateDrag)platePick(e);});
+plate.addEventListener("pointerup",()=>plateDrag=false);
+let hueDrag=false;
+function huePick(e){
+ const r=hueBar.getBoundingClientRect();let x=(e.clientX-r.left)/r.width;x=Math.min(1,Math.max(0,x));
+ hue=Math.round(x*359);const ring=$("#hueRing");ring.style.left=(x*100)+"%";ring.style.background=hsvToHex(hue,sat,val);
+ syncColorUI();
+}
+hueBar.addEventListener("pointerdown",e=>{hueDrag=true;hueBar.setPointerCapture(e.pointerId);huePick(e);});
+hueBar.addEventListener("pointermove",e=>{if(hueDrag)huePick(e);});
+hueBar.addEventListener("pointerup",()=>hueDrag=false);
+$("#hexInput").addEventListener("input",e=>{
+ const v=e.target.value.trim();
+ if(/^#[0-9A-F]{6}$/i.test(v)){syncColorUI(v);$("#plateRing").style.background=v;}
+ else{$("#hexErr").style.display="block";}
+});
+$("#colorApply").addEventListener("click",()=>{
+ const hex=$("#hexInput").value.trim().toUpperCase();
+ if(!/^#[0-9A-F]{6}$/.test(hex)){$("#hexErr").style.display="block";return;}
+ $("#customHex").textContent=hex;$("#customDot").style.background=hex;
+ closeLayers();toast("示意：主题色已应用 "+hex);
+});
+syncColorUI();
+let stepSec=15;
+function syncStepUI(){
+ $("#stepBig").textContent=stepSec;$("#stepRange").value=stepSec;$("#stepVal").textContent=stepSec+"s";
+ $$("#stepChips .fchip").forEach(c=>c.classList.toggle("selc",+c.dataset.step===stepSec));
+ syncMePlaySub();
+}
+$("#stepRow").addEventListener("click",()=>{syncStepUI();openLayer($("#sheet-step"));});
+$("#stepRange").addEventListener("input",e=>{stepSec=+e.target.value;$("#stepBig").textContent=stepSec;
+ $$("#stepChips .fchip").forEach(c=>c.classList.toggle("selc",+c.dataset.step===stepSec));});
+$$("#stepChips .fchip").forEach(c=>c.addEventListener("click",()=>{stepSec=+c.dataset.step;$("#stepRange").value=stepSec;$("#stepBig").textContent=stepSec;
+ $$("#stepChips .fchip").forEach(x=>x.classList.toggle("selc",x===c));}));
+$("#stepApply").addEventListener("click",()=>{syncStepUI();closeLayers();toast("步长已应用："+stepSec+"s");});
+let notifOn=true;
+$("#notifRow").addEventListener("click",()=>{
+ notifOn=!notifOn;
+ $("#notifVal").textContent=notifOn?"已开启":"已关闭";
+ $("#notifSub").textContent=notifOn?"开启时「通知栏和锁屏可暂停、切歌，耳机线控可用」":"关闭时「通知栏和锁屏不会显示播放控制，点击去系统设置」";
+ toast(notifOn?"示意：已开启通知栏控制":"示意：不跳转系统设置");
+});
+const SUBMODES={
+ "完整":["完整 · 效果全开","字幕平滑滚动，正在唱的字逐个点亮。最费电，适合插着电或不在乎耗电的时候用。"],
+ "均衡":["均衡 · 日常推荐","字幕照样平滑滚动，只是不逐字点亮。效果和省电折中，平时用这个就行。"],
+ "省电":["省电 · 最省电","没有滚动动画，切行直接闪现，也不逐字点亮。适合长时间听、或电量吃紧的时候用。"]
+};
+let subMode="完整";
+segWire("subModeSeg",v=>{
+ subMode=v;$("#subModeTitle").textContent=SUBMODES[v][0];$("#subModeBody").textContent=SUBMODES[v][1];
+ $("#pbSubVal").textContent=v;syncMePlaySub();
+ const sweep=$("#sweepGroup");const sweepOff=v!=="完整";
+ sweep.classList.toggle("disabledgrp",sweepOff);
+ $$("#sweepGroup input[type=range], #sweepGroup button").forEach(el=>el.disabled=sweepOff);
+ const grad=$("#gradRow");const save=v==="省电";
+ grad.classList.toggle("dis",save);
+ $("#gradSub").textContent=save?"省电下固定渐变过渡":"开：由近到远顺滑变小变暗；关：只有最亮和最暗两档";
+});
+segWire("sweepSeg",v=>toast("扫光："+v));
+function syncMePlaySub(){
+ $("#mePlaySub").textContent="步长 "+stepSec+"s · 字幕"+subMode+" · "+($("#pbQualVal").textContent||"132K");
+}
+let coverMode="bv",singleP=true;
+function syncCover(){
+ $$("#coverRadios .row").forEach(r=>r.classList.toggle("selrow",r.dataset.cover===coverMode));
+ const isFrame=coverMode==="frame";
+ $("#singlePRow").style.display=isFrame?"block":"none";
+ $$(".coverprev").forEach(p=>{
+  const on=(isFrame&&p.dataset.prev==="frame")||(!isFrame&&p.dataset.prev==="bv");
+  p.querySelector("p").style.color=on?"var(--pri)":"";p.querySelector("p").style.fontWeight=on?"600":"";
+  p.firstElementChild.style.borderColor=on?"var(--pri)":"transparent";
+ });
+ $("#coverPrevTip").textContent=isFrame?(singleP?"当前：多 P 按分 P 展示首帧，单 P 仍用 BV 封面":"当前：多 P 按分 P 展示首帧，单 P 也优先用首帧"):"当前：所有分 P 共用同一张稿件封面";
+ $("#pbCoverVal").textContent=isFrame?"BV 首帧":"BV 封面";
+}
+$$("#coverRadios .row").forEach(r=>r.addEventListener("click",()=>{coverMode=r.dataset.cover;syncCover();}));
+$("#singlePRow .swrow").addEventListener("click",e=>{setTimeout(()=>{singleP=$(".switch",e.currentTarget).classList.contains("on");syncCover();},0);});
+syncCover();
+let shufKind="洗牌";
+function syncShuffleVal(){
+ const loop=$("#loopRow .switch").classList.contains("on");
+ $("#pbShufVal").textContent=shufKind==="纯随机"?"纯随机 · 无限续播":(loop?"洗牌 · 播完循环":"洗牌 · 播完停止");
+}
+$$("#shuffleRadios .row").forEach(r=>r.addEventListener("click",()=>{
+ $$("#shuffleRadios .row").forEach(x=>x.classList.remove("selrow"));r.classList.add("selrow");
+ shufKind=r.dataset.shuf;syncShuffleVal();
+}));
+syncShuffleVal();
+$$("#qualityList .row").forEach(r=>r.addEventListener("click",()=>{
+ $$("#qualityList .row").forEach(x=>x.classList.remove("selrow"));r.classList.add("selrow");
+ $("#pbQualVal").textContent=r.dataset.short;syncMePlaySub();
+}));
+let cacheLimitMB=2048;
+const useState={audio:522,img:50,sub:18};
+function limLabel(mb){return mb>=1024?(mb/1024)+"GB":mb+"MB";}
+function syncStorage(){
+ const total=useState.audio+useState.img+useState.sub;
+ $("#totalUse").textContent=total+" MB";
+ $("#legAudio").textContent=useState.audio+" MB";$("#legImg").textContent=useState.img+" MB";$("#legSub").textContent=useState.sub+" MB";
+ const lim=cacheLimitMB;
+ $("#barAudio").style.width=Math.min(100,useState.audio/lim*100)+"%";
+ $("#barImg").style.width=Math.min(100,useState.img/lim*100)+"%";
+ $("#barSub").style.width=Math.max(useState.sub?1:0,Math.min(100,useState.sub/lim*100))+"%";
+ $("#limitLine").textContent="上限 音频 "+limLabel(lim)+" / 图片 "+limLabel(lim/4);
+ $("#limitVal").textContent=limLabel(lim);
+ $("#clAudioVal").textContent=useState.audio+" MB / "+limLabel(lim);
+ $("#clImgVal").textContent=useState.img+" MB";
+ $("#clSubVal").textContent=useState.sub+" MB（约 "+Math.round(useState.sub/3)+" 集）";
+ $("#meStoreSub").textContent="已用 "+total+" MB · 上限 "+limLabel(lim);
+ $("#meCacheVal").textContent=total+" MB";
+}
+$("#storageRefresh").addEventListener("click",e=>{const b=e.currentTarget;b.classList.remove("spinning");void b.offsetWidth;b.classList.add("spinning");setTimeout(()=>b.classList.remove("spinning"),750);toast("示意：已刷新用量");});
+$$("[data-clean]").forEach(b=>b.addEventListener("click",()=>{
+ const k=b.dataset.clean;useState[k]=0;syncStorage();toast("示意：已清理");
+}));
+$("#limitRow").addEventListener("click",()=>openLayer($("#sheet-limit")));
+$$("#limitOpts .optrow").forEach(o=>o.addEventListener("click",()=>{
+ $$("#limitOpts .optrow").forEach(x=>x.classList.remove("selc"));o.classList.add("selc");
+ cacheLimitMB=+o.dataset.limit;syncStorage();closeLayers();toast("缓存上限："+limLabel(cacheLimitMB)+"（示意，重启生效）");
+}));
+$("#clearAllRow").addEventListener("click",()=>openLayer($("#dlg-clear")));
+$("#clearConfirm").addEventListener("click",()=>{useState.audio=0;useState.img=0;useState.sub=0;syncStorage();closeLayers();toast("示意：缓存已清空");});
+syncStorage();
+const FMT={
+ avif:{t:"AOM 于 2019 年定稿，编码基于 AV1 视频的帧内编码。体积为三者最小，同样一张 B 站封面约为 JPEG 的三分之一。解码需要 AV1 解码能力：Android 12 起系统支持 AVIF；骁龙 8 Gen1/Gen2 起、天玑 1000/8000/9000 系、Exynos 2100 起、Tensor G2 起等 SoC 提供硬件解码，其余机型由 CPU 软解。",l:"约 80KB（JPEG 的约 38%）",f:38,name:"AVIF"},
+ webp:{t:"Google 于 2010 年发布，编码沿用 VP8/VP9 路线。体积居中，同样封面约为 JPEG 的一半。解码要求低，Android 4.2 起完整支持透明与无损，覆盖机型极广，在本 App 支持的 Android 10+ 上均可显示。压缩率介于 AVIF 与 JPEG 之间。",l:"约 120KB（JPEG 的约 57%）",f:57,name:"WebP"},
+ jpeg:{t:"1992 年定稿的标准，采用 DCT 分块有损压缩，是 B 站最早使用的封面格式。体积为三者最大，同样封面约为 AVIF 的 2-3 倍。解码门槛为三者最低、兼容性最强，所有 Android 机型均可显示。",l:"约 210KB（基准 100%）",f:100,name:"JPEG"}
+};
+$$("#fmtCards .fmtcard").forEach(c=>c.addEventListener("click",()=>{
+ $$("#fmtCards .fmtcard").forEach(x=>x.classList.remove("selc"));c.classList.add("selc");
+ const d=FMT[c.dataset.fmtk];$("#fmtDetail").textContent=d.t;$("#fmtSizeLabel").textContent=d.l;$("#fmtVol").style.width=d.f+"%";
+ $("#genFmtVal").textContent=d.name;
+ $("#meGenSub").textContent=d.name+" · "+keywords.length+"个推荐词";
+}));
+let keywords=["鬼畜","播客","Lo-Fi"];
+let kwSaved=[...keywords];
+const kwChips=$("#kwChips");
+function renderKw(){
+ kwChips.innerHTML="";
+ keywords.forEach((w,i)=>{
+  const chip=document.createElement("span");chip.className="kchip";
+  chip.innerHTML=w+'<button aria-label="删除词条"><svg class="ic"><use href="#i-close"/></svg></button>';
+  $("button",chip).addEventListener("click",()=>{
+   if(keywords.length<=1){toast("至少保留一个推荐词");return;}
+   keywords.splice(i,1);renderKw();syncKwDirty();
+  });
+  kwChips.appendChild(chip);
+ });
+ $("#kwTitle").textContent="当前推荐词（"+keywords.length+"）";
+ $("#kwEmpty").style.display=keywords.length?"none":"block";
+}
+function syncKwDirty(){$("#kwSaveBtn").disabled=JSON.stringify(keywords)===JSON.stringify(kwSaved);}
+$("#kwInput").addEventListener("input",e=>{$("#kwAddBtn").disabled=!e.target.value.trim();});
+$("#kwAddBtn").addEventListener("click",()=>{
+ const v=$("#kwInput").value.trim();if(!v)return;
+ keywords.push(v);$("#kwInput").value="";$("#kwAddBtn").disabled=true;renderKw();syncKwDirty();
+});
+$("#kwInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("#kwAddBtn").disabled)$("#kwAddBtn").click();});
+$("#kwSaveBtn").addEventListener("click",()=>{
+ kwSaved=[...keywords];syncKwDirty();
+ $("#genKwVal").textContent=keywords.length+"个";
+ $("#meGenSub").textContent=$("#genFmtVal").textContent+" · "+keywords.length+"个推荐词";
+ toast("已保存（示意）");location.hash="#/settings/general";
+});
+renderKw();syncKwDirty();
+$("#exportBtn").addEventListener("click",()=>{
+ const box=$("#exportBusy");box.style.display="block";
+ setTimeout(()=>{box.style.display="none";toast("示意：备份已导出");},1200);
+});
+$("#importBtn").addEventListener("click",()=>openLayer($("#dlg-import")));
+$("#mergeBtn").addEventListener("click",()=>{closeLayers();toast("示意：已合并导入");});
+$("#replaceBtn").addEventListener("click",()=>openLayer($("#dlg-replace")));
+$("#replaceConfirm").addEventListener("click",()=>{closeLayers();toast("示意：已替换导入");});
+let checking=false;
+$("#checkUpdateRow").addEventListener("click",()=>{
+ if(checking)return;checking=true;
+ $("#checkUpdateSub").textContent="正在检查…";
+ setTimeout(()=>{checking=false;$("#checkUpdateSub").textContent="最近检查：今天 "+new Date().toTimeString().slice(0,5)+"（示意）";toast("示意：已是最新版本");},900);
+});
+function decRefresh(btn){
+ if(btn){btn.classList.remove("spinning");void btn.offsetWidth;btn.classList.add("spinning");setTimeout(()=>btn.classList.remove("spinning"),750);}
+ toast("示意：已重新读取本机解码器");
+}
+$("#decRefreshTop").addEventListener("click",e=>decRefresh(e.currentTarget));
+$("#decRefreshBottom").addEventListener("click",()=>decRefresh(null));
+function setQrPattern(){
+ const g=$("#qrGrid");let seed=7;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+ let html="";
+ for(let i=0;i<81;i++){const edge=(i<9||i>=72||i%9===0||i%9===8);
+  html+='<i class="'+(edge||rnd()>.5?"b":"")+'"></i>';}
+ g.innerHTML=html;
+}
+setQrPattern();
+segWire("loginSeg",v=>{
+ $$(".lpanel").forEach(p=>p.style.display="none");
+ document.getElementById("panel-"+v).style.display="block";
+});
+$("#qrRefresh").addEventListener("click",()=>{setQrPattern();toast("示意：二维码已刷新");});
+let smsTimer=null;
+$("#smsGet").addEventListener("click",()=>{
+ const btn=$("#smsGet");if(btn.disabled)return;
+ let s=60;btn.disabled=true;btn.textContent="发送中";
+ setTimeout(()=>{btn.textContent=s+"s 后重发";
+  smsTimer=setInterval(()=>{s--;if(s<=0){clearInterval(smsTimer);btn.disabled=false;btn.textContent="获取验证码";}else btn.textContent=s+"s 后重发";},1000);
+ },600);
+});
+$("#smsLogin").addEventListener("click",()=>{
+ $("#smsErr").style.display=$("#smsCode").value.trim()?"none":"flex";
+ if($("#smsCode").value.trim())fakeLogin();
+});
+$("#pwdEye").addEventListener("click",()=>{
+ const inp=$("#pwdInput");inp.type=inp.type==="password"?"text":"password";
+});
+$("#pwdLogin").addEventListener("click",()=>{
+ const ok=$("#pwdAccount").value.trim()&&$("#pwdInput").value.trim();
+ $("#pwdErr").style.display=ok?"none":"flex";
+ if(ok)fakeLogin();
+});
+$("#cookiePaste").addEventListener("click",()=>{
+ $("#cookieInput").value="SESSDATA=示意值; bili_jct=示意值; DedeUserID=123456789";
+ toast("示意：已粘贴示例 Cookie");
+});
+$("#cookieSave").addEventListener("click",()=>{
+ if(!$("#cookieInput").value.includes("SESSDATA")){toast("Cookie 似乎不完整（示意）");return;}
+ fakeLogin();
+});
+if(!location.hash)history.replaceState(null,"","#/me");
+applyRoute();
+</script>
+</body>
+</html>
