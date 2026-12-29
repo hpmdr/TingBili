@@ -144,29 +144,15 @@ private fun MiniPlayerBarContent(
     bottomFlush: Boolean = false,
     onBarHeightPxChanged: (Int) -> Unit = {},
 ) {
-    // 格式按曲目快照：切格式不重载正在播的封面只对后续请求生效切歌/切章才用新格式
-    val imageFormat = rememberPinnedImageFormat(trackKey)
-    val coverDisplayMode = LocalCoverDisplayMode.current
-    val singlePartUsesBvCover = LocalSinglePartUsesBvCover.current
-    // 槽位每 500ms 跟进度重组一次：URL 与文案缓存，不重复拼串
-    val coverUrl = remember(track, coverDisplayMode, singlePartUsesBvCover, imageFormat) {
-        track.playbackCover(coverDisplayMode, singlePartUsesBvCover)
-            .biliImage(BiliImageVariant.ListThumb, imageFormat)
-    }
-    val title = remember(track) {
-        track.videoTitle?.takeIf { it.isNotBlank() } ?: track.title.ifBlank { track.bvid }
-    }
+    // 封面/文案/进度口径全走下方共享 helper（横屏贴边坨与条共用同一份，禁止两份口径）
+    val coverUrl = rememberMiniCoverUrl(track, trackKey)
+    val title = remember(track) { miniPlayerTitle(track) }
     // 副标题=当前歌曲：`03 · 章节名`（队列序号口径；主标题仍是合集名，回答“在听哪本书”）
     val showQueueNumber = LocalShowQueueNumber.current
     val subtitle = remember(track, queueIndex, showQueueNumber) {
-        if (queueIndex >= 0) track.queueLabel(queueIndex, showQueueNumber)
-        else track.title.ifBlank { track.bvid }
+        miniPlayerSubtitle(track, queueIndex, showQueueNumber)
     }
-    val progress = if (durationMs > 0L) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val progress = miniPlayerProgress(positionMs, durationMs)
     val timeText = remember(positionMs, durationMs) {
         if (durationMs > 0L) "${formatDurationMs(positionMs)} / ${formatDurationMs(durationMs)}" else null
     }
@@ -335,6 +321,36 @@ private fun MiniPlayerBarContent(
                 drawStopIndicator = {},
             )
         }
+    }
+}
+
+// ---- 坨/条共享口径（唯一来源：横屏贴边坨直接复用，竖屏条行为不变） ----
+
+/** 进度比例：[durationMs]<=0 时为 0，否则钳制 0..1。 */
+internal fun miniPlayerProgress(positionMs: Long, durationMs: Long): Float =
+    if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+/** 主标题：合集名优先，空回章节名，再空回 bvid。 */
+internal fun miniPlayerTitle(track: Track): String =
+    track.videoTitle?.takeIf { it.isNotBlank() } ?: track.title.ifBlank { track.bvid }
+
+/** 副标题/章节口径：有队列序号走 `queueLabel`，否则章节名（坨语义标签同用此口径）。 */
+internal fun miniPlayerSubtitle(track: Track, queueIndex: Int, showQueueNumber: Boolean): String =
+    if (queueIndex >= 0) track.queueLabel(queueIndex, showQueueNumber)
+    else track.title.ifBlank { track.bvid }
+
+/**
+ * 封面 URL（条与坨同一口径）：格式按曲目快照，切格式只对后续请求生效；
+ * 封面来源/单P 模式读壳层注入值。槽位每 500ms 跟进度重组时 URL 缓存不重复拼串。
+ */
+@Composable
+internal fun rememberMiniCoverUrl(track: Track, trackKey: String): String {
+    val imageFormat = rememberPinnedImageFormat(trackKey)
+    val coverDisplayMode = LocalCoverDisplayMode.current
+    val singlePartUsesBvCover = LocalSinglePartUsesBvCover.current
+    return remember(track, coverDisplayMode, singlePartUsesBvCover, imageFormat) {
+        track.playbackCover(coverDisplayMode, singlePartUsesBvCover)
+            .biliImage(BiliImageVariant.ListThumb, imageFormat)
     }
 }
 

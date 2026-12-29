@@ -53,6 +53,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +69,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 import kotlinx.coroutines.launch
+
+/**
+ * 页内浮层（[SheetOverlayHost]）模态计数：>0 表示有同窗模态在场。
+ * 由壳根提供共享实例（见 MainTabsScaffold），浮层组合时 +1、dispose 时 -1（DisposableEffect，
+ * 防组合取消泄漏）；横屏贴边坨等壳层兄弟节点以此收起并禁交互。
+ * 独立窗口 Dialog/ModalBottomSheet 不走此计数——它们自带窗口层级天然压在宿主之上，无需处理。
+ */
+val LocalSheetOverlayCount = compositionLocalOf { mutableIntStateOf(0) }
 
 /** 底部表顶部圆角（Shape Scale 仅定义全圆角，底边保持直角）。 */
 private val SHEET_TOP_SHAPE = RoundedCornerShape(
@@ -126,6 +136,12 @@ fun SheetOverlayHost(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler { onDismiss() }
+    // 模态计数 +1/-1 成对（DisposableEffect 防取消泄漏）：壳层兄弟节点（如横屏坨）据此禁交互
+    val sheetOverlayCounter = LocalSheetOverlayCount.current
+    DisposableEffect(sheetOverlayCounter) {
+        sheetOverlayCounter.intValue++
+        onDispose { sheetOverlayCounter.intValue-- }
+    }
     val slideY = remember { Animatable(1200f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) {

@@ -30,10 +30,14 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +57,7 @@ import cn.debubu.tingbili.core.data.update.UpdateChecker
 import cn.debubu.tingbili.core.ui.BaseMiniPlayerClearance
 import cn.debubu.tingbili.core.ui.LocalMiniPlayerClearance
 import cn.debubu.tingbili.core.ui.component.DarkModeToggleButton
+import cn.debubu.tingbili.core.ui.component.LocalSheetOverlayCount
 import cn.debubu.tingbili.core.ui.component.UpdateAvailableDialog
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
@@ -124,14 +129,24 @@ fun MainTabsScaffold(
     }
     val showMiniPlayer = !onPlayerOrLogin && !playerBelowTop
 
-    // mini 条避让高度：基准随 fontScale 放大，同时取 mini 条实测高度（大字体换行/宽屏卡片更准）。
-    // 手机条贴底栏/安全区，额外留 0；宽屏浮动卡片自带 16dp bottom padding，一并算入。
+    // 横屏贴边坨状态 hoist 到壳根（仅位置比例+展开态，禁在此 collect 播放进度——叶子自订）：
+    // rememberSaveable 会话内记忆（旋转/折叠按比例恢复），不落 DataStore/Room（冷启动回默认位）。
+    // 条件卸载（showMiniPlayer 假）不丢状态；切页签/切 destination 自动收坨（位置不变）。
+    var blobFractionY by rememberSaveable { mutableFloatStateOf(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y) }
+    var blobExpanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(destination, currentPage) { blobExpanded = false }
+    // 页内模态浮层计数共享实例：SheetOverlayHost 组合时增、dispose 减，坨叶子据此禁交互
+    val sheetOverlayCounter = remember { mutableIntStateOf(0) }
+
+    // mini 条避让高度：基准随 fontScale 放大，同时取 mini 条实测高度（大字体换行更准）。
+    // 竖屏底栏分支原公式原样不动；轨形态贴边坨无布局预留，clearance 归 0
+    // （SettingsSplitShell 容器 padding 自动归零，无曲目时不再多垫 ≥76dp——预期行为变化）。
     var miniBarHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val baseClearance = BaseMiniPlayerClearance * maxOf(1f, density.fontScale)
-    val measuredClearance = with(density) { miniBarHeightPx.toDp() } +
-        if (layoutType == NavigationSuiteType.NavigationBar) 0.dp else 16.dp
-    val miniPlayerClearance = maxOf(baseClearance, measuredClearance)
+    val measuredClearance = with(density) { miniBarHeightPx.toDp() }
+    val miniPlayerClearance =
+        if (layoutType == NavigationSuiteType.NavigationBar) maxOf(baseClearance, measuredClearance) else 0.dp
     val onMiniBarHeightChanged: (Int) -> Unit = { miniBarHeightPx = it }
 
     // 宽屏导航轨会自己避让起始侧挖孔/系统栏；内容区只需补上结束侧与底部安全区。
@@ -141,7 +156,10 @@ fun MainTabsScaffold(
         .union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
 
-    CompositionLocalProvider(LocalMiniPlayerClearance provides miniPlayerClearance) {
+    CompositionLocalProvider(
+        LocalMiniPlayerClearance provides miniPlayerClearance,
+        LocalSheetOverlayCount provides sheetOverlayCounter,
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         NavigationSuiteScaffold(
         modifier = Modifier
@@ -216,8 +234,8 @@ fun MainTabsScaffold(
                 mainViewModel = viewModel,
                 modifier = Modifier.fillMaxSize(),
             )
-            // 悬浮 mini 条：盖在列表上、不占位，列表从它后面滚过。
-            // 手机底栏模式铺满宽度贴底栏上沿；宽屏模式右下 320dp 卡片。
+            // 悬浮 mini：盖在列表上、不占位，列表从它后面（坨足迹外直达）滚过。
+            // 手机底栏模式铺满宽度贴底栏上沿；宽屏轨模式右缘贴边坨（E1）。
             if (showMiniPlayer) {
                 when (layoutType) {
                     NavigationSuiteType.NavigationBar -> MiniPlayerOverlay(
@@ -228,14 +246,17 @@ fun MainTabsScaffold(
                             .fillMaxWidth(),
                         onBarHeightPxChanged = onMiniBarHeightChanged,
                     )
-                    else -> TabletMiniPlayer(
+                    // 轨形态（Medium+）：贴边坨（内容 Box 内 NavHost 的兄弟节点，足迹外滚动直达右栏）。
+                    // 位置/展开态已 hoist 到壳根；onBarHeightPxChanged 不再需要（轨形态 clearance 归 0，
+                    // 竖屏分支仍走 MiniPlayerOverlay 原路径逐字节不变）。
+                    else -> LandscapeMiniPlayer(
                         viewModel = viewModel,
                         navController = navController,
-                        onBarHeightPxChanged = onMiniBarHeightChanged,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp)
-                            .width(320.dp),
+                        fractionY = blobFractionY,
+                        onFractionYChange = { blobFractionY = it },
+                        expanded = blobExpanded,
+                        onExpandedChange = { blobExpanded = it },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -306,32 +327,3 @@ fun UpdatePromptSlot(viewModel: MainViewModel) {
     )
 }
 
-/**
- * 平板/大屏壳里的 mini 播放条：自己订阅 player.state（播放中 500ms tick），
- * 让 2Hz 失效只发生在这个子组件的重组范围内，而不是整棵 NavHost（REVIEW_REPORT B-03 / R1）。
- */
-@Composable
-private fun TabletMiniPlayer(
-    viewModel: MainViewModel,
-    navController: NavHostController,
-    modifier: Modifier = Modifier,
-    onBarHeightPxChanged: (Int) -> Unit = {},
-) {
-    val playerManager = viewModel.playerManager
-    val state by playerManager.state.collectAsStateWithLifecycle()
-    val track = state.currentTrack ?: return
-    ImageFormatScope(viewModel) {
-        MiniPlayerBar(
-            track = track,
-            queueIndex = state.currentIndex,
-            isPlaying = state.isPlaying,
-            isLoading = state.isLoading,
-            onToggle = { playerManager.toggle() },
-            onOpen = { navController.navigateToPlayer() },
-            modifier = modifier,
-            positionMs = state.positionMs,
-            durationMs = state.durationMs,
-            onBarHeightPxChanged = onBarHeightPxChanged,
-        )
-    }
-}

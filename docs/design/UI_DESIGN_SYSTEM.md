@@ -308,7 +308,7 @@
 - **双栏不双份顶栏**：页级顶栏跨栏或每栏仅 `PaneHeader`；设置工作区左栏无顶栏。**「我的+设置」域以常驻分栏壳为此条的实现形**（2026-12-28 A 档修订，见 §5.2 同名条目）：左栏恒定三段、右 pane 以 `PaneHeader`（48dp / H 40dp + 1dp 分隔、无返回箭头）承接目的地、概览为右 pane 占位详情（四宫格在其顶部快捷区）；**本条 supersede §5.2 旧表述「子页左栏只 5 分类」「右栏保留子页紧凑顶栏」及 REPAIR_PLAN §2.1 规则 5、§7 阶段 2 的 popUpTo 手法**（SPLIT_REVIEW §8 S1–S4），双栏切分类为壳内右 pane 替换、不再 popUpTo 工作区根。数值口径不变：左 232/320/360dp、600/840/480 断点、1.3/1.5 分工。实施留痕（待验证）见 `docs/design/MINE_SETTINGS_SPLIT_REVIEW.md` §9——构建/单测/lint 待 gate 复跑、真机 §5.6 八条断言待 device-tester，未通过前不得当作已验收口径。
 - **窗口判定单点**：页面只消费 `LocalWindowLayout` / `BoxWithConstraints` 容器约束，不读方向/设备类型；断点常量集中纯函数并单测。
 - **空态/错误/加载**：每个窗格独立处理，不因右栏加载影响左栏（反之亦然）。
-- **mini 播放条**：`MiniPlayerClearance` 动态下发；双栏时右栏/滚动容器底部避让；宽屏左下/右下浮动卡 320dp（现有 `TabletMiniPlayer`）不遮主行动；点击进播放页，不形成"播放页→二级页→mini→播放页"环（现有 `playerBelowTop` 规则保留）。**H 紧凑视频详情右栏例外（2026-12-27 裁决）**：浮动卡与右栏高度重叠不能只靠内容 padding 躲避，右栏列表容器底部按 `MiniPlayerClearance` 预留（详见 `ADAPTIVE_REFLOW_PLAN.md` §3 页 28 / §9）；L/XL 保持内容 padding 避让以保留密度。
+- **mini 播放条**：`MiniPlayerClearance` 竖屏动态下发、双栏滚动容器底部避让（口径不变）；横屏/宽屏（轨形态）现行 **E1 贴边坨**（`LandscapeMiniPlayer`，supersede 旧「宽屏右下浮动卡 `TabletMiniPlayer`」口径）：坨贴右缘、点击原位弹 320dp 横条、点面进播放页，不形成"播放页→二级页→mini→播放页"环（现有 `playerBelowTop` 规则保留）；轨形态 clearance 归 0、右栏满高，详见 `LANDSCAPE_MINI_PLAYER_RESEARCH.md` §10。**H 紧凑视频详情右栏例外（2026-12-27 裁决，E1 落地后轨形态 clearance 归 0 时以满高 + 浮坨拖动避让为准）**：浮动卡与右栏高度重叠不能只靠内容 padding 躲避，右栏列表容器底部按 `MiniPlayerClearance` 预留（详见 `ADAPTIVE_REFLOW_PLAN.md` §3 页 28 / §9）；L/XL 保持内容 padding 避让以保留密度。
 
 ---
 

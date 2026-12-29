@@ -21,6 +21,9 @@ val LocalMiniPlayerClearance = compositionLocalOf { BaseMiniPlayerClearance }
  * 悬浮 mini 播放条占用的内容高度。
  * 二级页/列表页在底部内边距上叠这个值，避免最后一项被 mini 盖住；
  * 2x 字体下 mini 条会变高，具体数值由壳层按真实测量高度下发。
+ *
+ * 横屏宽屏（轨形态）贴边坨无布局预留：壳层在轨形态下发 0（见 MainTabsScaffold），
+ * 设置三区壳容器 padding 因此自动归零；竖屏底栏形态口径不变。
  */
 val MiniPlayerClearance: Dp
     @Composable

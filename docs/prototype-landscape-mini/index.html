@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>听视频 · 横屏 mini 播放器四方案对比（原型）</title>
+<style>
+:root{
+ --bg:#141218;--surface:#1d1b20;--low:#26232b;--cont:#2f2b35;--high:#3a3540;--highest:#47424f;
+ --on:#e8e1ec;--onv:#cbc3d3;--outline:#938f99;--ov:#49454f;--ov55:rgba(148,141,155,.55);
+ --pri:#ffb1c8;--onpri:#57002c;--pricont:#7c294d;--onpricont:#ffd9e3;
+ --seccont:#4a3442;--onseccont:#f5d7ea;--tercont:#57441a;--ontercont:#ffe1a6;
+ --err:#ffb4ab;--errcont:#5f1410;
+ --page:#17151c;--panel:#211e27;--stagebd:#000;
+}
+html[data-theme="light"]{
+ --bg:#fef7ff;--surface:#fef7ff;--low:#f7f2fa;--cont:#f3edf7;--high:#ece6f0;--highest:#e6e0e9;
+ --on:#1d1b20;--onv:#49454f;--outline:#79747e;--ov:#cac4d0;--ov55:rgba(121,116,126,.55);
+ --pri:#ff6699;--onpri:#ffffff;--pricont:#ffd4e2;--onpricont:#5e0022;
+ --seccont:#ffe3ed;--onseccont:#4a1526;--tercont:#ffe9b8;--ontercont:#5c4300;
+ --err:#ba1a1a;--errcont:#ffdad6;
+ --page:#ece7f0;--panel:#ffffff;--stagebd:#201d24;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--page);color:var(--on);padding:14px 14px 28px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg.ic.fill{fill:currentColor;stroke:none}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:19px;font-weight:700}
+.sub{font-size:13px;color:var(--onv);line-height:1.6;margin-top:4px}
+.sub b{color:var(--on)}
+/* ===== 原型控制条(舞台外) ===== */
+.controls{background:var(--panel);border:1px solid var(--ov55);border-radius:18px;padding:12px 14px;margin:12px 0 14px;display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctl .lb{font-size:12px;font-weight:700;color:var(--onv);letter-spacing:.02em}
+.seg{display:flex;background:var(--highest);border-radius:12px;padding:4px;gap:4px}
+.seg button{min-height:40px;padding:6px 14px;border-radius:9px;color:var(--onv);font-size:13px;font-weight:600}
+.seg button.sel{background:var(--pri);color:var(--onpri)}
+.pbtn{min-height:40px;padding:6px 14px;border-radius:12px;background:var(--high);color:var(--on);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.pbtn:active{background:var(--highest)}
+.pbtn svg{width:18px;height:18px}
+.pbtn:disabled{opacity:.38;cursor:default}
+.curmode{font-size:13px;font-weight:700;background:var(--pricont);color:var(--onpricont);padding:8px 12px;border-radius:12px}
+#statusLine{font-size:12px;color:var(--onv);min-height:18px;margin:0 0 10px;padding:0 2px}
+#statusLine b{color:var(--pri)}
+/* 对比说明 */
+.compare{background:var(--panel);border:1px solid var(--ov55);border-radius:18px;padding:12px 16px;margin-top:14px}
+.compare h2{font-size:14px;font-weight:700;margin-bottom:6px}
+.compare h2 span{color:var(--pri)}
+.compare ul{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:2px 20px}
+@media(max-width:640px){.compare ul{grid-template-columns:1fr}}
+.compare li{font-size:13px;line-height:1.55;color:var(--onv);padding:2px 0}
+.compare li b{color:var(--on);display:inline-block;min-width:52px}
+.hint{font-size:12px;color:var(--onv);margin-top:10px;line-height:1.6}
+/* ===== 舞台缩放 ===== */
+#stageOuter{width:100%}
+#scaleBox{position:relative;width:100%;overflow:hidden;border-radius:20px}
+#scaleInner{transform-origin:top left;position:absolute;left:0;top:0}
+/* ===== App 舞台(904x407 / 1200x641dp 单位=px,整体缩放) ===== */
+#stage{position:relative;background:var(--bg);display:flex;overflow:hidden;border:4px solid var(--stagebd);border-radius:22px;font-size:14px}
+#stage[data-mode="current"] #miniCurrent{display:flex}
+#stage[data-mode="A"] #miniDocked{display:flex}
+#stage[data-mode="B"] #miniFloat{display:flex}
+#stage[data-mode="E1"] #e1Layer{display:block}
+#stage[data-mode="current"] #reserveBand{display:flex}
+/* 左导航轨 80dp */
+.rail{width:80px;flex:none;background:var(--low);display:flex;flex-direction:column;align-items:center;padding:14px 0 10px;gap:6px;z-index:5}
+.rtab{width:64px;min-height:60px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--onv);font-size:11px;font-weight:500}
+.rtab .pill{width:48px;height:28px;border-radius:15px;display:grid;place-items:center}
+.rtab .pill svg{width:22px;height:22px}
+.rtab.sel{color:var(--on)}
+.rtab.sel .pill{background:var(--seccont);color:var(--onseccont)}
+.rail .sp{flex:1}
+.railDark{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:var(--onv)}
+.railDark .circ{width:36px;height:36px;border-radius:50%;background:var(--high);display:grid;place-items:center}
+.railDark svg{width:19px;height:19px}
+/* 主列 */
+.maincol{flex:1;min-width:0;display:flex;flex-direction:column}
+.contentRow{flex:1;min-height:0;display:flex}
+/* 左面板 */
+.leftPanel{width:232px;flex:none;background:var(--surface);border-right:1px solid var(--ov55);padding:16px 10px 12px;display:flex;flex-direction:column;overflow:hidden}
+#stage.tierL .leftPanel{width:320px}
+.leftPanel h3{font-size:20px;font-weight:600;padding:2px 8px 10px}
+.lrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:52px;padding:8px 10px;border-radius:14px;color:var(--on)}
+.lrow .tx{flex:1;min-width:0}
+.lrow .t{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .s{display:block;font-size:12px;color:var(--onv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.lrow.sel{background:var(--pcont-bg,var(--high))}
+.lrow.sel .t{color:var(--pri)}
+.lrow svg{width:19px;height:19px;color:var(--onv);flex:none}
+.lrow.sel svg{color:var(--pri)}
+.leftPanel .sp{flex:1}
+.acct{border-radius:16px;background:var(--low);padding:12px;display:flex;gap:10px;align-items:center}
+.acct .av{width:40px;height:40px;border-radius:50%;background:var(--pricont);color:var(--onpricont);display:grid;place-items:center;flex:none;font-weight:700;font-size:14px}
+.acct b{font-size:14px;font-weight:600;display:block}
+.acct i{font-style:normal;font-size:12px;color:var(--onv);display:block;margin-top:2px;line-height:1.4}
+/* 右详情栏 */
+.rightCol{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.rightHead{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--ov55)}
+.rightHead h3{font-size:17px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rightHead .tag{font-size:11px;color:var(--onv);background:var(--high);padding:4px 9px;border-radius:9px;flex:none}
+#rightScroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--highest) transparent;padding:12px 16px 20px}
+#reserveBand{display:none;height:94px;flex:none;align-items:center;padding:0 16px;background:repeating-linear-gradient(45deg,transparent 0 10px,rgba(148,141,155,.07) 10px 20px);border-top:1px dashed var(--ov)}
+#reserveBand span{font-size:11px;color:var(--outline);font-weight:600}
+.gtitle{font-size:13px;font-weight:600;color:var(--onv);margin:14px 2px 7px}
+.gtitle:first-child{margin-top:2px}
+.card{background:var(--low);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px;width:100%;text-align:left}
+.row .tx{flex:1;min-width:0}
+.row .t{display:block;font-size:15px;font-weight:500}
+.row .s{display:block;font-size:12px;line-height:1.45;color:var(--onv);margin-top:2px}
+.row .val{font-size:14px;color:var(--onv);flex:none}
+.row .chev{color:var(--onv);flex:none;display:grid;place-items:center}
+.row .chev svg{width:19px;height:19px}
+.divider{height:1px;background:var(--ov55);margin-left:14px}
+.iconbox{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none}
+.iconbox svg{width:17px;height:17px}
+.a-pink{background:#3b1220;color:#ff8eac}.a-green{background:#062b22;color:#5ed6a6}.a-amber{background:#2e2306;color:#ffc55a}
+.a-purple{background:#231038;color:#c2a4ff}.a-indigo{background:#1e1b4b;color:#aeb4ff}.a-cyan{background:#083344;color:#65d8ed}.a-blue{background:#0c2a3a;color:#7dd3fc}
+html[data-theme="light"] .a-pink{background:#fff0f5;color:#b80c42}html[data-theme="light"] .a-green{background:#ecfdf5;color:#067a55}
+html[data-theme="light"] .a-amber{background:#fff7e6;color:#9a5b00}html[data-theme="light"] .a-purple{background:#f3e8ff;color:#6941c6}
+html[data-theme="light"] .a-indigo{background:#eef2ff;color:#3943b7}html[data-theme="light"] .a-cyan{background:#ecfeff;color:#087d96}html[data-theme="light"] .a-blue{background:#e8f6fd;color:#0369a1}
+.switch{width:52px;height:32px;border-radius:16px;border:2px solid var(--outline);position:relative;flex:none;background:var(--high);transition:.18s}
+.switch i{position:absolute;top:50%;left:6px;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;background:var(--outline);transition:.18s}
+.switch.on{background:var(--pri);border-color:var(--pri)}
+.switch.on i{left:26px;width:22px;height:22px;background:var(--onpri)}
+/* ===== mini 条共用 ===== */
+.minibar{background:var(--cont);color:var(--on);align-items:center;gap:10px;padding:8px 10px 10px;position:relative}
+.minibar .cover{width:48px;height:48px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--pricont),var(--tercont));display:grid;place-items:center;color:var(--onpricont)}
+.minibar .cover svg{width:24px;height:24px}
+.minibar .mt{flex:1;min-width:0;text-align:left}
+.minibar .mt b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.minibar .mt i{font-style:normal;font-size:12px;color:var(--onv);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.minibar .prog{display:block;height:3px;background:var(--highest);border-radius:2px;overflow:hidden;margin-top:7px}
+.minibar .prog i{display:block;height:100%;background:var(--pri)}
+.mbtn{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;flex:none;color:var(--on)}
+.mbtn:active{background:var(--high)}
+.mbtn svg{width:26px;height:26px}
+.mbtn.sm{width:42px;height:42px}.mbtn.sm svg{width:22px;height:22px}
+.time{font-size:11px;color:var(--onv);font-variant-numeric:tabular-nums;flex:none}
+/* 现状:320dp 无圆角浮块,右下角,海拔0 */
+#miniCurrent{position:absolute;right:0;bottom:16px;width:320px;height:78px;display:none;z-index:30;border-radius:0;box-shadow:none}
+/* A:通栏真布局,贴内容区底 */
+#miniDocked{display:none;width:100%;height:72px;flex:none;border-radius:0;border-top:1px solid var(--ov);z-index:6}
+#miniDocked .prog{margin-top:5px}
+/* B:右下浮条 圆角+海拔,滚动收起 */
+#miniFloat{position:absolute;right:16px;bottom:16px;width:320px;height:72px;display:none;z-index:30;border-radius:20px;box-shadow:0 6px 18px rgba(0,0,0,.45);border:1px solid var(--ov55);transition:transform .25s ease,opacity .25s ease}
+#miniFloat.scrolledAway{transform:translateY(120%);opacity:0;pointer-events:none}
+/* ===== E1 ===== */
+#e1Layer{display:none;position:absolute;inset:0;left:80px;z-index:31;pointer-events:none}
+#e1Backdrop{position:absolute;inset:0;display:none;pointer-events:auto}
+#e1Layer.expanded #e1Backdrop{display:block}
+#e1Blob{position:absolute;right:0;width:64px;height:88px;background:var(--cont);border:1px solid var(--ov55);border-right:0;border-radius:16px 0 0 16px;box-shadow:-4px 4px 14px rgba(0,0,0,.4);display:flex;flex-direction:column;align-items:center;padding:8px 0 8px;gap:7px;pointer-events:auto;touch-action:none;cursor:grab;user-select:none}
+#e1Blob:active{cursor:grabbing}
+#e1Blob.anim{transition:top .25s cubic-bezier(.2,.8,.3,1.15)}
+#e1Blob.dragging{transition:none;box-shadow:-8px 8px 22px rgba(0,0,0,.55);z-index:5}
+#e1Blob .bcover{width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,var(--pricont),var(--tercont));display:grid;place-items:center;color:var(--onpricont);flex:none}
+#e1Blob .bcover svg{width:24px;height:24px}
+#e1Glyph{width:20px;height:20px;color:var(--on);display:grid;place-items:center}
+#e1Glyph svg{width:20px;height:20px}
+#e1ProgWrap{margin-top:auto;width:48px;height:3px;background:var(--highest);border-radius:2px;overflow:hidden}
+#e1ProgWrap i{display:block;height:100%;background:var(--pri)}
+#e1Blob:focus-visible{outline:3px solid var(--pri);outline-offset:-3px}
+#e1Bar{position:absolute;right:12px;width:320px;height:72px;display:none;border-radius:20px;box-shadow:0 6px 18px rgba(0,0,0,.45);border:1px solid var(--ov55);pointer-events:auto;z-index:6}
+#e1Layer.expanded #e1Bar{display:flex}
+#e1Layer.expanded #e1Blob{display:none}
+#e1Bar .collapseBtn{color:var(--onv)}
+#toastMini{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);background:var(--highest);color:var(--on);font-size:12px;font-weight:600;padding:8px 14px;border-radius:18px;z-index:60;opacity:0;pointer-events:none;transition:opacity .25s;white-space:nowrap;max-width:92%}
+#toastMini.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>横屏 mini 播放器 · 四方案对比原型</h1>
+ <p class="sub">场景复刻当前横屏「我的-设置」：左导航轨 + 左面板分组 + 右详情「播放设置」单列滚动（<b>滚轮/拖滚动条</b>可滚）。舞台按 <b>904×407dp</b> 等比缩放，窗口变小整体缩、不裁切。操作=<b>鼠标拖动即等价触摸拖动</b>。规格忠实 <code>docs/design/LANDSCAPE_MINI_PLAYER_RESEARCH.md</code> §1/§4/§5/§8，不接真实数据。</p>
+
+ <div class="controls">
+  <div class="ctl"><span class="lb">形态</span>
+   <div class="seg" id="modeSeg">
+    <button data-mode="current">现状</button><button data-mode="A">A 通栏</button><button data-mode="B">B 浮条+滚动收起</button><button data-mode="E1" class="sel">E1 贴边坨</button>
+   </div><span class="curmode" id="curModeLbl">当前：E1 贴边坨</span>
+  </div>
+  <div class="ctl"><span class="lb">窗口档</span>
+   <div class="seg" id="tierSeg"><button data-tier="H" class="sel">H · 904×407</button><button data-tier="L">L · 1200×641 宽窗高档</button></div>
+  </div>
+  <div class="ctl"><span class="lb">外观</span><button class="pbtn" id="themeBtn">切浅色</button></div>
+  <div class="ctl"><span class="lb">播放</span><button class="pbtn" id="globalPlay"><svg class="ic fill"><use href="#i-pause"/></svg><span>暂停</span></button></div>
+  <div class="ctl"><span class="lb">E1 坞兜底</span>
+   <button class="pbtn" id="btnExpand">展开</button><button class="pbtn" id="btnCollapse">收起</button><button class="pbtn" id="btnUp">上移</button><button class="pbtn" id="btnDown">下移</button><button class="pbtn" id="btnReset">重置位置</button>
+  </div>
+ </div>
+ <p id="statusLine">提示：拖动右缘坨可沿边上下移（<b>别松手太快</b>）；短点坨弹开横条；点条外或收起钮回坨。</p>
+
+ <div id="stageOuter"><div id="scaleBox"><div id="scaleInner">
+ <div id="stage" data-mode="E1">
+  <!-- SVG 图标库 -->
+  <svg width="0" height="0" style="position:absolute"><defs>
+   <symbol id="i-home" viewBox="0 0 24 24"><path d="m4 11 8-7 8 7v9h-6v-5H10v5H4Z"/></symbol>
+   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8Z"/></symbol>
+   <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></symbol>
+   <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></symbol>
+   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a6.8 6.8 0 0 0 9.5 9.5Z"/></symbol>
+   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/></symbol>
+   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4L19 12Z"/></symbol>
+   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7.5 5v14M16.5 5v14"/></symbol>
+   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5.5v13L9 12Z"/><path d="M6 5.5v13"/></symbol>
+   <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5.5v13L15 12Z"/><path d="M18.5 5.5v13"/></symbol>
+   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+   <symbol id="i-head" viewBox="0 0 24 24"><path d="M4 15v-2.5a8 8 0 0 1 16 0V15"/><rect x="3" y="14" width="4.5" height="6.5" rx="2"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="2"/></symbol>
+   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.7-.9 1.7-1.8 0-.8-.6-1.3-1.4-1.5-.5-.2-.8-.5-.8-1 0-.8.7-1.4 1.7-1.4H16a4.5 4.5 0 0 0 4.5-4.5C20.5 6.4 16.6 3.5 12 3.5Z"/></symbol>
+   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
+   <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.8M9.5 2.8h5M12 2.8v3"/></symbol>
+   <symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 1 0 0 3.6M17.5 10.2a2.4 2.4 0 1 0 0 3.6"/></symbol>
+   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 3.5 3.5L17 12l3 3"/></symbol>
+   <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6.5h4l10 11h4M3 17.5h4l2.8-3.1M13.5 9.6 17 6.5h4M18.5 4l2.5 2.5-2.5 2.5M18.5 15l2.5 2.5-2.5 2.5"/></symbol>
+   <symbol id="i-hq" viewBox="0 0 24 24"><path d="m12 3 2.2 5.3L20 9l-4.2 4 1.1 5.7L12 15.8l-4.9 2.9L8.2 13 4 9l5.8-.7Z"/></symbol>
+   <symbol id="i-listnum" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+   <symbol id="i-light" viewBox="0 0 24 24"><path d="M6 16a6 6 0 0 1 12 0"/><path d="M3 20h18M12 4v2M4.9 7.5l1.4 1.4M19.1 7.5l-1.4 1.4"/></symbol>
+   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></symbol>
+   <symbol id="i-bed" viewBox="0 0 24 24"><path d="M3 18v-6h13l5 3.5V18"/><path d="M3 18h18"/><circle cx="7.5" cy="9.5" r="2.5"/></symbol>
+   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11L9.5 21.5 19 10.5h-6l.5-8Z"/></symbol>
+   <symbol id="i-memory" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 7V3.5M14 7V3.5M10 20.5V17M14 20.5V17M7 10H3.5M7 14H3.5M20.5 10H17M20.5 14H17"/></symbol>
+   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+   <symbol id="i-storage" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/></symbol>
+   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".7" fill="currentColor"/></symbol>
+  </defs></svg>
+
+  <aside class="rail">
+   <button class="rtab" data-rail="首页"><span class="pill"><svg class="ic"><use href="#i-home"/></svg></span>首页</button>
+   <button class="rtab" data-rail="收藏"><span class="pill"><svg class="ic"><use href="#i-star"/></svg></span>收藏</button>
+   <button class="rtab" data-rail="历史"><span class="pill"><svg class="ic"><use href="#i-history"/></svg></span>历史</button>
+   <button class="rtab sel" data-rail="我的"><span class="pill"><svg class="ic"><use href="#i-person"/></svg></span>我的</button>
+   <div class="sp"></div>
+   <button class="railDark" id="railThemeBtn" aria-label="切换明暗"><span class="circ"><svg class="ic" id="railThemeIcon"><use href="#i-moon"/></svg></span></button>
+  </aside>
+
+  <div class="maincol">
+   <div class="contentRow">
+    <aside class="leftPanel">
+     <h3>我的</h3>
+     <button class="lrow" data-panel="外观设置"><svg class="ic"><use href="#i-palette"/></svg><span class="tx"><span class="t">外观设置</span><span class="s">跟随系统 · 默认粉</span></span></button>
+     <button class="lrow sel" data-panel="播放设置"><svg class="ic"><use href="#i-gear"/></svg><span class="tx"><span class="t">播放设置</span><span class="s">步长 15s · 字幕完整 · 132K</span></span></button>
+     <button class="lrow" data-panel="存储与缓存"><svg class="ic"><use href="#i-storage"/></svg><span class="tx"><span class="t">存储与缓存</span><span class="s">已用 590 MB · 上限 1GB</span></span></button>
+     <button class="lrow" data-panel="其他设置"><svg class="ic"><use href="#i-list"/></svg><span class="tx"><span class="t">其他设置</span><span class="s">WebP · 3个推荐词</span></span></button>
+     <button class="lrow" data-panel="关于"><svg class="ic"><use href="#i-info"/></svg><span class="tx"><span class="t">关于</span><span class="s">版本 1.0（示意）</span></span></button>
+     <div class="sp"></div>
+     <div class="acct"><span class="av">未</span><span><b>未登录</b><i>登录后同步收藏与历史</i></span></div>
+    </aside>
+
+    <section class="rightCol">
+     <div class="rightHead"><h3>播放设置</h3><span class="tag">右栏可滚动 · 滚到底看最后一行</span></div>
+     <div id="rightScroll">
+      <p class="gtitle">播放</p>
+      <div class="card">
+       <button class="row"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-timer"/></svg></span><span class="tx"><span class="t">前进 / 后退步长</span><span class="s">播放页快进或快退一次跳过的秒数</span></span><span class="val">15s</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-cc"/></svg></span><span class="tx"><span class="t">字幕</span><span class="s">播放模式与全屏效果</span></span><span class="val">完整</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-pink"><svg class="ic"><use href="#i-image"/></svg></span><span class="tx"><span class="t">播放封面</span><span class="s">播放页、迷你播放器与系统媒体封面</span></span><span class="val">BV 封面</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-purple"><svg class="ic"><use href="#i-shuffle"/></svg></span><span class="tx"><span class="t">随机与循环</span><span class="s">随机决定下一首怎么挑，播完是否回头单独设置</span></span><span class="val">洗牌 · 播完循环</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-amber"><svg class="ic"><use href="#i-hq"/></svg></span><span class="tx"><span class="t">默认音质</span><span class="s">高档需登录/会员，拿不到自动回落</span></span><span class="val">132K</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button><div class="divider"></div>
+       <button class="row swrow"><span class="iconbox a-green"><svg class="ic"><use href="#i-listnum"/></svg></span><span class="tx"><span class="t">显示序号</span><span class="s">章节标题前加队列序号；关掉只显示 P 名</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button><div class="divider"></div>
+       <button class="row swrow"><span class="iconbox a-amber"><svg class="ic"><use href="#i-light"/></svg></span><span class="tx"><span class="t">播放页常亮</span><span class="s">仅正在播放且停留在播放页时保持亮屏</span></span><span class="switch" role="switch" aria-checked="false"><i></i></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-blue"><svg class="ic"><use href="#i-bell"/></svg></span><span class="tx"><span class="t">通知栏播放控制</span><span class="s">通知栏和锁屏可暂停、切歌，耳机线控可用</span></span><span class="val">已开启</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+      </div>
+      <p class="gtitle">睡眠偏好</p>
+      <div class="card">
+       <button class="row swrow"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-bed"/></svg></span><span class="tx"><span class="t">到点后播完本章再停</span><span class="s">下次睡眠定时的默认选项，进行中的定时不受影响</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-timer"/></svg></span><span class="tx"><span class="t">默认睡眠定时</span><span class="s">打开睡眠定时时默认选中的时长</span></span><span class="val">15 分钟</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+      </div>
+      <p class="gtitle">解码（切换后下一首生效）</p>
+      <div class="card">
+       <button class="row swrow"><span class="iconbox a-amber"><svg class="ic"><use href="#i-bolt"/></svg></span><span class="tx"><span class="t">优先硬件解码</span><span class="s">硬解更省电，失败自动回落软解</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button><div class="divider"></div>
+       <button class="row swrow"><span class="iconbox a-green"><svg class="ic"><use href="#i-memory"/></svg></span><span class="tx"><span class="t">省电播放（DSP 卸载）</span><span class="s">把压缩音频交给 DSP 解码，是否生效取决于本机</span></span><span class="switch" role="switch" aria-checked="false"><i></i></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-list"/></svg></span><span class="tx"><span class="t">本机音频解码器</span><span class="s">MediaCodec 实测列表，仅问题定位用</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+      </div>
+      <p class="gtitle">队列与恢复</p>
+      <div class="card">
+       <button class="row swrow"><span class="iconbox a-purple"><svg class="ic"><use href="#i-shuffle"/></svg></span><span class="tx"><span class="t">恢复上次队列</span><span class="s">冷启动恢复未播完的队列与位置</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button><div class="divider"></div>
+       <button class="row swrow"><span class="iconbox a-pink"><svg class="ic"><use href="#i-head"/></svg></span><span class="tx"><span class="t">耳机拔出暂停</span><span class="s">拔下有线耳机或断开蓝牙时暂停</span></span><span class="switch on" role="switch" aria-checked="true"><i></i></span></button><div class="divider"></div>
+       <button class="row"><span class="iconbox a-blue"><svg class="ic"><use href="#i-list"/></svg></span><span class="tx"><span class="t">单章循环默认</span><span class="s">最后一行（示意）：滚到这里应能完整看到本行</span></span><span class="val">关</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+      </div>
+      <p style="font-size:11px;color:var(--onv);text-align:center;padding:12px 0 4px">— 右栏内容到底 —</p>
+     </div>
+     <div id="reserveBand"><span>整宽预留空带 94dp（现状）· 左段空置、右端被浮块占据</span></div>
+    </section>
+   </div>
+   <div id="miniDocked" class="minibar" data-bar></div>
+  </div>
+
+  <!-- 浮层(现状/B/E1 横条) -->
+  <div id="miniCurrent" class="minibar" data-bar></div>
+  <div id="miniFloat" class="minibar" data-bar></div>
+  <div id="e1Layer">
+   <div id="e1Backdrop" title="点条外收起"></div>
+   <div id="e1Blob" tabindex="0" role="button" aria-label="迷你播放器坞，点按展开播放控制，可上下移动">
+    <span class="bcover"><svg class="ic fill"><use href="#i-head"/></svg></span>
+    <span id="e1Glyph"><svg class="ic fill"><use href="#i-pause"/></svg></span>
+    <span id="e1ProgWrap"><i class="pfill"></i></span>
+   </div>
+   <div id="e1Bar" class="minibar" data-bar data-collapse="1"></div>
+  </div>
+  <div id="toastMini"></div>
+ </div>
+ </div></div></div>
+
+ <div class="compare" id="compareBox">
+  <h2><span id="cmpName">E1 贴边坨</span> · 一句话对比</h2>
+  <ul id="cmpList"></ul>
+ </div>
+ <p class="hint">拍板提示：已预选 E1 的五个子项（沿边纵拖 / 点坨弹横条 / 默认右缘约 65% 高 / 手动收起、无定时收起 / 位置仅会话内记住）都在本原型里可直接试；剩下的拍板是<b>整体方向 A+B 还是 E1</b>，以及若选 E1 能否接受冷启动回默认位。建议顺序：现状 → A → B（滚右栏看收起）→ E1（拖坨、展开、切走再切回看位置是否保留）。切「L 宽窗高档」可看 A 在 H 矮窗被条压矮、E1 不受影响的差异。</p>
+</div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+const stage=$("#stage"), scaleBox=$("#scaleBox"), scaleInner=$("#scaleInner"), rightScroll=$("#rightScroll");
+const TIERS={H:{w:904,h:407,panel:232,label:"H · 904×407dp"},L:{w:1200,h:641,panel:320,label:"L · 1200×641dp 宽窗高档"}};
+let tier="H", mode="E1", scale=1;
+let playing=true, progress=0.32, trackIdx=0;
+const TRACKS=[
+ {t:"夜航 · 第 12 章 抵达灯塔",s:"连载播客 · 还剩 18 分钟"},
+ {t:"城市散步 · 第 3 章 老街",s:"有声小说 · 还剩 42 分钟"},
+ {t:"深夜电台 · 第 8 期 雨",s:"播客 · 还剩 9 分钟"}];
+const CMP={
+ current:{name:"现状（右下 320dp 无圆角浮块 + 整宽预留空带）",lines:[
+  ["占位","右栏容器真实削高约 94dp，空带横贯整宽。"],
+  ["遮挡","浮块矩形压右栏底部右段，左段空带无意义。"],
+  ["设置观感","H 档视口只剩约四分之一高，最难看的来源。"],
+  ["误触风险","低，但滚动时浮块常驻不收，行尾控件易被压。"]]},
+ A:{name:"A 通栏贴底真布局（约 72dp）",lines:[
+  ["占位","条占真实布局高、通栏；右栏内容真实让位、不留空带。"],
+  ["遮挡","无遮挡，滚到底最后一行完整可见。"],
+  ["设置观感","L 档可接受；H 矮窗左右栏被压矮约两成，最挤。"],
+  ["误触风险","低。与竖屏同配方、完整信息(标题/章节/时间)。"]]},
+ B:{name:"B 右下浮条 + 滚动收起",lines:[
+  ["占位","浮条 320×72dp 悬浮，不占布局高。"],
+  ["遮挡","静止时仍压右栏行尾；滚动时自动收起、回滚恢复。"],
+  ["设置观感","圆角海拔弱化存在感，但静止浮块仍在右下角。"],
+  ["误触风险","低。需验证嵌套滚动是否从右栏/左面板冒泡到壳层。"]]},
+ E1:{name:"E1 右缘竖坨（64×88dp，默认约 65% 高）",lines:[
+  ["占位","无布局预留，右栏满高；只占右缘 64dp 边带。"],
+  ["遮挡","低-中：边带会压行尾开关/箭头，但可拖走避让。"],
+  ["设置观感","满高 + 页内播控兼得；坨是新形态、需封面+字形辨识。"],
+  ["误触风险","中：点/拖靠阈值判定，拖动起点与右栏滚动同轴竞争。"]]}
+};
+/* mini 条模板(各形态复用同一横条,现状为直角无阴影) */
+function barHTML(withCollapse){
+ return '<span class="cover"><svg class="ic fill"><use href="#i-head"/></svg></span>'+
+ '<span class="mt"><b data-track-title></b><i data-track-sub></i><span class="prog"><i class="pfill"></i></span></span>'+
+ '<span class="time" data-time>12:40</span>'+
+ '<button class="mbtn sm" data-act="prev" aria-label="上一首"><svg class="ic fill"><use href="#i-prev"/></svg></button>'+
+ '<button class="mbtn" data-act="play" aria-label="播放暂停"><svg class="ic fill"><use class="playuse" href="#i-pause"/></svg></button>'+
+ '<button class="mbtn sm" data-act="next" aria-label="下一首"><svg class="ic fill"><use href="#i-next"/></svg></button>'+
+ (withCollapse?'<button class="mbtn sm collapseBtn" data-act="collapse" aria-label="收起"><svg class="ic"><use href="#i-close"/></svg></button>':'');
+}
+$$("[data-bar]").forEach(el=>{el.innerHTML=barHTML(el.dataset.collapse==="1");});
+/* 同步播放状态到所有形态 */
+function syncPlay(){
+ const icon=playing?"#i-pause":"#i-play";
+ $$(".playuse").forEach(u=>u.setAttribute("href",icon));
+ const g=$("#e1Glyph use"); if(g)g.setAttribute("href",icon);
+ const gp=$("#globalPlay"); gp.querySelector("use").setAttribute("href",icon); gp.querySelector("span").textContent=playing?"暂停":"播放";
+}
+function syncTrack(){
+ const tr=TRACKS[trackIdx];
+ $$("[data-track-title]").forEach(e=>e.textContent=tr.t);
+ $$("[data-track-sub]").forEach(e=>e.textContent=tr.s);
+ $$(".pfill").forEach(e=>e.style.width=(progress*100)+"%");
+}
+function syncProgress(){ $$(".pfill").forEach(e=>e.style.width=(progress*100)+"%");
+ const sec=Math.floor(progress*768); $$("[data-time]").forEach(e=>e.textContent=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")); }
+setInterval(()=>{ if(playing){ progress+=0.006; if(progress>=1)progress=0; syncProgress(); }},500);
+/* toast */
+let toastTimer=null;
+function toast(msg){ const t=$("#toastMini"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),1800);
+ $("#statusLine").innerHTML=msg; }
+/* ===== 舞台缩放 ===== */
+function fit(){
+ const d=TIERS[tier], availW=scaleBox.clientWidth||Math.min(innerWidth-28,1240);
+ const maxH=Math.max(220,innerHeight*0.66);
+ scale=Math.min(availW/d.w, maxH/d.h, 1.18);
+ scaleInner.style.transform="scale("+scale+")";
+ scaleBox.style.height=(d.h*scale+8)+"px";
+}
+function applyTier(){
+ const d=TIERS[tier];
+ stage.style.width=d.w+"px"; stage.style.height=d.h+"px";
+ stage.classList.toggle("tierL",tier==="L");
+ fit(); applyBlob(false); positionE1Bar();
+}
+addEventListener("resize",fit);
+/* ===== E1 坞位置(会话内记住:变量跨模式切换保留) ===== */
+let blobFrac=0.65, e1Expanded=false;
+const SNAP=[0.08,0.25,0.4,0.5,0.65,0.8,0.92];
+function blobTopPx(){ const d=TIERS[tier]; return 10+blobFrac*(d.h-20-88); }
+function applyBlob(animate){
+ const b=$("#e1Blob"); b.classList.toggle("anim",!!animate); b.style.top=blobTopPx()+"px";
+ b.setAttribute("aria-label",(playing?"迷你播放器，播放中：":"迷你播放器，已暂停：")+TRACKS[trackIdx].t+"。点按展开播放控制，可上下移动");
+ positionE1Bar();
+}
+function positionE1Bar(){
+ const d=TIERS[tier], barH=72;
+ let top=blobTopPx()+44-barH/2; top=Math.max(12,Math.min(d.h-12-barH,top));
+ $("#e1Bar").style.top=top+"px";
+}
+function setExpanded(v){
+ e1Expanded=v;
+ $("#e1Layer").classList.toggle("expanded",v);
+ if(v)positionE1Bar();
+}
+function moveBlob(frac,byUser){
+ blobFrac=Math.max(0,Math.min(1,frac)); applyBlob(true);
+ if(byUser)toast("坞位置已记（会话内）· 约 "+Math.round(blobFrac*100)+"% 高，松手吸附到最近档位");
+}
+/* 拖动:触摸/鼠标统一 Pointer Events,位移>12dp(舞台坐标)才算拖动,否则判点按 */
+const blob=$("#e1Blob"); let drag=null;
+blob.addEventListener("pointerdown",e=>{
+ blob.setPointerCapture(e.pointerId);
+ drag={y:e.clientY,frac:blobFrac,moved:false,id:e.pointerId};
+ blob.classList.remove("anim");
+});
+blob.addEventListener("pointermove",e=>{
+ if(!drag||e.pointerId!==drag.id)return;
+ const dyDp=(e.clientY-drag.y)/scale;
+ if(!drag.moved && Math.abs(dyDp)>12){ drag.moved=true; blob.classList.add("dragging"); }
+ if(drag.moved){
+  const d=TIERS[tier], avail=d.h-20-88;
+  blobFrac=Math.max(0,Math.min(1,drag.frac+dyDp/avail));
+  blob.style.top=blobTopPx()+"px"; positionE1Bar();
+ }
+});
+function endDrag(e){
+ if(!drag||e.pointerId!==drag.id)return;
+ const wasMoved=drag.moved; drag=null; blob.classList.remove("dragging");
+ if(wasMoved){
+  let best=SNAP[0]; SNAP.forEach(s=>{ if(Math.abs(s-blobFrac)<Math.abs(best-blobFrac))best=s; });
+  blobFrac=best; applyBlob(true);
+  toast("已吸附到最近档位 · 约 "+Math.round(best*100)+"% 高（会话内记住，切走再切回 E1 仍在此处）");
+ }else{
+  setExpanded(true); toast("点坨弹开横条：点条面进播放页（原型示意）· 点收起钮或条外回坨");
+ }
+}
+blob.addEventListener("pointerup",endDrag);
+blob.addEventListener("pointercancel",e=>{ if(drag){drag=null;blob.classList.remove("dragging");applyBlob(true);} });
+blob.addEventListener("keydown",e=>{
+ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); setExpanded(!e1Expanded); }
+ if(e.key==="ArrowUp"){ e.preventDefault(); moveBlob(blobFrac-0.125,true); }
+ if(e.key==="ArrowDown"){ e.preventDefault(); moveBlob(blobFrac+0.125,true); }
+});
+$("#e1Backdrop").addEventListener("click",()=>{ setExpanded(false); toast("点条外收起 → 回坞态"); });
+/* ===== mini 条点击(事件委托) ===== */
+stage.addEventListener("click",e=>{
+ const btn=e.target.closest("[data-act]");
+ if(btn){
+  const act=btn.dataset.act;
+  if(act==="play"){ playing=!playing; syncPlay(); applyBlob(false); toast(playing?"播放中 · 坞与横条字形已同步":"已暂停 · 坞与横条字形已同步"); }
+  if(act==="prev"){ trackIdx=(trackIdx+TRACKS.length-1)%TRACKS.length; progress=0.02; syncTrack(); applyBlob(false); toast("上一首（示意）："+TRACKS[trackIdx].t); }
+  if(act==="next"){ trackIdx=(trackIdx+1)%TRACKS.length; progress=0.02; syncTrack(); applyBlob(false); toast("下一首（示意）："+TRACKS[trackIdx].t); }
+  if(act==="collapse"){ setExpanded(false); toast("已收起 → 回坞态（E1 手动收起，无定时收起）"); }
+  return;
+ }
+ const bar=e.target.closest("[data-bar]");
+ if(bar)toast("点条面进播放页（原型示意，不跳真实路由）");
+});
+/* 开关行 */
+$$(".swrow").forEach(r=>r.addEventListener("click",()=>{
+ const sw=r.querySelector(".switch"); sw.classList.toggle("on");
+ sw.setAttribute("aria-checked",sw.classList.contains("on"));
+}));
+/* 左面板/导航轨仅示意 */
+$$("[data-panel]").forEach(b=>b.addEventListener("click",()=>{
+ $$("[data-panel]").forEach(x=>x.classList.toggle("sel",x===b));
+ if(b.dataset.panel!=="播放设置")toast("原型右栏固定演示「播放设置」（示意），不跳真实页面");
+}));
+$$("[data-rail]").forEach(b=>b.addEventListener("click",()=>toast("原型固定在「我的-设置」场景（示意）")));
+/* ===== B:滚动收起 ===== */
+let lastScrollTop=0;
+rightScroll.addEventListener("scroll",()=>{
+ const st=rightScroll.scrollTop, dy=st-lastScrollTop; lastScrollTop=st;
+ if(mode!=="B")return;
+ const f=$("#miniFloat");
+ if(dy>4 && st>50){ if(!f.classList.contains("scrolledAway"))toast("B：向下滚动 → 浮条收起"); f.classList.add("scrolledAway"); }
+ else if(dy<-4){ if(f.classList.contains("scrolledAway"))toast("B：回滚上翻 → 浮条恢复"); f.classList.remove("scrolledAway"); }
+});
+/* ===== 控制条 ===== */
+function setMode(m){
+ mode=m;
+ $$("#modeSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.mode===m));
+ stage.dataset.mode=m;
+ if(m!=="E1")setExpanded(false);
+ $("#miniFloat").classList.remove("scrolledAway");
+ const c=CMP[m];
+ $("#curModeLbl").textContent="当前："+c.name.split("（")[0];
+ const h=$("#cmpName"); h.textContent=c.name;
+ $("#cmpList").innerHTML=c.lines.map(l=>"<li><b>"+l[0]+"</b>"+l[1]+"</li>").join("");
+ if(m==="E1")toast("E1：拖坞沿边上下移（吸附最近档）；短点弹横条；位置会话内记住（约 "+Math.round(blobFrac*100)+"% 高）");
+ if(m==="A")toast("A：通栏真布局，滚到底看最后一行完整可见、不留空带；切 H 看矮窗挤压");
+ if(m==="B")toast("B：滚右栏向下 → 浮条收起，回滚恢复；静止时浮条仍在");
+ if(m==="current")toast("现状：整宽预留空带 + 右下无圆角矩形浮块常驻（滚右栏也不会收）");
+}
+$$("#modeSeg button").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
+$$("#tierSeg button").forEach(b=>b.addEventListener("click",()=>{
+ tier=b.dataset.tier;
+ $$("#tierSeg button").forEach(x=>x.classList.toggle("sel",x===b));
+ applyTier();
+ toast(tier==="H"?"H 矮窗 904×407：A 的通栏条占高约两成最挤，E1 坞高度不受影响":"L 宽窗高档 1200×641：A 通栏占比可控，E1 同样满高");
+}));
+function setTheme(t){
+ document.documentElement.dataset.theme=t;
+ $("#themeBtn").textContent=t==="dark"?"切浅色":"切深色";
+ $("#railThemeIcon use").setAttribute("href",t==="dark"?"#i-moon":"#i-sun");
+}
+$("#themeBtn").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
+$("#railThemeBtn").addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
+$("#globalPlay").addEventListener("click",()=>{ playing=!playing; syncPlay(); applyBlob(false); toast(playing?"播放中 · 所有形态字形同步":"已暂停 · 所有形态字形同步"); });
+$("#btnExpand").addEventListener("click",()=>{ if(mode!=="E1")setMode("E1"); setExpanded(true); toast("展开横条（兜底按钮，等价于短点坞）"); });
+$("#btnCollapse").addEventListener("click",()=>{ if(mode!=="E1")setMode("E1"); setExpanded(false); toast("收起回坞（兜底按钮）"); });
+$("#btnUp").addEventListener("click",()=>moveBlob(blobFrac-0.125,true));
+$("#btnDown").addEventListener("click",()=>moveBlob(blobFrac+0.125,true));
+$("#btnReset").addEventListener("click",()=>{ setExpanded(false); blobFrac=0.65; applyBlob(true); toast("已重置到默认位 · 右缘约 65% 高"); });
+/* 初始化 */
+syncTrack(); syncPlay(); syncProgress();
+applyTier(); setMode("E1");
+requestAnimationFrame(fit);
+</script>
+</body>
+</html>
