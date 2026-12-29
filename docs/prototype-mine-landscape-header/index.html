@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>听视频 · 横屏「我的」顶部重设计原型</title>
+<!--
+  横屏「我的」左栏用户信息区重设计原型（蓝图 MINE_LANDSCAPE_HEADER_REDESIGN §4/§5，已决议口径）：
+  - 单框 + 原型控制条切换器；默认变体 B；明暗钮在导航轨底（80dp 轨、48dp 热区、34dp 视觉圆、仅图标）；删「我的」标题行（B）。
+  - 未登录行尾加 ›（用户决议），已登录无箭头且不可点。
+  - 变体高度：A 单行大头像 ≈92dp（未登录提示两行放宽 ≈108dp）；B 双行+统计行：H 档(232dp)统计分行 ≈112dp、
+    L 档合并一行 ≈96dp —— 本原型左栏固定 232dp，但按决议以 L 档同行合并实现（见控制条注明），实际渲染 ≈96dp；
+    C 卡片紧凑 ≈101dp（H 统计退分行后 ≈117dp）。上限 156dp（现状紧凑头块）。
+  - 内部尺寸按 dp=px 书写（轨 80 / 左栏 232），应用框整体宽度随窗口缩放、窄屏横向滚动，不做双栏消失。
+-->
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#232027;color:#e8e1ec;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:20px 16px 32px;gap:14px}
+/* ===== 原型控制条（固定深色，不随应用主题变） ===== */
+#ctlbar{width:min(1280px,100%);background:#17151b;border:1px solid #3a3644;border-radius:16px;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;color:#e8e1ec}
+#ctlbar .ct{font-size:13px;font-weight:700;color:#ffb1c8;letter-spacing:.02em}
+#ctlbar .note{font-size:11px;color:#9d97a8;width:100%;line-height:1.6}
+.ctlgrp{display:flex;align-items:center;gap:8px}
+.ctlgrp .gl{font-size:12px;color:#cbc3d3;font-weight:600}
+.cseg{display:flex;background:#2c2933;border-radius:24px;padding:3px;gap:2px}
+.cseg button{min-height:32px;padding:0 14px;border-radius:20px;font-size:12px;font-weight:600;color:#cbc3d3;background:none;border:0;cursor:pointer;font-family:inherit}
+.cseg button.sel{background:#ffb1c8;color:#57002c}
+/* ===== 应用框（主题变量作用域） ===== */
+.appframe{
+ --bg:#141218;--surface:#1d1b20;--low:#26232b;--cont:#2f2b35;--high:#3a3540;--highest:#47424f;
+ --on:#e8e1ec;--onv:#cbc3d3;--outline:#938f99;--ov:#49454f;--ov55:rgba(148,141,155,.55);
+ --pri:#ffb1c8;--onpri:#57002c;--pricont:#7c294d;--onpricont:#ffd9e3;
+ --seccont:#4a3442;--onseccont:#f5d7ea;--tercont:#57441a;--ontercont:#ffe1a6;
+ --err:#ffb4ab;--errcont:#5f1410;--onerrcont:#ffb4ab;--pcont35:rgba(255,177,200,.14);
+ --subcont:#0c2a3a;--onsubcont:#7dd3fc;
+ width:min(1280px,100%);min-width:760px;height:640px;background:var(--bg);color:var(--on);
+ border-radius:28px;border:1px solid #45414f;box-shadow:0 24px 70px rgba(0,0,0,.55);overflow:hidden;display:flex;position:relative;
+}
+.appframe[data-theme="light"]{
+ --bg:#fef7ff;--surface:#fef7ff;--low:#f7f2fa;--cont:#f3edf7;--high:#ece6f0;--highest:#e6e0e9;
+ --on:#1d1b20;--onv:#49454f;--outline:#79747e;--ov:#cac4d0;--ov55:rgba(121,116,126,.55);
+ --pri:#ff6699;--onpri:#ffffff;--pricont:#ffd4e2;--onpricont:#5e0022;
+ --seccont:#ffe3ed;--onseccont:#4a1526;--tercont:#ffd8e4;--ontercont:#291a00;
+ --err:#ba1a1a;--errcont:#ffdad6;--onerrcont:#410002;--pcont35:rgba(255,102,153,.16);
+ --subcont:#e8f6fd;--onsubcont:#0369a1;
+ box-shadow:0 24px 70px rgba(73,50,80,.28);
+}
+.appframe svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.appframe svg.ic.fill{fill:currentColor;stroke:none}
+.appframe button{font-family:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.appframe button:focus-visible{outline:2px solid var(--pri);outline-offset:-2px}
+/* ===== 导航轨 80dp ===== */
+.rail{width:80px;flex:none;background:var(--cont);display:flex;flex-direction:column;align-items:center;padding:22px 0 14px;gap:6px}
+.rtab{width:64px;min-height:56px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--onv)}
+.rtab .pill{width:56px;height:30px;border-radius:16px;display:grid;place-items:center}
+.rtab span.lb{font-size:12px;font-weight:500}
+.rtab.sel{color:var(--on)}
+.rtab.sel .pill{background:var(--seccont);color:var(--onseccont)}
+.rail .sp{flex:1}
+.railtoggle{width:48px;height:48px;display:grid;place-items:center;border-radius:50%}
+.railtoggle .circ{width:34px;height:34px;border-radius:50%;background:rgba(127,120,140,.16);display:grid;place-items:center;color:var(--on)}
+.appframe[data-theme="light"] .railtoggle .circ{background:rgba(29,27,32,.08)}
+.railtoggle svg{width:18px;height:18px}
+.railtoggle:active .circ{background:var(--high)}
+/* ===== 主区两栏 ===== */
+#maincols{display:flex;flex:1;min-width:0}
+.panel{width:232px;flex:none;background:var(--bg);border-right:1px solid var(--ov55);overflow-y:auto;padding:8px;scrollbar-width:thin;scrollbar-color:var(--highest) transparent}
+.right{flex:1;min-width:0;background:var(--bg);overflow-y:auto;position:relative}
+#otherpage{flex:1;display:none;align-items:center;justify-content:center;background:var(--bg);color:var(--onv)}
+#otherpage.show{display:flex}
+#otherpage .ob{text-align:center;max-width:460px;padding:24px}
+#otherpage h2{font-size:20px;color:var(--on);margin-bottom:10px}
+#otherpage p{font-size:13px;line-height:1.7}
+/* ===== 头块三变体（共守：渐变容器 xxLarge 28dp 圆角，内边距 12） ===== */
+.headblk{border-radius:28px;background:linear-gradient(180deg,var(--pricont),var(--low) 82%);padding:12px;color:var(--on);margin-bottom:8px}
+.headblk.headsel{outline:1px solid var(--pri);outline-offset:-1px;box-shadow:inset 0 0 0 1px var(--pri)}
+.appframe[data-theme="light"] .headblk{background:linear-gradient(180deg,#ffd4e2,#f7f2fa 82%)}
+.hrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border-radius:16px}
+.hrow.clickable{cursor:pointer}
+.hrow.clickable:active{background:rgba(127,120,140,.12)}
+.avatar{border-radius:50%;border:2px solid var(--ov);background:var(--surface);display:grid;place-items:center;color:var(--pri);flex:none;overflow:hidden}
+.avatar.logged{background:linear-gradient(135deg,var(--pri),#eec27f);color:#3d0a2e;font-weight:700}
+.av56{width:56px;height:56px}.av56 svg{width:30px;height:30px}.av56.logged{font-size:24px}
+.av48{width:48px;height:48px}.av48 svg{width:26px;height:26px}.av48.logged{font-size:20px}
+.av40{width:40px;height:40px}.av40 svg{width:22px;height:22px}.av40.logged{font-size:17px}
+.nick{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--on)}
+.nick.tl{font-size:22px;line-height:28px}
+.nick.tm{font-size:16px;line-height:24px}
+.sub1{font-size:12px;line-height:16px;color:var(--onv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub1.wrap2{white-space:normal}
+.stats{font-size:12px;line-height:16px;color:var(--onv)}
+.stats b{color:var(--on);font-weight:600}
+.hchev{color:var(--onv);flex:none;margin-left:auto}
+.hchev svg{width:20px;height:20px;display:block}
+.vtx{min-width:0;flex:1}
+/* 变体 B 统计行：与文字列左对齐，缩进=头像48+间距12 */
+.b-stats{margin:8px 0 0 60px}
+/* 变体 C：紧凑卡 */
+.headcard{background:var(--low);border-radius:16px;padding:12px;margin-bottom:8px;color:var(--on)}
+.headcard.headsel{outline:1px solid var(--pri);outline-offset:-1px}
+.c-div{height:1px;background:var(--ov55);margin:8px 0}
+.c-row2{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--onv)}
+.c-row2 b{color:var(--on);font-weight:600}
+/* ===== 四宫格 2x2（H 232 内容宽 216 <256） ===== */
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.gcell{background:var(--low);border-radius:20px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 4px;color:var(--on);text-align:center}
+.gcell:active{background:var(--cont)}
+.gcell.selcell{background:var(--pcont35);outline:1px solid var(--pri)}
+.qic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
+.qic svg{width:19px;height:19px}
+.gcell .qt{font-size:12px;font-weight:500;line-height:1.3}
+.gcell .qv{font-size:11px;color:var(--onv);min-height:14px;line-height:1.3}
+.a-pink{background:#3b1220;color:#ff8eac}.a-green{background:#062b22;color:#5ed6a6}.a-amber{background:#2e2306;color:#ffc55a}
+.a-purple{background:#231038;color:#c2a4ff}.a-indigo{background:#1e1b4b;color:#aeb4ff}.a-cyan{background:#083344;color:#65d8ed}.a-blue{background:#0c2a3a;color:#7dd3fc}
+.appframe[data-theme="light"] .a-pink{background:#fff0f5;color:#b80c42}
+.appframe[data-theme="light"] .a-green{background:#ecfdf5;color:#067a55}
+.appframe[data-theme="light"] .a-amber{background:#fff7e6;color:#9a5b00}
+.appframe[data-theme="light"] .a-purple{background:#f3e8ff;color:#6941c6}
+.appframe[data-theme="light"] .a-indigo{background:#eef2ff;color:#3943b7}
+.appframe[data-theme="light"] .a-cyan{background:#ecfeff;color:#087d96}
+.appframe[data-theme="light"] .a-blue{background:#e8f6fd;color:#0369a1}
+/* ===== 分组行 ===== */
+.gtitle{font-size:14px;font-weight:500;color:var(--onv);margin:14px 8px 6px}
+.prowcard{background:var(--low);border-radius:20px;overflow:hidden}
+.prow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 14px;text-align:left;color:var(--on)}
+.prow+.prow{border-top:1px solid var(--ov55)}
+.prow:active{background:var(--cont)}
+.prow.selrow{background:var(--pcont35)}
+.iconbox{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none}
+.iconbox svg{width:17px;height:17px}
+.prow .tx{flex:1;min-width:0}
+.prow .pt{font-size:16px;font-weight:500;line-height:1.4}
+.prow .ps{font-size:14px;color:var(--onv);line-height:1.45}
+.prow .chev{color:var(--onv);flex:none}
+.prow .chev svg{width:20px;height:20px;display:block}
+.acctbtn{margin-top:16px;width:100%;min-height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600}
+.acctbtn.out{background:var(--pricont);color:var(--onpricont)}
+.acctbtn.in{background:var(--low);color:var(--err)}
+.panel .hint{font-size:10px;color:var(--outline);text-align:right;padding:6px 2px 0}
+/* ===== 右栏 D0/D1/D2 ===== */
+.d0{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--onv);padding:24px;text-align:center}
+.d0 .eic{width:72px;height:72px;border-radius:50%;background:var(--cont);display:grid;place-items:center;color:var(--onv)}
+.d0 p{font-size:16px;color:var(--on);font-weight:500}
+.d0 small{font-size:12px;line-height:1.6}
+.rtop{height:64px;display:flex;align-items:center;gap:4px;padding:0 16px 0 8px;position:sticky;top:0;background:var(--bg);z-index:5}
+.rtop h1{font-size:22px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rtop .rback{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;flex:none}
+.rtop .rback:active{background:var(--cont)}
+.rwrap{max-width:720px;margin:0 auto;padding:8px 24px 40px}
+.rnote{font-size:12px;color:var(--onv);line-height:1.7;margin-bottom:16px}
+.skelcard{background:var(--low);border-radius:20px;overflow:hidden}
+.rrow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:12px 16px;text-align:left;color:var(--on)}
+.rrow+.rrow{border-top:1px solid var(--ov55)}
+.rrow .rt{font-size:16px;font-weight:500}
+.rrow .rs{font-size:14px;color:var(--onv);margin-top:2px;line-height:1.45}
+.rrow .rv{margin-left:auto;font-size:14px;color:var(--onv);flex:none}
+.rrow .chev{color:var(--onv);flex:none}.rrow .chev svg{width:20px;height:20px;display:block}
+button.rrow:active{background:var(--cont)}
+button.rrow{cursor:pointer}
+.skelbar{height:12px;border-radius:6px;background:var(--highest)}
+#toast{position:absolute;left:50%;bottom:26px;transform:translateX(-50%) translateY(8px);background:var(--highest);color:var(--on);padding:10px 18px;border-radius:24px;font-size:13px;z-index:90;opacity:0;pointer-events:none;transition:.2s;max-width:80%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.scrollx{width:100%;overflow-x:auto;display:flex;justify-content:center}
+</style>
+</head>
+<body>
+
+<!-- ===== 原型控制条（非 App 界面，固定深色） ===== -->
+<div id="ctlbar">
+ <span class="ct">原型控制 · 非 App 界面</span>
+ <div class="ctlgrp"><span class="gl">变体</span>
+  <div class="cseg" id="ctlVariant">
+   <button data-var="a">A 单行大头像</button><button data-var="b" class="sel">B 双行+统计行</button><button data-var="c">C 卡片紧凑</button>
+  </div></div>
+ <div class="ctlgrp"><span class="gl">登录态</span>
+  <div class="cseg" id="ctlLogin">
+   <button data-login="out" class="sel">未登录</button><button data-login="in">已登录</button>
+  </div></div>
+ <div class="ctlgrp"><span class="gl">昵称</span>
+  <div class="cseg" id="ctlNick">
+   <button data-nick="normal" class="sel">正常</button><button data-nick="long">超长昵称截断演示</button>
+  </div></div>
+ <p class="note">变体 B 统计行：蓝图 H 档（左栏 232dp）应分两行（标签+数值，总高 ≈112dp），L 档（320dp）合并一行（≈96dp）。本原型左栏固定 232dp，按决议以 <b>L 档同行合并</b> 实现（渲染 ≈96dp），与 H 分行形态差异请以蓝图 §4.2 为准。变体高对照：A≈92dp（未登录两行≈108dp）/ B≈96dp（L，H 分行≈112dp）/ C≈101dp（H 退分行≈117dp），上限 156dp。内部尺寸按 dp=px（导航轨 80dp、左栏 232dp），框宽可缩放。</p>
+</div>
+
+<div class="scrollx">
+<div class="appframe" id="appframe" data-theme="dark">
+
+<svg width="0" height="0" style="position:absolute">
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a6.8 6.8 0 0 0 9.5 9.5Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8Z"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3.5h12V21l-6-4.2-6 4.2Z"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v10M7.5 10 12 14.5 16.5 10"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.7-.9 1.7-1.8 0-.8-.6-1.3-1.4-1.5-.5-.2-.8-.5-.8-1 0-.8.7-1.4 1.7-1.4H16a4.5 4.5 0 0 0 4.5-4.5C20.5 6.4 16.6 3.5 12 3.5Z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
+<symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".7" fill="currentColor"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M10.5 6.5 5 12l5.5 5.5"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.4 2.4 0 1 0 0 3.6M17.5 10.2a2.4 2.4 0 1 0 0 3.6"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 3.5 3.5L17 12l3 3"/></symbol>
+<symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6.5h4l10 11h4M3 17.5h4l2.8-3.1M13.5 9.6 17 6.5h4M18.5 4l2.5 2.5-2.5 2.5M18.5 15l2.5 2.5-2.5 2.5"/></symbol>
+<symbol id="i-hq" viewBox="0 0 24 24"><path d="m12 3 2.2 5.3L20 9l-4.2 4 1.1 5.7L12 15.8l-4.9 2.9L8.2 13 4 9l5.8-.7Z"/></symbol>
+<symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.8M9.5 2.8h5M12 2.8v3"/></symbol>
+<symbol id="i-listnum" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5 4.5 13.5H11L9.5 21.5 19 10.5h-6.5Z"/></symbol>
+<symbol id="i-storage" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13"/><path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 3.5H12l8.5 8.5-8.5 8.5L3.5 12Z"/><circle cx="8" cy="8" r="1.4"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5h-5"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor"/></symbol>
+</svg>
+
+<!-- ===== 导航轨 80dp：四签 + 轨底明暗钮（O2，全页签恒显） ===== -->
+<nav class="rail" aria-label="主导航">
+ <button class="rtab" data-rtab="搜索"><span class="pill"><svg class="ic"><use href="#i-search"/></svg></span><span class="lb">搜索</span></button>
+ <button class="rtab" data-rtab="收藏"><span class="pill"><svg class="ic"><use href="#i-list"/></svg></span><span class="lb">收藏</span></button>
+ <button class="rtab" data-rtab="历史"><span class="pill"><svg class="ic"><use href="#i-history"/></svg></span><span class="lb">历史</span></button>
+ <button class="rtab sel" data-rtab="我的"><span class="pill"><svg class="ic fill"><use href="#i-person"/></svg></span><span class="lb">我的</span></button>
+ <span class="sp"></span>
+ <button class="railtoggle" id="railToggle" aria-label="切换到浅色模式"><span class="circ" id="railToggleIcon"><svg class="ic"><use href="#i-moon"/></svg></span></button>
+</nav>
+
+<div id="maincols">
+<!-- ===== 左面板 232dp（整块单滚动） ===== -->
+<aside class="panel" id="panel">
+ <!-- 变体 A：单行横排大头像 ≈92dp（未登录提示两行 ≈108dp） -->
+ <div class="headblk js-variant" data-variant="a" style="display:none">
+  <div class="hrow js-headrow">
+   <span class="avatar av56 js-avatar"><svg class="ic"><use href="#i-person"/></svg></span>
+   <span class="vtx">
+    <span class="nick tl js-nick" style="display:block">未登录</span>
+    <span class="sub1 js-merged" style="display:block;margin-top:4px">登录后同步你的收藏与历史</span>
+   </span>
+   <span class="hchev js-chev"><svg class="ic"><use href="#i-chev"/></svg></span>
+  </div>
+ </div>
+ <!-- 变体 B（默认）：双行信息 + 统计行；头像 48dp；原型按 L 档统计同行合并 ≈96dp（H 分行 ≈112dp 见控制条注明） -->
+ <div class="headblk js-variant" data-variant="b">
+  <div class="hrow js-headrow">
+   <span class="avatar av48 js-avatar"><svg class="ic"><use href="#i-person"/></svg></span>
+   <span class="vtx">
+    <span class="nick tm js-nick" style="display:block">未登录</span>
+    <span class="sub1 js-sub" style="display:block;margin-top:4px">登录后同步你的收藏与历史</span>
+   </span>
+   <span class="hchev js-chev"><svg class="ic"><use href="#i-chev"/></svg></span>
+  </div>
+  <p class="stats b-stats">已累计听视频 <b>12.3</b> 小时</p>
+ </div>
+ <!-- 变体 C：卡片紧凑 ≈101dp；行二统计 + 仅未登录行尾 › -->
+ <div class="headcard js-variant" data-variant="c" style="display:none">
+  <div class="hrow js-headrow">
+   <span class="avatar av40 js-avatar"><svg class="ic"><use href="#i-person"/></svg></span>
+   <span class="vtx">
+    <span class="nick tm js-nick" style="display:block">未登录</span>
+    <span class="sub1 js-sub" style="display:block;margin-top:4px">登录后同步你的收藏与历史</span>
+   </span>
+  </div>
+  <div class="c-div"></div>
+  <div class="c-row2"><span>已累计听视频 <b>12.3</b> 小时</span><span class="hchev js-chev" style="margin-left:auto"><svg class="ic"><use href="#i-chev"/></svg></span></div>
+ </div>
+
+ <div class="grid4">
+  <button class="gcell js-rightlink" data-title="B站收藏"><span class="qic a-pink"><svg class="ic fill"><use href="#i-star"/></svg></span><span class="qt">B站收藏</span><span class="qv js-qv">未登录</span></button>
+  <button class="gcell js-rightlink" data-title="B站历史"><span class="qic a-blue"><svg class="ic"><use href="#i-history"/></svg></span><span class="qt">B站历史</span><span class="qv js-qv">未登录</span></button>
+  <button class="gcell js-rightlink" data-title="稍后再看"><span class="qic a-purple"><svg class="ic"><use href="#i-bookmark"/></svg></span><span class="qt">稍后再看</span><span class="qv js-qv">未登录</span></button>
+  <button class="gcell js-rightlink" data-title="存储与缓存"><span class="qic a-amber"><svg class="ic"><use href="#i-download"/></svg></span><span class="qt">本地缓存</span><span class="qv">61MB</span></button>
+ </div>
+
+ <p class="gtitle">个性化与播放</p>
+ <div class="prowcard">
+  <button class="prow js-rightlink" data-title="外观设置"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-palette"/></svg></span><span class="tx"><span class="pt" style="display:block">外观设置</span><span class="ps" style="display:block">跟随系统 · 默认粉</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  <button class="prow js-rightlink" data-title="播放设置"><span class="iconbox a-green"><svg class="ic"><use href="#i-gear"/></svg></span><span class="tx"><span class="pt" style="display:block">播放设置</span><span class="ps" style="display:block">步长 15s · 字幕完整 · 132K</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+ </div>
+ <p class="gtitle">空间与其他</p>
+ <div class="prowcard">
+  <button class="prow js-rightlink" data-title="存储与缓存"><span class="iconbox a-amber"><svg class="ic"><use href="#i-download"/></svg></span><span class="tx"><span class="pt" style="display:block">存储与缓存</span><span class="ps" style="display:block">已用 61MB · 上限 2GB</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  <button class="prow js-rightlink" data-title="其他设置"><span class="iconbox a-purple"><svg class="ic"><use href="#i-tune"/></svg></span><span class="tx"><span class="pt" style="display:block">其他设置</span><span class="ps" style="display:block">WebP · 3个推荐词</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+  <button class="prow js-rightlink" data-title="关于"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-info"/></svg></span><span class="tx"><span class="pt" style="display:block">关于</span><span class="ps" style="display:block">版本信息 · 更新与声明</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+ </div>
+
+ <button class="acctbtn out js-acct" id="acctBtn">登录哔哩哔哩账号</button>
+ <p class="hint">数值与昵称为示意 · 左栏 232dp 单滚动</p>
+</aside>
+
+<!-- ===== 右栏：D0 占位 / D1 分类页 / D2 子页 ===== -->
+<main class="right" id="rightpane">
+ <div class="d0" id="rightD0">
+  <div class="eic"><svg class="ic" style="width:30px;height:30px"><use href="#i-list"/></svg></div>
+  <p>从左侧选择查看</p>
+  <small>点左栏四宫格或分组行，右栏换成对应分类页占位（D1，无返回箭头）。</small>
+ </div>
+ <div id="rightD1" style="display:none">
+  <div class="rtop"><h1 id="d1Title">播放设置</h1></div>
+  <div class="rwrap">
+   <p class="rnote" id="d1Note">分类页占位（D1）：标题 + 骨架行，不深做。点「字幕」子行进 D2。</p>
+   <div class="skelcard">
+    <button class="rrow" id="d1SubRow" style="display:none"><span class="iconbox a-indigo"><svg class="ic"><use href="#i-cc"/></svg></span><span class="tx"><span class="rt" style="display:block">字幕</span><span class="rs" style="display:block">播放模式与全屏效果</span></span><span class="rv">完整</span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></button>
+    <div class="rrow" style="cursor:default"><span class="iconbox a-cyan"><svg class="ic"><use href="#i-timer"/></svg></span><span class="tx"><span class="rt" style="display:block">前进 / 后退步长</span></span><span class="rv">15s</span></div>
+    <div class="rrow" style="cursor:default"><span class="iconbox a-amber"><svg class="ic"><use href="#i-hq"/></svg></span><span class="tx"><span class="rt" style="display:block">默认音质</span></span><span class="rv">132K</span></div>
+    <div class="rrow" style="cursor:default"><div class="skelbar" style="width:46%"></div></div>
+   </div>
+  </div>
+ </div>
+ <div id="rightD2" style="display:none">
+  <div class="rtop"><button class="rback" id="d2Back" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button><h1>字幕</h1></div>
+  <div class="rwrap">
+   <p class="rnote">子页占位（D2）：顶栏带返回箭头回播放设置。字幕控件在竖屏原型中完整演示，此处不深做。</p>
+   <div class="skelcard">
+    <div class="rrow" style="cursor:default"><span class="tx"><span class="rt" style="display:block">播放模式</span><span class="rs" style="display:block">完整 / 均衡 / 省电</span></span><span class="rv">完整</span></div>
+    <div class="rrow" style="cursor:default"><div class="skelbar" style="width:60%"></div></div>
+   </div>
+  </div>
+ </div>
+</main>
+</div>
+
+<!-- 离开「我的」：轨 + 居中单列占位（证明轨底钮恒显） -->
+<div id="otherpage"><div class="ob">
+ <h2 id="otherTitle">搜索</h2>
+ <p>占位示意：导航轨恒显（含轨底明暗钮），内容区为居中单列。本原型不深做该页；点轨「我的」回到左栏+右栏。</p>
+</div></div>
+
+<div id="toast"></div>
+</div>
+</div>
+
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+let toastT;
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2100);}
+
+/* ===== 原型控制：变体 / 登录态 / 长昵称 ===== */
+let curVariant="b", loggedIn=false, longNick=false;
+const NICK_NORMAL="示意用户", NICK_LONG="这是一个非常非常长的昵称用于截断演示";
+function nickText(){ return loggedIn ? (longNick?NICK_LONG:NICK_NORMAL) : "未登录"; }
+function applyLoginState(){
+ const nick=nickText();
+ $$(".js-variant").forEach(v=>{
+  const av=$(".js-avatar",v), nk=$(".js-nick",v), sub=$(".js-sub",v), merged=$(".js-merged",v), chev=$(".js-chev",v);
+  nk.textContent=nick;
+  if(loggedIn){
+   av.classList.add("logged"); av.textContent=nick.charAt(0);
+   if(sub)sub.textContent="UID 1234567";
+   if(merged)merged.innerHTML='UID 1234567 · 已累计听视频 <b style="color:var(--on)">12.3</b> 小时';
+   if(chev)chev.style.visibility="hidden";
+  }else{
+   av.classList.remove("logged"); av.innerHTML='<svg class="ic"><use href="#i-person"/></svg>';
+   if(sub)sub.textContent="登录后同步你的收藏与历史";
+   if(merged)merged.textContent="登录后同步你的收藏与历史";
+   if(chev)chev.style.visibility="visible";
+  }
+  const row=$(".js-headrow",v);
+  row.classList.toggle("clickable",!loggedIn);
+ });
+ $$(".js-qv").forEach(q=>q.textContent=loggedIn?"":"未登录");
+ const acct=$("#acctBtn");
+ if(loggedIn){acct.className="acctbtn in";acct.textContent="退出登录（"+nick+"）";}
+ else{acct.className="acctbtn out";acct.textContent="登录哔哩哔哩账号";}
+}
+function segCtl(id,fn){
+ $(id).addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  $$("button",$(id)).forEach(x=>x.classList.toggle("sel",x===b));fn(b);
+ });
+}
+segCtl("#ctlVariant",b=>{
+ curVariant=b.dataset.var;
+ $$(".js-variant").forEach(v=>v.style.display=v.dataset.variant===curVariant?"":"none");
+ toast("变体 "+curVariant.toUpperCase()+"（高度按蓝图 §4，切换时下方内容重新排布）");
+});
+segCtl("#ctlLogin",b=>{loggedIn=b.dataset.login==="in";applyLoginState();});
+segCtl("#ctlNick",b=>{longNick=b.dataset.nick==="long";applyLoginState();});
+
+/* ===== 轨底明暗钮：整页真换肤（变量作用域在 .appframe，控制条不受影响） ===== */
+$("#railToggle").addEventListener("click",()=>{
+ const f=$("#appframe"), light=f.dataset.theme!=="light";
+ f.dataset.theme=light?"light":"dark";
+ $("#railToggleIcon").innerHTML='<svg class="ic"><use href="#i-'+(light?"sun":"moon")+'"/></svg>';
+ $("#railToggle").setAttribute("aria-label",light?"切换到深色模式":"切换到浅色模式");
+});
+/* 轨四签：离开「我的」→ 单列占位（轨底钮恒显）；回「我的」恢复 */
+$$(".rtab").forEach(t=>t.addEventListener("click",()=>{
+ $$(".rtab").forEach(x=>x.classList.toggle("sel",x===t));
+ const mine=t.dataset.rtab==="我的";
+ $("#maincols").style.display=mine?"flex":"none";
+ $("#otherpage").classList.toggle("show",!mine);
+ if(!mine){$("#otherTitle").textContent=t.dataset.rtab;$$(".rtab").forEach(x=>{const p=$(".pill svg",x);if(p)p.setAttribute("class","ic");});const cur=$(".pill svg",t);if(cur)cur.setAttribute("class","ic fill");}
+ else{$$(".rtab").forEach(x=>{const p=$(".pill svg",x);if(p)p.setAttribute("class","ic");});const cur=$(".pill svg",t);if(cur)cur.setAttribute("class","ic fill");}
+}));
+/* ===== 头块未登录可点进登录 D1；已登录不可点 ===== */
+$$(".js-headrow").forEach(r=>r.addEventListener("click",()=>{
+ if(loggedIn)return;
+ showD1("登录哔哩哔哩",true);
+}));
+$("#acctBtn").addEventListener("click",()=>{
+ if(loggedIn)toast("示意：退出登录确认框（原型不执行）");
+ else showD1("登录哔哩哔哩",true);
+});
+/* ===== 左栏行 → 右栏 D1；播放页「字幕」子行 → D2 ===== */
+function clearLeftSel(){
+ $$(".js-rightlink").forEach(x=>x.classList.remove("selrow","selcell"));
+ $$(".js-variant").forEach(v=>v.classList.remove("headsel"));
+}
+function showD1(title,isLogin){
+ clearLeftSel();
+ if(isLogin)$$(".js-variant").forEach(v=>v.classList.add("headsel"));
+ $("#rightD0").style.display="none";$("#rightD2").style.display="none";$("#rightD1").style.display="block";
+ $("#d1Title").textContent=title;
+ const isPlay=title==="播放设置";
+ $("#d1SubRow").style.display=isPlay?"flex":"none";
+ $("#d1Note").textContent=isLogin
+  ?"登录页占位（D1）：扫码/短信/密码/Cookie 四面板见竖屏原型，此处不深做。"
+  :(isPlay?"分类页占位（D1）：点「字幕」子行进 D2 子页。":"分类页占位（D1）：标题 + 骨架行，不深做。无返回箭头。");
+}
+$$(".js-rightlink").forEach(el=>el.addEventListener("click",()=>{
+ clearLeftSel();
+ el.classList.add(el.classList.contains("gcell")?"selcell":"selrow");
+ showD1(el.dataset.title,false);
+}));
+$("#d1SubRow").addEventListener("click",()=>{
+ $("#rightD1").style.display="none";$("#rightD2").style.display="block";
+});
+$("#d2Back").addEventListener("click",()=>{
+ $("#rightD2").style.display="none";$("#rightD1").style.display="block";
+});
+applyLoginState();
+</script>
+</body>
+</html>
