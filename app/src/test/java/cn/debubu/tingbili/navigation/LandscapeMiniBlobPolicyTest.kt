@@ -135,13 +135,90 @@ class LandscapeMiniBlobPolicyTest {
 
     @Test
     fun `rotation keeps fraction and remaps to new avail height`() {
-        // H 407dp 高窗存 0.65，旋转/改窗到 L 高 800：顶 = 0.65*(800-88)
+        // v4：坨高入参由 88dp 改为盘面外径 76dp（px 域不变）；H 407 高窗存 0.65，改窗到 L 高 800：顶 = 0.65*(800-76)
+        assertFloat(76f, LANDSCAPE_DISC_DIAMETER_DP)
         val fraction = 0.65f
-        assertFloat(0.65f * 712f, fractionToTopPx(fraction, 800f, 88f))
+        assertFloat(0.65f * 724f, fractionToTopPx(fraction, 800f, LANDSCAPE_DISC_DIAMETER_DP))
         // 反向：L 落点换算回比例再落到 H 高，结果比例不变
-        val back = topPxToFraction(fractionToTopPx(fraction, 800f, 88f), 800f, 88f)
+        val back = topPxToFraction(fractionToTopPx(fraction, 800f, LANDSCAPE_DISC_DIAMETER_DP), 800f, LANDSCAPE_DISC_DIAMETER_DP)
         assertFloat(0.65f, back)
-        assertFloat(back * 319f, fractionToTopPx(back, 407f, 88f))
+        assertFloat(back * 331f, fractionToTopPx(back, 407f, LANDSCAPE_DISC_DIAMETER_DP))
+    }
+
+    @Test
+    fun `disc spin period is 40s per revolution and ticks are 24`() {
+        assertEquals(40_000, LANDSCAPE_DISC_SPIN_PERIOD_MS)
+        assertEquals(1_000, LANDSCAPE_DISC_PULSE_PERIOD_MS)
+        assertEquals(24, LANDSCAPE_DISC_TICK_COUNT)
+    }
+
+    @Test
+    fun `nearest upright delta takes shortest path`() {
+        assertFloat(0f, nearestUprightAngleDelta(0f))
+        assertFloat(0f, nearestUprightAngleDelta(360f))
+        assertFloat(-90f, nearestUprightAngleDelta(90f))
+        assertFloat(90f, nearestUprightAngleDelta(270f))
+        assertFloat(-179f, nearestUprightAngleDelta(179f))
+        assertFloat(179f, nearestUprightAngleDelta(181f))
+        // 累计角（多圈）同样回正
+        assertFloat(-30f, nearestUprightAngleDelta(3f * 360f + 30f))
+        assertFloat(120f, nearestUprightAngleDelta(-120f))
+    }
+
+    @Test
+    fun `disc pulse level is deterministic bounded and phase scattered`() {
+        // 同相位同序号结果恒定（确定性伪律动，不依赖真实音频）
+        assertFloat(discPulseLevel(0.25f, 3), discPulseLevel(0.25f, 3))
+        // 全相位/全序号有界 0..1
+        for (index in 0 until LANDSCAPE_DISC_TICK_COUNT) {
+            var phase = 0f
+            while (phase < 1f) {
+                val level = discPulseLevel(phase, index)
+                assertTrue(level in 0f..1f)
+                phase += 0.05f
+            }
+        }
+        // 黄金角错相：同一相位下各柱电平不全等（无方向脉动的散布，而非整圈同亮）
+        val levels = (0 until LANDSCAPE_DISC_TICK_COUNT).map { discPulseLevel(0.3f, it) }
+        assertTrue(levels.distinct().size > 12)
+        // 周期性：phase 0 与 1 等价
+        assertFloat(discPulseLevel(0f, 5), discPulseLevel(1f, 5))
+    }
+
+    @Test
+    fun `reduced motion scale zero is reduced and nonzero is normal`() {
+        assertTrue(isReducedMotionFromScale(0f))
+        assertTrue(!isReducedMotionFromScale(1f))
+        assertTrue(!isReducedMotionFromScale(0.5f))
+        assertTrue(!isReducedMotionFromScale(2f))
+        // 倍率运行中切换：同一纯判定随入参翻转（叶子 ContentObserver 回读同一函数刷新组合）
+        assertTrue(isReducedMotionFromScale(0f) != isReducedMotionFromScale(1f))
+        assertEquals(120, LANDSCAPE_DISC_REDUCED_MORPH_MS)
+    }
+
+    @Test
+    fun `pulse level fixed mid when paused or reduced`() {
+        // 暂停（任意相位）固定 0.5，不冻结任意相位；减弱同
+        for (index in 0 until LANDSCAPE_DISC_TICK_COUNT) {
+            assertFloat(0.5f, discPulseLevelForState(false, false, 0.13f, index))
+            assertFloat(0.5f, discPulseLevelForState(false, false, 0.87f, index))
+            assertFloat(0.5f, discPulseLevelForState(true, true, 0.42f, index))
+        }
+        // 播放且非减弱走相位电平（与 discPulseLevel 同值）
+        assertFloat(
+            discPulseLevel(0.3f, 7),
+            discPulseLevelForState(true, false, 0.3f, 7),
+        )
+    }
+
+    @Test
+    fun `center tap partition uses 48dp hotspot radius`() {
+        // 盘面 152px（76dp@2x）、中央热区 96px（48dp@2x）：中心与半径内判中央，半径外判盘面其余
+        assertTrue(isDiscCenterTap(76f, 76f, 152f, 96f))
+        assertTrue(isDiscCenterTap(76f + 48f, 76f, 152f, 96f))
+        assertTrue(!isDiscCenterTap(76f + 49f, 76f, 152f, 96f))
+        assertTrue(!isDiscCenterTap(4f, 4f, 152f, 96f))
+        assertTrue(!isDiscCenterTap(76f, 76f - 60f, 152f, 96f))
     }
 
     @Test

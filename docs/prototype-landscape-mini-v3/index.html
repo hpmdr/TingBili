@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>横屏 mini 播放器 v3 · 盘面重设计 D/E/F（行业调研后）</title>
+<style>
+:root{
+  --bg:#141218;--surface:#1d1b20;--low:#26232b;--cont:#2f2b35;--high:#3a3540;--highest:#47424f;
+  --on:#e8e1ec;--onv:#cbc3d3;--outline:#938f99;--ov:#49454f;--ov55:rgba(148,141,155,.55);
+  --pri:#ffb1c8;--onpri:#57002c;--pricont:#7c294d;--onpricont:#ffd9e3;
+  --seccont:#4a3442;--onseccont:#f5d7ea;
+  --page:#100e14;--panel:#211e27;--stagebd:#000;--widget-bg:#2f2b35;
+  --dur:350ms; --emph:cubic-bezier(.42,1.67,.21,.9); /* M3 Expressive fast spatial 近似曲线 */
+}
+html[data-theme="light"]{
+  --bg:#fef7ff;--surface:#fef7ff;--low:#f7f2fa;--cont:#f3edf7;--high:#ece6f0;--highest:#e6e0e9;
+  --on:#1d1b20;--onv:#49454f;--outline:#79747e;--ov:#cac4d0;--ov55:rgba(121,116,126,.55);
+  --pri:#ff6699;--onpri:#fff;--pricont:#ffd4e2;--onpricont:#5e0022;
+  --seccont:#ffe3ed;--onseccont:#4a1526;
+  --page:#ece7f0;--panel:#fff;--stagebd:#201d24;--widget-bg:#f3edf7;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{scrollbar-gutter:stable}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--page);color:var(--on);padding:14px 14px 28px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+svg.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg.ic.fill{fill:currentColor;stroke:none}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:19px;font-weight:700}.sub{font-size:13px;color:var(--onv);line-height:1.6;margin-top:4px}
+.controls{background:var(--panel);border:1px solid var(--ov55);border-radius:18px;padding:12px 14px;margin:12px 0 14px;display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ctl .lb{font-size:12px;font-weight:700;color:var(--onv)}
+.seg{display:flex;background:var(--highest);border-radius:12px;padding:4px;gap:4px;flex-wrap:wrap}
+.seg button{min-height:40px;padding:6px 13px;border-radius:9px;color:var(--onv);font-size:13px;font-weight:600}
+.seg button.sel{background:var(--pri);color:var(--onpri)}
+.pbtn{min-height:40px;padding:6px 14px;border-radius:12px;background:var(--high);color:var(--on);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.pbtn.on{background:var(--pricont);color:var(--onpricont)}
+.pbtn:active{background:var(--highest)}
+input[type=range]{accent-color:var(--pri);width:170px}
+#statusLine{font-size:12px;color:var(--onv);min-height:18px;margin:0 0 10px}
+#statusLine b{color:var(--pri)}
+.hint{font-size:12px;color:var(--onv);line-height:1.7;margin-top:12px;background:var(--panel);border:1px solid var(--ov55);border-radius:14px;padding:10px 14px}
+.hint b{color:var(--on)}
+#scaleBox{position:relative;width:100%;overflow:hidden;border-radius:20px}
+#scaleInner{position:absolute;left:0;top:0;transform-origin:top left}
+#stage{position:relative;background:var(--bg);display:flex;overflow:hidden;border:4px solid var(--stagebd);border-radius:22px;font-size:14px}
+.rail{width:80px;flex:none;background:var(--low);display:flex;flex-direction:column;align-items:center;padding:14px 0 10px;gap:6px;z-index:30}
+.rtab{width:64px;min-height:60px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--onv);font-size:11px}
+.rtab .pill{width:48px;height:28px;border-radius:15px;display:grid;place-items:center}
+.rtab.sel{color:var(--on)}.rtab.sel .pill{background:var(--seccont);color:var(--onseccont)}
+.rail .sp{flex:1}.railDark{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:var(--onv)}
+.railDark .circ{width:36px;height:36px;border-radius:50%;background:var(--high);display:grid;place-items:center}
+.maincol{flex:1;min-width:0;display:flex}
+.leftPanel{width:232px;flex:none;background:var(--surface);border-right:1px solid var(--ov55);padding:16px 10px 12px;display:flex;flex-direction:column}
+#stage.tierL .leftPanel{width:320px}
+.leftPanel h3{font-size:20px;font-weight:600;padding:2px 8px 12px}
+.lrow{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 10px;border-radius:14px;text-align:left}
+.lrow .tx{flex:1;min-width:0}.lrow .t{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .s{display:block;font-size:12px;color:var(--onv);margin-top:1px}
+.lrow.sel{background:var(--high)}.lrow.sel .t{color:var(--pri)}
+.leftPanel .sp{flex:1}
+.acct{border-radius:16px;background:var(--low);padding:12px;display:flex;gap:10px;align-items:center}
+.acct .av{width:40px;height:40px;border-radius:50%;background:var(--pricont);color:var(--onpricont);display:grid;place-items:center;flex:none;font-weight:700;font-size:14px}
+.acct b{font-size:14px;display:block}.acct i{font-style:normal;font-size:12px;color:var(--onv);display:block;margin-top:2px}
+.rightCol{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);position:relative}
+.rightHead{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--ov55)}
+.rightHead h3{font-size:17px;font-weight:600;flex:1}
+#rightScroll{flex:1;min-height:0;overflow-y:auto;padding:12px 16px 24px;scrollbar-width:thin}
+.gtitle{font-size:13px;font-weight:600;color:var(--onv);margin:14px 2px 7px}.gtitle:first-child{margin-top:2px}
+.card{background:var(--low);border-radius:18px;overflow:hidden;margin-bottom:16px}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 14px}
+.row .tx{flex:1;min-width:0}.row .t{display:block;font-size:15px;font-weight:500}.row .s{display:block;font-size:12px;color:var(--onv);margin-top:2px;line-height:1.45}
+.row .val{font-size:14px;color:var(--onv);flex:none}.chev{color:var(--onv);flex:none;display:grid;place-items:center}
+.iconbox{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none}
+.a-pink{background:#3b1220;color:#ff8eac}.a-green{background:#062b22;color:#5ed6a6}.a-amber{background:#2e2306;color:#ffc55a}.a-blue{background:#0d2137;color:#7fb3e8}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--pri);flex:none;position:relative}
+.sw::after{content:"";position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--onpri)}
+.sw.off{background:var(--highest)}.sw.off::after{right:auto;left:4px;background:var(--onv)}
+/* ===== v3 盘面 widget ===== */
+#miniLayer{position:absolute;inset:0;pointer-events:none;z-index:40}
+#widget{position:absolute;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  color:var(--on);transition:width var(--dur) var(--emph),height var(--dur) var(--emph),border-radius var(--dur) var(--emph),background-color 200ms ease,box-shadow var(--dur) var(--emph)}
+#widget.dragging{transition:none;cursor:grabbing}
+#stage.slow #widget{--dur:1050ms}
+#stage.reduced #widget{transition:opacity 120ms ease}
+#widget.locked{opacity:.55;pointer-events:none}
+#widget[data-cand="current"]{background:var(--widget-bg);border-radius:16px 0 0 16px;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+#widget[data-cand="current"].expanded{border-radius:16px;transition:none}
+#widget[data-cand="D"]{background:transparent}
+#widget[data-cand="E"],
+#widget[data-cand="F"]{background:transparent}
+.discWrap{position:relative;flex:none}
+.disc{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#7c294d,#3a2b5c 55%,#173a4d);display:grid;place-items:center;color:#ffd9e3;font-weight:700}
+.disc .coverTxt{font-size:11px;text-align:center;line-height:1.5;padding:0 10px}
+.ringSvg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ringTrack{fill:none;stroke:var(--on);opacity:.18}
+.ringProg{fill:none;stroke:var(--pri);stroke-linecap:round}
+.centerBtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:48px;height:48px;border-radius:50%;background:rgba(10,6,12,.45);color:#fff;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.centerBtn:active{transform:translate(-50%,-50%) scale(.92)}
+.centerBtn.paused{opacity:.92}.centerBtn.playing{opacity:.78}
+.spinDisc{animation:spin 40s linear infinite;animation-play-state:paused}
+.spinning .spinDisc{animation-play-state:running}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+#stage.reduced .spinDisc{animation:none!important}
+.wing{position:absolute;background:var(--widget-bg);border:1px solid var(--ov55);border-radius:999px;display:flex;align-items:center;gap:6px;padding:0 12px;font-size:12px;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.4);overflow:hidden}
+.wing .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none}
+.wing .wt{overflow:hidden;text-overflow:ellipsis}
+.expUI{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:8px 12px 11px;opacity:0;pointer-events:none;transition:opacity 180ms ease}
+#widget.expanded .expUI{opacity:1;pointer-events:auto}
+#widget.expanded .discArea{opacity:0}
+.expTitle{flex:1;min-width:0}.expTitle .t{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.expTitle .s{font-size:12px;color:var(--onv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.playBtn{width:48px;height:48px;border-radius:50%;background:var(--seccont);color:var(--onseccont);display:grid;place-items:center;flex:none}
+.playBtn:active{transform:scale(.92)}
+.collapseBtn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--onv);flex:none}
+.linProg{position:absolute;left:14px;right:14px;bottom:3px;height:3px;border-radius:2px;background:rgba(127,127,127,.25)}
+.linProg i{display:block;height:100%;background:var(--pri);border-radius:2px}
+.curCol{display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:6px;height:100%}
+.curCover{width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,#7c294d,#173a4d);display:grid;place-items:center;color:#ffd9e3;font-size:10px;font-weight:700;flex:none}
+.curGlyph{width:20px;height:20px;display:grid;place-items:center;color:var(--on)}
+.curProg{position:absolute;left:8px;right:8px;bottom:4px;height:3px;border-radius:2px;background:rgba(127,127,127,.25)}
+.curProg i{display:block;height:100%;background:var(--pri);border-radius:2px}
+#sheetSim{position:absolute;right:120px;bottom:36px;width:280px;background:var(--panel);border:1px solid var(--ov55);border-radius:20px;padding:16px;z-index:60;box-shadow:0 16px 40px rgba(0,0,0,.5);display:none}
+#sheetSim.on{display:block}
+#sheetSim h4{font-size:16px;font-weight:600;margin-bottom:6px}
+#sheetSim p{font-size:12px;color:var(--onv);line-height:1.6}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--highest);color:var(--on);border-radius:999px;padding:9px 18px;font-size:13px;z-index:70;display:none;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#toast.on{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>横屏 mini 播放器 v3 · 盘面重设计（候选 D / E / F）</h1>
+<div class="sub">旧 A/B/C 已被用户否决（§12）。本原型只演示新方向：<b>圆形封面盘面为主角</b>、<b>环形进度环绕封面</b>、<b>播放/暂停按钮在封面中央</b>。舞台为横屏「我的-设置」三区（H 904×407 / L 1200×641）；鼠标拖动即触摸。点拖判定：位移 &gt;12dp（舞台坐标）进拖动态，否则抬手判点按（沿旧原型口径，规格注明）。</div>
+
+<div class="controls">
+  <div class="ctl"><span class="lb">候选</span>
+    <div class="seg" id="candSeg">
+      <button data-cand="current">现状 E1</button>
+      <button data-cand="D" class="sel">D 纯盘面</button>
+      <button data-cand="E">E 盘面+信息翼</button>
+      <button data-cand="F">F 旋转盘面·飞入锚点</button>
+    </div>
+  </div>
+  <div class="ctl"><span class="lb">档位</span>
+    <div class="seg" id="tierSeg"><button data-tier="H" class="sel">H 904×407</button><button data-tier="L">L 1200×641</button></div>
+  </div>
+  <div class="ctl"><span class="lb">主题</span>
+    <div class="seg" id="themeSeg"><button data-th="dark" class="sel">深色</button><button data-th="light">浅色</button></div>
+  </div>
+  <div class="ctl"><span class="lb">进度</span><input type="range" id="progRange" min="0" max="100" value="36"><span id="progVal">36%</span></div>
+  <div class="ctl">
+    <button class="pbtn" id="slowBtn">放慢 ×3</button>
+    <button class="pbtn" id="reducedBtn">减弱动效</button>
+    <button class="pbtn" id="spinBtn">盘面旋转（F）</button>
+  </div>
+  <div class="ctl">
+    <button class="pbtn" id="modalBtn">模拟模态 sheet</button>
+    <button class="pbtn" id="pageBtn">切页签（自动收坨）</button>
+    <button class="pbtn" id="resetBtn">重置位置</button>
+  </div>
+</div>
+<div id="statusLine">就绪。操作：<b>点盘面中央按钮</b>=播放/暂停；<b>点盘面其余处</b>=展开横条；<b>沿右缘纵拖</b>=移动并吸附；横条内点条面=进播放页示意，点 › 收起回盘面。</div>
+
+<div id="scaleBox"><div id="scaleInner">
+<div id="stage" class="tierH">
+  <div class="rail">
+    <div class="rtab"><span class="pill">⌕</span>搜索</div>
+    <div class="rtab"><span class="pill">▤</span>收藏</div>
+    <div class="rtab"><span class="pill">◷</span>历史</div>
+    <div class="rtab sel"><span class="pill">◉</span>我的</div>
+    <div class="sp"></div>
+    <div class="railDark"><span class="circ">☾</span></div>
+  </div>
+  <div class="maincol">
+    <div class="leftPanel">
+      <h3>我的</h3>
+      <button class="lrow sel"><span class="tx"><span class="t">播放设置</span></span><span class="chev">›</span></button>
+      <button class="lrow"><span class="tx"><span class="t">外观</span></span><span class="chev">›</span></button>
+      <button class="lrow"><span class="tx"><span class="t">字幕设置</span></span><span class="chev">›</span></button>
+      <button class="lrow"><span class="tx"><span class="t">存储与缓存</span></span><span class="chev">›</span></button>
+      <button class="lrow"><span class="tx"><span class="t">备份与恢复</span></span><span class="chev">›</span></button>
+      <div class="sp"></div>
+      <div class="acct"><span class="av">B</span><span><b>未登录</b><i>登录后同步收藏</i></span></div>
+    </div>
+    <div class="rightCol">
+      <div class="rightHead"><h3>播放设置</h3></div>
+      <div id="rightScroll">
+        <div class="gtitle">播放</div>
+        <div class="card">
+          <div class="row"><span class="iconbox a-pink">▶</span><span class="tx"><span class="t">默认音质</span><span class="s">Wi-Fi 与移动网络分别设置</span></span><span class="val">高清 320kbps</span><span class="chev">›</span></div>
+          <div class="row"><span class="iconbox a-green">↻</span><span class="tx"><span class="t">播完自动下一首</span><span class="s">队列播完后继续推荐</span></span><span class="sw"></span></div>
+          <div class="row"><span class="iconbox a-amber">⏱</span><span class="tx"><span class="t">定时关闭</span><span class="s">到时暂停并渐弱音量</span></span><span class="val">不开启</span><span class="chev">›</span></div>
+        </div>
+        <div class="gtitle">弹层与交互</div>
+        <div class="card">
+          <div class="row"><span class="iconbox a-blue">▦</span><span class="tx"><span class="t">底部弹层打开时</span><span class="s">顶部用「模拟模态 sheet」按钮演示 mini 禁交互</span></span><span class="val">强制坨态</span></div>
+          <div class="row"><span class="iconbox a-pink">↕</span><span class="tx"><span class="t">沿边纵拖</span><span class="s">在盘面/坨上上下拖，松手吸附最近 1/8 档</span></span><span class="val">12dp 判定</span></div>
+        </div>
+        <div class="gtitle">危险区</div>
+        <div class="card">
+          <div class="row"><span class="tx"><span class="t">清理缓存</span><span class="s">盘面默认停在右缘 65% 高，可拖走避让本行</span></span><span class="val">128 MB</span><span class="chev">›</span></div>
+          <div class="row"><span class="tx"><span class="t">恢复默认设置</span><span class="s">不可逆操作会先弹确认框</span></span><span class="chev">›</span></div>
+        </div>
+      </div>
+      <div id="miniLayer"><div id="widget" data-cand="D"></div></div>
+      <div id="sheetSim"><h4>步长选择（模拟弹层）</h4><p>弹层打开期间盘面被强制收回坨态并禁止交互（半透明锁定）；点下方按钮关闭后恢复打开前状态。原型内模拟，不接真实路由。</p><button class="pbtn" id="sheetClose" style="margin-top:10px">关闭弹层</button></div>
+      <div id="toast">点条面 → 进播放页（示意）</div>
+    </div>
+  </div>
+</div>
+</div></div>
+
+<div class="hint">
+<b>D 纯盘面极简</b>：76dp 圆盘 + 5dp 环形进度（顶起顺时针）+ 中央常显半透明播钮；无文字；展开时盘面左移收成条内圆形封面，环进度转条底线性。<br>
+<b>E 盘面 + 底部信息翼</b>：68dp 圆盘下挂一条小翼（章节名+播放点），仍中央播停；展开时翼面溶入条的标题/章节列。<br>
+<b>F 旋转盘面（黑胶母题）</b>：80dp 盘面播放时缓慢旋转（40s/圈，同网易云底部黑胶转盘量级），中央轴帽播钮不随转；展开时盘面停止旋转并飞入横条左侧做圆形封面锚点；右缘允许轻微出血、环在正右方留缺口。<br>
+<b>共通手势</b>：点中央=播/停，点盘面其余=展开，沿右缘纵拖+1/8吸附，横条不可拖；切页自动收坨；模态打开强制坨态禁交互；深/浅与 H/L 可切换，进度滑杆可拖看环在不同比例的形态。
+</div>
+</div>
+
+<script>
+"use strict";
+var stage=document.getElementById('stage'), widget=document.getElementById('widget'),
+    scaleBox=document.getElementById('scaleBox'), scaleInner=document.getElementById('scaleInner'),
+    statusLine=document.getElementById('statusLine'), toast=document.getElementById('toast');
+var S={
+  cand:'D', tier:'H', expanded:false, playing:true, spin:false,
+  progress:0.36, fractionY:0.65, modal:false, slow:false, reduced:false
+};
+var TIERS={H:{w:904,h:407},L:{w:1200,h:641}};
+var SIZES={
+  current:{cw:64,ch:88,ew:368,eh:78,rad:'16px 0 0 16px'},
+  D:{cw:76,ch:76,ew:368,eh:78,rad:'50%'},
+  E:{cw:118,ch:108,ew:368,eh:78,rad:'0px'},
+  F:{cw:80,ch:80,ew:368,eh:78,rad:'50%'}
+};
+function svgPlay(){return '<svg class="ic fill" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'}
+function svgPause(){return '<svg class="ic fill" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>'}
+function ringSVG(d,strokeW,prog,gapEast){
+  var r=(d-strokeW)/2, c=2*Math.PI*r, off=c*(1-prog);
+  var dash=gapEast? (c*0.97)+' '+c : 'none';
+  return '<svg class="ringSvg" width="'+d+'" height="'+d+'" viewBox="0 0 '+d+' '+d+'">'
+    +'<circle class="ringTrack" cx="'+(d/2)+'" cy="'+(d/2)+'" r="'+r+'" stroke-width="'+strokeW+'"/>'
+    +'<circle class="ringProg" cx="'+(d/2)+'" cy="'+(d/2)+'" r="'+r+'" stroke-width="'+strokeW+'" stroke-dasharray="'+dash+'" stroke-dashoffset="'+off+'"/></svg>';
+}
+function discHTML(d,strokeW,withCenter,gapEast,spin){
+  var inner='<div class="disc'+(spin?' spinDisc':'')+'"><div class="coverTxt">封面<br>16:9→圆裁</div></div>';
+  var center=withCenter?'<button class="centerBtn '+(S.playing?'playing':'paused')+'" data-act="toggle" aria-label="'+(S.playing?'暂停':'播放')+'">'+(S.playing?svgPause():svgPlay())+'</button>':'';
+  return '<div class="discWrap" style="width:'+d+'px;height:'+d+'px">'+inner+ringSVG(d,strokeW,S.progress,gapEast)+center+'</div>';
+}
+function expUIHTML(barCoverDisc){
+  var cover=barCoverDisc
+    ? '<div style="position:relative;width:56px;height:56px;flex:none">'+discHTML(56,4,false,false,false)+'</div>'
+    : '<div class="curCover" style="width:56px;height:56px;border-radius:10px">封面</div>';
+  return '<div class="expUI" data-act="open">'
+    +'<button class="collapseBtn" data-act="collapse" aria-label="收起迷你播放器"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>'
+    + cover
+    +'<div class="expTitle"><span class="t">合集标题（主标题）</span><span class="s">03 · 章节名　12:34 / 35:20</span></div>'
+    +'<button class="playBtn" data-act="toggle" aria-label="'+(S.playing?'暂停':'播放')+'">'+(S.playing?svgPause():svgPlay())+'</button>'
+    +'<div class="linProg"><i style="width:'+(S.progress*100)+'%"></i></div></div>';
+}
+function render(){
+  var sz=SIZES[S.cand], effExp=S.expanded&&!S.modal;
+  widget.dataset.cand=S.cand;
+  widget.classList.toggle('expanded',effExp);
+  widget.classList.toggle('locked',S.modal);
+  widget.classList.toggle('spinning', S.cand==='F'&&S.spin&&S.playing&&!effExp&&!S.reduced);
+  var w=effExp?sz.ew:sz.cw, h=effExp?sz.eh:sz.ch;
+  widget.style.width=w+'px'; widget.style.height=h+'px';
+  var rightInset = S.cand==='F'&&!effExp ? -6 : (S.cand==='current'&&!effExp?0:8);
+  widget.style.right=rightInset+'px';
+  if(S.cand==='current'&&!effExp) widget.style.borderRadius='16px 0 0 16px';
+  else if(effExp) widget.style.borderRadius='20px';
+  else if(S.cand==='D'||S.cand==='F') widget.style.borderRadius='50%';
+  else widget.style.borderRadius='0px';
+  if(effExp&&(S.cand==='D'||S.cand==='E'||S.cand==='F')){widget.style.background='var(--widget-bg)';widget.style.boxShadow='0 6px 20px rgba(0,0,0,.45),0 1px 4px rgba(0,0,0,.3)';widget.style.border='1px solid var(--ov55)';}
+  else if(S.cand==='current'||effExp){widget.style.background='var(--widget-bg)';widget.style.boxShadow='0 3px 10px rgba(0,0,0,.45)';widget.style.border='none';}
+  else{widget.style.background='transparent';widget.style.boxShadow='none';widget.style.border='none';}
+  var html='';
+  if(S.cand==='current'){
+    html = effExp ? expUIHTML(false)
+      : '<div class="curCol"><div class="curCover">封面</div><span class="curGlyph">'+(S.playing?svgPause():svgPlay())+'</span><div class="curProg"><i style="width:'+(S.progress*100)+'%"></i></div></div>';
+  } else if(S.cand==='D'){
+    html = '<div class="discArea" style="position:absolute;inset:0;display:grid;place-items:center;transition:opacity 150ms">'+discHTML(76,5,true,false,false)+'</div>'+expUIHTML(true);
+  } else if(S.cand==='E'){
+    html = '<div class="discArea" style="position:absolute;inset:0;transition:opacity 150ms">'
+      +'<div style="position:absolute;right:0;top:0">'+discHTML(68,5,true,false,false)+'</div>'
+      +'<div class="wing" style="left:'+(118-112)+'px;bottom:2px;width:112px;height:30px"><span class="dot"></span><span class="wt">03 · 章节名（章节仅此一行）</span></div>'
+      +'</div>'+expUIHTML(true);
+  } else if(S.cand==='F'){
+    html = '<div class="discArea" style="position:absolute;inset:0;display:grid;place-items:center;transition:opacity 150ms">'+discHTML(80,5,true,true,true)+'</div>'+expUIHTML(true);
+  }
+  widget.innerHTML=html;
+  place(false);
+}
+function place(animate){
+  var sz=SIZES[S.cand], th=TIERS[S.tier].h;
+  var h=widget.offsetHeight||sz.ch;
+  var maxTop=Math.max(0,th-h-8);
+  var top=Math.round(S.fractionY*maxTop);
+  widget.style.top=top+'px';
+}
+var __fitPending=false, __lastFitW=0;
+function fit(){
+  /* 防 resize 风暴/反馈环：rAF 合并 + 宽度未变跳过 + 重入丢弃。
+     根因：旧版 resize→fit 写 scaleBox 高度→滚动条有无切换 clientWidth→再触发 resize，
+     窄侧栏下可自激成持续强制布局，表现为标签页卡死。此处三重断环（配合 scrollbar-gutter:stable）。 */
+  if(__fitPending) return;
+  __fitPending=true;
+  requestAnimationFrame(function(){
+    __fitPending=false;
+    var avail=scaleBox.clientWidth||904;
+    if(avail===__lastFitW) return;
+    __lastFitW=avail;
+    var t=TIERS[S.tier]; stage.style.width=t.w+'px'; stage.style.height=t.h+'px';
+    var s=avail/t.w;
+    scaleInner.style.transform='scale('+s+')';
+    scaleBox.style.height=(t.h*s+8)+'px';
+    place(false);
+  });
+}
+function say(t){statusLine.innerHTML=t}
+function setPlaying(p){S.playing=p;render();say(p?'已切换为<b>播放中</b>：中央按钮显示暂停字形，进度环继续推进。':'已切换为<b>已暂停</b>：中央按钮显示播放三角，进度环停留在当前比例。')}
+function setExpanded(e,why){
+  S.expanded=e; render();
+  say(e?'已<b>展开横条</b>：盘面收成条左侧圆形封面（F 在展开起止停止旋转），环进度转条底线性。'+(why||'')
+       :'已<b>收回盘面</b>：'+(why||'显式收起钮 / 关闭恢复。'));
+}
+/* 点击/拖动：12dp（舞台坐标）阈值 */
+var drag=null;
+widget.addEventListener('pointerdown',function(ev){
+  if(S.modal) return;
+  var actEl=ev.target.closest('[data-act]');
+  /* 拖动期只允许的布局读全部在按下时缓存，move 内零布局读（旧版每 move 读 clientWidth+offsetHeight 强制同步布局） */
+  drag={x:ev.clientX,y:ev.clientY,startTop:widget.offsetTop,moved:false,act:actEl?actEl.dataset.act:null,pointerId:ev.pointerId,
+        scale:(scaleBox.clientWidth||904)/TIERS[S.tier].w, h:widget.offsetHeight, raf:0, pendingTop:null};
+  try{widget.setPointerCapture(ev.pointerId)}catch(e){}
+});
+widget.addEventListener('pointermove',function(ev){
+  if(!drag||S.modal) return;
+  if(S.expanded&&!S.modal){return} /* 展开态不可拖 */
+  var dy=(ev.clientY-drag.y)/(drag.scale||1); /* 舞台坐标位移 = 屏幕位移/缩放比（按下时缓存） */
+  if(!drag.moved&&Math.abs(dy)<=12) return;
+  drag.moved=true; widget.classList.add('dragging');
+  var th=TIERS[S.tier].h, maxTop=Math.max(0,th-(drag.h||76)-8);
+  drag.pendingTop=Math.min(maxTop,Math.max(0,drag.startTop+dy));
+  /* rAF 合并：每帧至多一次 top 写，move 风暴不直达布局 */
+  if(!drag.raf){ drag.raf=requestAnimationFrame(function(){ if(drag&&drag.pendingTop!=null){ widget.style.top=drag.pendingTop+'px'; drag.lastTop=drag.pendingTop; drag.pendingTop=null; } if(drag) drag.raf=0; }); }
+});
+widget.addEventListener('lostpointercapture',function(){ if(drag){ drag=null; widget.classList.remove('dragging'); } });
+widget.addEventListener('pointerup',function(ev){
+  if(!drag) return; var d=drag;
+  if(d.pendingTop!=null){ widget.style.top=d.pendingTop+'px'; d.lastTop=d.pendingTop; } /* rAF 未跑先同步落点，避免松手回跳一帧 */
+  drag=null; widget.classList.remove('dragging');
+  if(S.modal){return}
+  if(d.moved){
+    var th=TIERS[S.tier].h, h=widget.offsetHeight, maxTop=Math.max(1,th-h-8);
+    var frac=(d.lastTop||0)/maxTop, snapped=Math.round(frac*8)/8;
+    S.fractionY=Math.min(1,Math.max(0,snapped)); place(false);
+    say('松手吸附到最近 <b>1/8 档位</b>（fractionY='+S.fractionY.toFixed(3)+'）。横条展开态不可拖。'); return;
+  }
+  if(d.act==='toggle'){setPlaying(!S.playing);return}
+  if(d.act==='collapse'){setExpanded(false,'点收起钮回盘面。');return}
+  if(d.act==='open'){toast.classList.add('on');setTimeout(function(){toast.classList.remove('on')},1400);return}
+  /* 未命中按钮：盘面其余处点按 = 展开（现状坨点按同样展开） */
+  if(!S.expanded) setExpanded(true);
+});
+widget.addEventListener('pointercancel',function(){drag=null;widget.classList.remove('dragging');say('手势被取消，已回原位，未触发点击。')});
+/* 舞台外控件 */
+document.getElementById('candSeg').addEventListener('click',function(ev){
+  var b=ev.target.closest('button[data-cand]'); if(!b)return;
+  document.querySelectorAll('#candSeg button').forEach(function(x){x.classList.toggle('sel',x===b)});
+  S.cand=b.dataset.cand; S.expanded=false; render(); fit();
+  say('已切到 <b>'+b.textContent+'</b>'+(S.cand==='current'?'：现行 E1 竖坨 + 硬切展开（对照基线，展开无形变动画）。':'：盘面为主角，环进度+中央播钮，点盘面展开为横条。'));
+});
+document.getElementById('tierSeg').addEventListener('click',function(ev){
+  var b=ev.target.closest('button[data-tier]'); if(!b)return;
+  document.querySelectorAll('#tierSeg button').forEach(function(x){x.classList.toggle('sel',x===b)});
+  S.tier=b.dataset.tier; stage.className='tier'+S.tier+(S.slow?' slow':'')+(S.reduced?' reduced':''); fit();
+  say('已切到 <b>'+S.tier+'</b> 档舞台（'+TIERS[S.tier].w+'×'+TIERS[S.tier].h+'）。盘面按 48dp 热区与环宽量级不变，拖动带仍为右缘纵向。');
+});
+document.getElementById('themeSeg').addEventListener('click',function(ev){
+  var b=ev.target.closest('button[data-th]'); if(!b)return;
+  document.querySelectorAll('#themeSeg button').forEach(function(x){x.classList.toggle('sel',x===b)});
+  document.documentElement.dataset.theme=b.dataset.th;
+  say('已切到 <b>'+(b.dataset.th==='dark'?'深色':'浅色')+'</b>：检查环轨道（onSurface 18%）与中央半透明钮在深/浅底上的可辨度。');
+});
+var progRange=document.getElementById('progRange'), progVal=document.getElementById('progVal');
+progRange.addEventListener('input',function(){
+  S.progress=progRange.value/100; progVal.textContent=progRange.value+'%';
+  /* 只重绘环与线性条，不整树重建（对应 Compose Canvas drawPhase 按 progress lambda 读值） */
+  widget.querySelectorAll('.ringProg').forEach(function(c){
+    var r=parseFloat(c.getAttribute('r')), cc=2*Math.PI*r;
+    c.setAttribute('stroke-dashoffset', cc*(1-S.progress));
+  });
+  var lp=widget.querySelector('.linProg i'); if(lp) lp.style.width=(S.progress*100)+'%';
+  var cp=widget.querySelector('.curProg i'); if(cp) cp.style.width=(S.progress*100)+'%';
+});
+document.getElementById('slowBtn').addEventListener('click',function(ev){
+  S.slow=!S.slow; ev.currentTarget.classList.toggle('on',S.slow);
+  stage.classList.toggle('slow',S.slow);
+  var d=document.getElementById('widget'); d.style.setProperty('--dur', S.slow?'1050ms':'350ms');
+  say(S.slow?'已<b>放慢 ×3</b>（展开约 1050ms 等效）：看形变路径与内容交叉淡化时序。':'恢复普通动效速度（展开等效约 350ms）。');
+});
+document.getElementById('reducedBtn').addEventListener('click',function(ev){
+  S.reduced=!S.reduced; ev.currentTarget.classList.toggle('on',S.reduced);
+  stage.classList.toggle('reduced',S.reduced); render();
+  say(S.reduced?'已开<b>减弱动效</b>：形变降级为 ≤120ms 淡入淡出，F 盘面旋转关闭（对应系统 reduced-motion / 动画倍率 0）。':'已关减弱动效，形变与（F 的）旋转恢复。');
+});
+document.getElementById('spinBtn').addEventListener('click',function(ev){
+  S.spin=!S.spin; ev.currentTarget.classList.toggle('on',S.spin); render();
+  say(S.spin?'F 已开<b>盘面旋转</b>（40s/圈，播放时转、暂停停、展开停、减弱动效禁转；中央轴帽钮不随转）。':'F 盘面旋转已关：静止圆盘，仅环进度推进。');
+});
+var sheet=document.getElementById('sheetSim');
+document.getElementById('modalBtn').addEventListener('click',function(){
+  S.modal=true; sheet.classList.add('on'); render();
+  say('模态 sheet 打开：盘面<b>强制坨态且禁交互</b>（半透明锁定），底层展开态不被改写，仅原型内模拟。');
+});
+document.getElementById('sheetClose').addEventListener('click',function(){
+  S.modal=false; sheet.classList.remove('on'); render();
+  say('弹层关闭：盘面恢复打开前状态，可再次点按/拖动。');
+});
+document.getElementById('pageBtn').addEventListener('click',function(){
+  var was=S.expanded; S.expanded=false; render();
+  say('模拟切页签：展开态<b>自动收回盘面</b>（位置不变）'+(was?'，刚才横条已收。':'，当前本就是盘面态。'));
+});
+document.getElementById('resetBtn').addEventListener('click',function(){
+  S.fractionY=0.65; S.expanded=false; render();
+  say('已重置：回到右缘 <b>65% 默认位</b>、盘面态。');
+});
+window.addEventListener('resize',fit);
+/* 播放推进模拟：每 250ms 前进一小步（原型示意，非真实音频）。
+   后台标签跳过（旧版隐藏时仍跑，造成持续唤醒与恢复时的帧堆积感）；
+   用户正拖进度滑杆时不回写滑杆值，免得与手动拖动打架。 */
+var __sliderHeld=false;
+progRange.addEventListener('pointerdown',function(){__sliderHeld=true});
+addEventListener('pointerup',function(){__sliderHeld=false});
+setInterval(function(){
+  if(!S.playing||document.hidden) return;
+  S.progress=Math.min(1,S.progress+0.0016);
+  if(!__sliderHeld) progRange.value=Math.round(S.progress*100);
+  progVal.textContent=Math.round(S.progress*100)+'%';
+  widget.querySelectorAll('.ringProg').forEach(function(c){
+    var r=parseFloat(c.getAttribute('r')), cc=2*Math.PI*r;
+    c.setAttribute('stroke-dashoffset', cc*(1-S.progress));
+  });
+  var lp=widget.querySelector('.linProg i'); if(lp) lp.style.width=(S.progress*100)+'%';
+},250);
+render(); fit();
+</script>
+</body>
+</html>
