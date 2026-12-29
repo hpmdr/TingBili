@@ -162,7 +162,7 @@ class NavigationTest {
     }
 
     @Test
-    fun `mini bar swipe up opens player`() {
+    fun `mini bar tap opens player`() {
         var opened = 0
         composeTestRule.setContent {
             MiniPlayerBar(
@@ -173,7 +173,24 @@ class NavigationTest {
                 onOpen = { opened++ },
             )
         }
-        // 果断的上滑：打开全屏，条子留在原地
+        composeTestRule.onNodeWithTag("miniPlayerBar").performClick()
+        composeTestRule.waitForIdle()
+        assert(opened == 1)
+    }
+
+    @Test
+    fun `mini bar swipe up does not open player`() {
+        var opened = 0
+        composeTestRule.setContent {
+            MiniPlayerBar(
+                track = demoTrack(),
+                isPlaying = true,
+                isLoading = false,
+                onToggle = {},
+                onOpen = { opened++ },
+            )
+        }
+        // 上滑打开已移除：果断上滑不触发 onOpen，条子留在原地
         composeTestRule.onNodeWithTag("miniPlayerBar").performTouchInput {
             swipe(
                 start = center,
@@ -183,7 +200,7 @@ class NavigationTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(2000)
-        assert(opened == 1)
+        assert(opened == 0)
         composeTestRule.onNodeWithTag("miniPlayerBar").assertIsDisplayed()
     }
 

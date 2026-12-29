@@ -6,9 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,9 +63,6 @@ import cn.debubu.tingbili.core.ui.rememberPinnedImageFormat
 import cn.debubu.tingbili.data.bilibili.dto.BiliImageVariant
 import cn.debubu.tingbili.data.bilibili.dto.biliImage
 import coil3.compose.AsyncImage
-import kotlin.math.max
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 /**
  * mini 播放条：底边 3dp 进度线，层级只有三层：标题（主）→ 章节 + 等宽时间（次/辅）
@@ -83,8 +76,7 @@ import kotlinx.coroutines.launch
  *   文字柱满行高、标题（最多两行）置顶/章节时间置底，与封面上下对齐（官方列表行同结构）；
  * - 进度线全宽贴条底兼作与底栏的分割线，与封面/文字隔 4dp 条面色带：
  *   直接贴封面底边会读作封面下划线（主流播放器封面内嵌留白、进度线不碰图，同一道理）；
- * - 条上上滑超过阈值（或快速上甩）打开全屏（[onOpen]）；
- * - 不提供滑动关闭：关闭后同首歌无召回入口、进不去播放页，误触代价太大故禁用；
+ * - 点击打开全屏（[onOpen]）；不提供上滑打开或滑动关闭手势；
  * - 无曲目时由调用方隐藏（不占位）。
  */
 @Composable
@@ -183,14 +175,11 @@ private fun MiniPlayerBarContent(
     val coverHeight = 63.dp
     val coverGap = 12.dp
     val coverShape = TingBiliShapes.small
-    val offsetY = remember { Animatable(0f) }
     var barHeightPx by remember { mutableFloatStateOf(0f) }
     // 滚动隐藏只改位移：Scaffold 内边距不动，内容不重测、不弹跳
     val scrollOffsetY = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    // 切歌后复位手势位移
+    // 切歌后复位滚动位移
     LaunchedEffect(trackKey) {
-        offsetY.snapTo(0f)
         scrollOffsetY.snapTo(0f)
     }
     // 滚动显隐：下滑到底也不改布局，只把条子滑到底栏后面并淡出
@@ -205,9 +194,6 @@ private fun MiniPlayerBarContent(
             scrollOffsetY.snapTo(0f)
         }
     }
-    // 上滑打开全屏的阈值
-    val openThreshold = max(72f, barHeightPx * OPEN_FRACTION)
-
     // 滚走（scrollVisible=false）时立即禁交互：250ms 滑出动画期间条子还看得见，
     // 点它会误触打开；位移+淡出只管视觉，不管点击，所以这里要显式禁。
     Surface(
@@ -221,40 +207,14 @@ private fun MiniPlayerBarContent(
                 onBarHeightPxChanged(it.height)
             }
             .graphicsLayer {
-                translationY = offsetY.value + scrollOffsetY.value
-                // 上滑打开（负位移）与滚动隐藏（正位移）各自淡出，相乘叠加
-                val dragAlpha = if (barHeightPx > 0f) {
-                    (1f + offsetY.value / barHeightPx).coerceIn(0f, 1f)
-                } else {
-                    1f
-                }
-                val scrollAlpha = if (barHeightPx > 0f) {
+                translationY = scrollOffsetY.value
+                // 滚动隐藏（正位移）淡出
+                alpha = if (barHeightPx > 0f) {
                     (1f - scrollOffsetY.value / barHeightPx).coerceIn(0f, 1f)
                 } else {
                     1f
                 }
-                alpha = dragAlpha * scrollAlpha
-            }
-            .draggable(
-                orientation = Orientation.Vertical,
-                enabled = scrollVisible,
-                state = rememberDraggableState { delta ->
-                    scope.launch {
-                        offsetY.snapTo((offsetY.value + delta).coerceAtMost(0f))
-                    }
-                },
-                onDragStopped = { velocity ->
-                    scope.launch {
-                        if (offsetY.value < -openThreshold || velocity < -FLING_VELOCITY_PX_S) {
-                            // 直接打开：飞行动画下一帧就被全屏盖住，只加延迟不加效果
-                            onOpen()
-                            offsetY.snapTo(0f)
-                        } else {
-                            offsetY.animateTo(0f)
-                        }
-                    }
-                },
-            ),
+            },
         shape = when {
             !floating -> RectangleShape
             bottomFlush -> RectangleShape
@@ -378,5 +338,3 @@ private fun MiniPlayerBarContent(
     }
 }
 
-private const val OPEN_FRACTION = 0.35f
-private const val FLING_VELOCITY_PX_S = 500f
