@@ -39,9 +39,9 @@ import org.robolectric.annotation.Config
 /**
  * 横屏 v4 盘面 Compose UI 测试（Robolectric）：播放中央无钮（仅轴点）/ 暂停中央钮直恢 /
  * 盘面其余点展开 / 中央触控分区 / 展开横条无上下首 / 环进度值同步 / 加载优先 /
- * 自定义动作两态取舍 / 模态禁交互 / 无曲目。慢转与律动的像素运动不在 Robolectric 断言范围：
- * 仅测其状态门控节点（轴点/律动层存在性）与政策纯函数（LandscapeMiniBlobPolicyTest），如实标注。
- * mainClock 关闭自动推进：播放态慢转/律动为持续动画，自动推进会让 waitForIdle 不收敛；
+ * 自定义动作两态取舍 / 模态禁交互 / 无曲目。慢转的像素运动不在 Robolectric 断言范围：
+ * 仅测其状态门控节点（轴点存在性）与政策纯函数（LandscapeMiniBlobPolicyTest），如实标注。
+ * mainClock 关闭自动推进：播放态慢转为持续动画，自动推进会让 waitForIdle 不收敛；
  * 形变落定统一 advanceTimeBy 到位后断言。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -129,10 +129,10 @@ class LandscapeMiniBlobTest {
                 )
             }
         }
-        // 播放态：中央无按钮节点、仅静态轴点装饰；律动层在场（像素运动不测，仅门控）
+        // 播放态：中央无按钮节点、仅静态轴点装饰；已删闪动层节点零命中
         composeTestRule.onNodeWithTag("landscapeMiniCenterPlay").assertDoesNotExist()
         composeTestRule.onNodeWithTag("landscapeMiniSpindle").assertExists()
-        composeTestRule.onNodeWithTag("landscapeMiniDiscPulse").assertExists()
+        composeTestRule.onNodeWithTag("landscapeMiniDiscPulse").assertDoesNotExist()
         // 播放态动作集不挂播停（暂停收敛到展开条，防误导）
         val labels = customActionLabels("landscapeMiniBlob")
         assertFalse(labels.contains("播放/暂停"))
@@ -238,10 +238,9 @@ class LandscapeMiniBlobTest {
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.ProgressBarRangeInfo]
         }
-        // 加载优先：中央加载圈、不出暂停播放钮、不出律动层；加载模板不挂恢复动作
+        // 加载优先：中央加载圈、不出暂停播放钮；加载模板不挂恢复动作
         composeTestRule.onNodeWithTag("landscapeMiniBlobLoading").assertExists()
         composeTestRule.onNodeWithTag("landscapeMiniCenterPlay").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("landscapeMiniDiscPulse").assertDoesNotExist()
         val loadingLabels = customActionLabels("landscapeMiniBlob")
         assertFalse(loadingLabels.contains("暂停时播放"))
         assertFalse(loadingLabels.contains("播放/暂停"))

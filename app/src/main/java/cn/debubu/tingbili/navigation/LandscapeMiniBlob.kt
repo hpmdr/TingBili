@@ -88,9 +88,6 @@ import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** v4 收起盘面外径（含环进度）：76dp 正圆，整盘即 ≥48dp 热区。 */
 private val DISC_SIZE = 76.dp
@@ -132,7 +129,7 @@ private fun readDiscAnimatorDurationScale(resolver: android.content.ContentResol
  * 系统减弱动效判定（运行中监听）：动画时长倍率 0 视为减弱（与系统「移除动画」同口径，纯判定见政策层
  * [isReducedMotionFromScale]）。经 ContentObserver 观察 `Settings.Global.ANIMATOR_DURATION_SCALE` 的 Uri
  * 变化实时回读刷新状态（官方 Settings 观察口径；锁定版动画库无倍率 Flow），不再只在首帧读一次缓存。
- * 减弱时：形变关插值走 ≤120ms 淡入淡出、慢转停、律动静态中位点阵、吸附瞬置（调用方门控）。
+ * 减弱时：形变关插值走 ≤120ms 淡入淡出、慢转停、吸附瞬置（调用方门控）。
  */
 @Composable
 private fun rememberDiscReducedMotion(): Boolean {
@@ -210,9 +207,9 @@ internal fun LandscapeMiniPlayer(
  * v4 盘面/展开条纯 UI 本体（无 VM/导航依赖，供 UI 测试直接组合）。
  *
  * - 收起盘面（D 基底）：76dp 圆盘 = 环进度（顶起顺时针，已播 primary/轨道 onSurface 0.16）+
- *   圆裁封面（64dp）+ 环内律动小柱（24 枚，独立静止层）。播放中中央仅 9dp 静态轴点（无按钮语义），
- *   慢转（40s/圈，只转封面层）+ 律动两层指示播放；暂停中央 48dp 半透明轴帽播放钮现身（点按直恢），
- *   盘面其余区点按=展开，慢转停当前角、律动固定中位电平；加载环压暗定格 + 中央加载圈（优先级高于律动）。
+ *   圆裁封面（64dp）。播放中中央仅 9dp 静态轴点（无按钮语义），
+ *   慢转（40s/圈，只转封面层）与环进度推进共同指示正在播放；暂停中央 48dp 半透明轴帽播放钮现身（点按直恢），
+ *   盘面其余区点按=展开，慢转停当前角；加载环压暗定格 + 中央加载圈。
  * - 展开：单容器形变（progress 0→1 插值宽/高/圆角/顶位，300ms FastOutSlowIn），
  *   内容交叉淡化（盘面前 40% 退、横条后 60% 进）；横条复用 [MiniPlayerBar(floating=true)]，
  *   无上一首/下一首（全站一致），收起钮回盘面；展开态不可拖。
@@ -304,21 +301,11 @@ internal fun LandscapeMiniBlobContent(
         val settledExpanded = effectiveExpanded && morphP >= 1f
         val settledCollapsed = !effectiveExpanded && morphP <= 0f
 
-        // 播放指示动画：慢转角度 + 律动相位，均 Animatable 按播放态启停（暂停冻结当前值，不回正）
+        // 播放指示动画：慢转角度 Animatable 按播放态启停（暂停冻结当前值，不回正）
         val spinAnimatable = remember { Animatable(0f) }
-        val pulseAnimatable = remember { Animatable(0f) }
         val indicatorsActive = isPlaying && !isLoading && !effectiveExpanded && !modalOpen && !reducedMotion
         LaunchedEffect(indicatorsActive) {
             if (!indicatorsActive) return@LaunchedEffect
-            launch {
-                while (isActive) {
-                    pulseAnimatable.snapTo(0f)
-                    pulseAnimatable.animateTo(
-                        1f,
-                        tween(durationMillis = LANDSCAPE_DISC_PULSE_PERIOD_MS, easing = LinearEasing),
-                    )
-                }
-            }
             while (isActive) {
                 val current = spinAnimatable.value % 360f
                 val remain = 360f - current
@@ -327,7 +314,7 @@ internal fun LandscapeMiniBlobContent(
                 spinAnimatable.snapTo(0f)
             }
         }
-        // 展开开始：慢转 150ms 内回正到 upright 后归零（环/律动层不随转、独立静止）
+        // 展开开始：慢转 150ms 内回正到 upright 后归零（环进度层不随转、独立静止）
         LaunchedEffect(effectiveExpanded, reducedMotion) {
             if (effectiveExpanded && !reducedMotion) {
                 val current = spinAnimatable.value
@@ -530,7 +517,6 @@ internal fun LandscapeMiniBlobContent(
                             isLoading = isLoading,
                             reducedMotion = reducedMotion,
                             spinAnimatable = spinAnimatable,
-                            pulseAnimatable = pulseAnimatable,
                             centerEnabled = settledCollapsed && interactionEnabled,
                             modalBlocked = modalOpen,
                             onCenterToggle = onToggle,
@@ -609,8 +595,8 @@ internal fun LandscapeMiniBlobContent(
 }
 
 /**
- * v4 收起盘面：环进度（静止层）+ 旋转封面层 + 环内律动层（独立静止）+ 中央区（轴点/播放钮/加载圈）。
- * 旋转只作用于封面层（graphicsLayer rotationZ），环/轴点/律动不随转。
+ * v4 收起盘面：环进度（静止层）+ 旋转封面层 + 中央区（轴点/播放钮/加载圈）。
+ * 旋转只作用于封面层（graphicsLayer rotationZ），环进度与轴点不随转。
  */
 @Composable
 private fun DiscFace(
@@ -621,7 +607,6 @@ private fun DiscFace(
     isLoading: Boolean,
     reducedMotion: Boolean,
     spinAnimatable: Animatable<Float, AnimationVector1D>,
-    pulseAnimatable: Animatable<Float, AnimationVector1D>,
     centerEnabled: Boolean,
     modalBlocked: Boolean,
     onCenterToggle: () -> Unit,
@@ -633,7 +618,6 @@ private fun DiscFace(
     } else {
         colorScheme.primary
     }
-    val pulseColor = colorScheme.primary
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // 旋转封面层：暂停即停当前角（spinAnimatable 停值）；减弱动效恒 0；封面缺失走占位画刷（不崩）
         Box(
@@ -664,38 +648,6 @@ private fun DiscFace(
                     .clip(CircleShape)
                     .background(colorScheme.scrim.copy(alpha = 0.25f)),
             )
-        }
-        // 律动小柱层（独立静止，不随盘面转、不跨环线）：24 枚沿环内侧均布，无方向相位脉动；
-        // 暂停/减弱固定中位电平静态点阵；加载态不画（让位于加载圈，防混淆）
-        if (!isLoading) {
-            Canvas(
-                // 同轴点：Canvas 本无语义子节点，不前置 clearAndSetSemantics（会清掉内层 testTag 使测试不可见）
-                modifier = Modifier
-                    .size(DISC_SIZE)
-                    .testTag("landscapeMiniDiscPulse"),
-            ) {
-                val tickRadiusPx = size.minDimension / 2f - (DISC_RING_WIDTH + 4.dp).toPx()
-                val tickLengthPx = 5.dp.toPx()
-                val tickWidthPx = 3.dp.toPx()
-                val center = Offset(size.width / 2f, size.height / 2f)
-                for (index in 0 until LANDSCAPE_DISC_TICK_COUNT) {
-                    val angleRad = index.toFloat() / LANDSCAPE_DISC_TICK_COUNT * 2f * PI.toFloat()
-                    val dirX = cos(angleRad)
-                    val dirY = sin(angleRad)
-                    // 相位在绘制期读：同上，只重绘不重组；暂停/减弱固定中位电平（不冻结任意相位）
-                    val level = discPulseLevelForState(isPlaying, reducedMotion, pulseAnimatable.value, index)
-                    val alpha = 0.35f + 0.6f * level
-                    val innerR = tickRadiusPx - tickLengthPx / 2f
-                    val outerR = tickRadiusPx + tickLengthPx / 2f
-                    drawLine(
-                        color = pulseColor.copy(alpha = alpha),
-                        start = Offset(center.x + dirX * innerR, center.y + dirY * innerR),
-                        end = Offset(center.x + dirX * outerR, center.y + dirY * outerR),
-                        strokeWidth = tickWidthPx,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
         }
         // 环进度层（静止，只作视觉）：起点正上（-90°）顺时针；无时长只显轨道圈；加载定格当前比例并整体压暗。
         // 进度语义只挂外层盘面节点一处（可聚焦且带自定义动作），本层清语义防 TalkBack 重复停靠/重复播报。

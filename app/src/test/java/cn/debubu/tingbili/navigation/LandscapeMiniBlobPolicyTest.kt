@@ -146,10 +146,8 @@ class LandscapeMiniBlobPolicyTest {
     }
 
     @Test
-    fun `disc spin period is 40s per revolution and ticks are 24`() {
+    fun `disc spin period is 40s per revolution`() {
         assertEquals(40_000, LANDSCAPE_DISC_SPIN_PERIOD_MS)
-        assertEquals(1_000, LANDSCAPE_DISC_PULSE_PERIOD_MS)
-        assertEquals(24, LANDSCAPE_DISC_TICK_COUNT)
     }
 
     @Test
@@ -166,26 +164,6 @@ class LandscapeMiniBlobPolicyTest {
     }
 
     @Test
-    fun `disc pulse level is deterministic bounded and phase scattered`() {
-        // 同相位同序号结果恒定（确定性伪律动，不依赖真实音频）
-        assertFloat(discPulseLevel(0.25f, 3), discPulseLevel(0.25f, 3))
-        // 全相位/全序号有界 0..1
-        for (index in 0 until LANDSCAPE_DISC_TICK_COUNT) {
-            var phase = 0f
-            while (phase < 1f) {
-                val level = discPulseLevel(phase, index)
-                assertTrue(level in 0f..1f)
-                phase += 0.05f
-            }
-        }
-        // 黄金角错相：同一相位下各柱电平不全等（无方向脉动的散布，而非整圈同亮）
-        val levels = (0 until LANDSCAPE_DISC_TICK_COUNT).map { discPulseLevel(0.3f, it) }
-        assertTrue(levels.distinct().size > 12)
-        // 周期性：phase 0 与 1 等价
-        assertFloat(discPulseLevel(0f, 5), discPulseLevel(1f, 5))
-    }
-
-    @Test
     fun `reduced motion scale zero is reduced and nonzero is normal`() {
         assertTrue(isReducedMotionFromScale(0f))
         assertTrue(!isReducedMotionFromScale(1f))
@@ -194,21 +172,6 @@ class LandscapeMiniBlobPolicyTest {
         // 倍率运行中切换：同一纯判定随入参翻转（叶子 ContentObserver 回读同一函数刷新组合）
         assertTrue(isReducedMotionFromScale(0f) != isReducedMotionFromScale(1f))
         assertEquals(120, LANDSCAPE_DISC_REDUCED_MORPH_MS)
-    }
-
-    @Test
-    fun `pulse level fixed mid when paused or reduced`() {
-        // 暂停（任意相位）固定 0.5，不冻结任意相位；减弱同
-        for (index in 0 until LANDSCAPE_DISC_TICK_COUNT) {
-            assertFloat(0.5f, discPulseLevelForState(false, false, 0.13f, index))
-            assertFloat(0.5f, discPulseLevelForState(false, false, 0.87f, index))
-            assertFloat(0.5f, discPulseLevelForState(true, true, 0.42f, index))
-        }
-        // 播放且非减弱走相位电平（与 discPulseLevel 同值）
-        assertFloat(
-            discPulseLevel(0.3f, 7),
-            discPulseLevelForState(true, false, 0.3f, 7),
-        )
     }
 
     @Test

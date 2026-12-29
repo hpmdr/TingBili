@@ -22,14 +22,8 @@ internal const val LANDSCAPE_BLOB_EDGE_INSET_PX = 0f
 /** v4 盘面外径换算入参（dp）：政策函数的「坨高」自现行 88dp 改为盘面外径 76dp，吸附/比例逻辑不变。 */
 internal const val LANDSCAPE_DISC_DIAMETER_DP = 76f
 
-/** v4 盘面律动小柱枚数（沿环内侧均布，无方向脉动）。 */
-internal const val LANDSCAPE_DISC_TICK_COUNT = 24
-
 /** v4 慢转周期（ms/圈）：40s/圈与网易黑胶实测同量级（9°/s）。 */
 internal const val LANDSCAPE_DISC_SPIN_PERIOD_MS = 40_000
-
-/** v4 律动小柱脉动周期（ms）。 */
-internal const val LANDSCAPE_DISC_PULSE_PERIOD_MS = 1_000
 
 /** 减弱动效时形变降级时长（ms）：≤120ms 纯淡入淡出，关宽高/圆角插值（规格 §12.5 降级口径）。 */
 internal const val LANDSCAPE_DISC_REDUCED_MORPH_MS = 120
@@ -42,35 +36,12 @@ internal fun isReducedMotionFromScale(animatorDurationScale: Float): Boolean =
     animatorDurationScale == 0f
 
 /**
- * 律动小柱电平（状态门控版）：暂停或减弱动效时固定中位电平 0.5（静态点阵），不冻结在任意相位；
- * 播放中走 [discPulseLevel] 相位脉动。
- */
-internal fun discPulseLevelForState(
-    isPlaying: Boolean,
-    reducedMotion: Boolean,
-    phase01: Float,
-    index: Int,
-): Float = if (!isPlaying || reducedMotion) 0.5f else discPulseLevel(phase01, index)
-
-/**
  * 慢转回正增量（度）：把当前角按最短路径归到最近 upright（360° 整数倍）所需的带符号增量。
  * 纯函数：展开动画以当前角为起点 tween 到「当前角+本增量」，落定后调用方 snap 到 0。
  */
 internal fun nearestUprightAngleDelta(angleDeg: Float): Float {
     val normalized = ((angleDeg % 360f) + 360f) % 360f
     return if (normalized <= 180f) -normalized else 360f - normalized
-}
-
-/**
- * 律动小柱相位电平（0..1）：正弦叠加 + 每枚黄金角错相（无方向传播，避免被误读为进度推进）。
- * [phase01] 为脉动周期内相位（0..1 循环），[index] 为小柱序号。
- */
-internal fun discPulseLevel(phase01: Float, index: Int): Float {
-    val golden = 2.399963f // 137.5°，打散方向性
-    val wave = kotlin.math.sin(phase01 * 2f * kotlin.math.PI.toFloat() + index * golden)
-    // 正弦叠加一阶谐波让起伏更不规则（仍为确定性伪律动，不接真实音频）
-    val harmonic = 0.35f * kotlin.math.sin(phase01 * 4f * kotlin.math.PI.toFloat() + index * golden * 2f)
-    return (0.5f + 0.5f * (wave + harmonic) / 1.35f).coerceIn(0f, 1f)
 }
 
 /**
