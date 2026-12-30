@@ -1,12 +1,15 @@
 package cn.debubu.tingbili.navigation
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
@@ -64,16 +67,13 @@ fun AppRootNavHost(
     modifier: Modifier = Modifier,
     mainViewModel: MainViewModel = hiltViewModel(),
 ) {
-    // 设置域常驻分栏壳判定（纯函数单点，见 SettingsSplitPolicy）：属设置域且（设置路由 或
-    // MainTabsRoute 且 pager 在 Me 页）时，NavHost 整体嵌进壳右 pane、左栏只组合一次；
-    // 壳外目的地 NavHost 全幅（跨域切换时 NavHost 子树重组一次，靠 NavController/saveable 保态）。
+    // 设置域常驻分栏壳判定（纯函数单点，见 SettingsSplitPolicy）：仅我的域子路由（设置/登录/B站三列表/
+    // 收藏夹详情）时 NavHost 整体嵌进壳右 pane、左栏只组合一次；MainTabsRoute 恒 Hidden——四 Tab pager
+    // 全程全幅等宽，Expanded 下「我的」三区由页 3（MeScreen）自身渲染，绝不由 pager 拖动中间值切壳换父
+    // （2026-12-30 结构修复裁决，见 MINE_LANDSCAPE_SWITCH_REDESIGN.md §14）。
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val pagerIsMePage by remember(pagerState) {
-        derivedStateOf { pagerState.currentPage == 3 }
-    }
     val shellSelection = resolveSettingsShellSelection(
         route = backStackEntry?.destination?.let { settingsRouteObjectOf(it) },
-        pagerIsMePage = pagerIsMePage,
     )
     val embeddedSplit = shellSelection !is SettingsShellSelection.Hidden &&
         resolveSettingsWorkspaceSplit(LocalWindowLayout.current)
@@ -82,6 +82,19 @@ fun AppRootNavHost(
     val mineLeftScrollState = androidx.compose.runtime.saveable.rememberSaveable(
         saver = androidx.compose.foundation.ScrollState.Saver,
     ) { androidx.compose.foundation.ScrollState(0) }
+    // 竖屏「我的」单列页滚动状态同样上提至 NavHost 之外（saveable）：与左面板滚动同层，进出我的域
+    // 子路由（如关于页）后返回位置保持，不依赖 pager 页内 rememberSaveable 的恢复时点。
+    val mineSingleColumnScrollState = rememberSaveable(
+        saver = androidx.compose.foundation.ScrollState.Saver,
+    ) { androidx.compose.foundation.ScrollState(0) }
+    // 单列用户滚动偏移（独立于 ScrollState.value）：竖屏离开 Tab 页时底栏隐藏会临时抬高视口，
+    // ScrollState.maxValue 缩小会把 value clamp 掉；由 PreserveScrollOffset 在返回后按此偏移还原。
+    val mineSingleColumnScrollOffset = rememberSaveable { mutableIntStateOf(0) }
+    // Tab 页 saveable 状态持有器上提到 NavHost 之外（AppRootNavHost 常驻）：HorizontalPager 自带
+    // saveable holder 在「已滑出组合的页」上只存内存态，MainTabsRoute 离开 NavHost 组合（进我的域子路由）
+    // 时嵌套保存丢失 → 页 1 收藏网格等回顶；上提后页 1..3 的 rememberSaveable（含 LazyGridState）
+    // 在进出子路由/切页签后均保持（见 MainTabsPager 页包装与 ADAPTIVE_REFLOW_PLAN §9 2026-12-31 条目）。
+    val tabsPageStateHolder = rememberSaveableStateHolder()
     // 双栏嵌入态切分类走原地替换（见 openSettingsSectionEmbedded）；单栏保持现压栈语义。
     val onOpenSectionDynamic: (SettingsSection) -> Unit = { section ->
         if (embeddedSplit) {
@@ -95,7 +108,7 @@ fun AppRootNavHost(
     NavHost(
         navController = navController,
         startDestination = MainTabsRoute,
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         enterTransition = SharedAxisXEnter,
         exitTransition = SharedAxisXExit,
         popEnterTransition = SharedAxisXPopEnter,
@@ -124,6 +137,11 @@ fun AppRootNavHost(
                 navController = navController,
                 mainViewModel = mainViewModel,
                 pagerState = pagerState,
+                pageStateHolder = tabsPageStateHolder,
+                leftScrollState = mineLeftScrollState,
+                singleColumnScrollState = mineSingleColumnScrollState,
+                singleColumnScrollOffset = mineSingleColumnScrollOffset,
+                onOpenLeftDestination = { dest -> openLeftDestinationEmbedded(navController, dest) },
             )
         }
         // 登录：单栏独立全屏页；宽屏入三区右面板（D1，Q5/T4，嵌入分支在 LoginScreen 内）。
@@ -455,30 +473,35 @@ fun AppRootNavHost(
     }
     }
 
-    if (shellSelection is SettingsShellSelection.Hidden) {
-        navHostContent()
+    // NavHost 单一稳定调用点（§14 结构修复）：壳宿主无条件组合，仅由 showShell 控制左面板显隐，
+    // 不随 Hidden/壳切换换父——页 3 ↔ 我的域子路由进出不重建 NavHost（saveable/滚动/180ms 转场连续）。
+    val shellVisible = shellSelection !is SettingsShellSelection.Hidden
+    val tabsEntry = remember(navController, backStackEntry) {
+        runCatching { navController.getBackStackEntry(MainTabsRoute) }.getOrNull()
+    }
+    val showShell = shellVisible && tabsEntry != null
+    // MeViewModel 按 MainTabs 条目作用域取实例：与页 3（MeScreen）三区共用同一 VM
+    // （退出确认/资料/缓存快照单份），壳左栏与页 3 左面板看到同一状态；无壳时不实例化。
+    val meViewModel: MeViewModel? = if (shellVisible && tabsEntry != null) {
+        hiltViewModel(tabsEntry)
     } else {
-        // MeViewModel 按 MainTabs 条目作用域取实例：与嵌入态 MeScreen 共用同一 VM
-        // （退出确认/资料/概览快照单份），壳左栏与概览页看到同一状态。
-        val tabsEntry = remember(navController, backStackEntry) {
-            runCatching { navController.getBackStackEntry(MainTabsRoute) }.getOrNull()
-        }
-        if (tabsEntry == null) {
-            navHostContent()
+        null
+    }
+    SettingsSplitShellHost(
+        viewModel = meViewModel,
+        leftSelection = if (showShell) {
+            mineLeftSelectionForRoute(
+                backStackEntry?.destination?.let { settingsRouteObjectOf(it) },
+            ) ?: MineLeftSelection.None
         } else {
-            val meViewModel: MeViewModel = hiltViewModel(tabsEntry)
-            SettingsSplitShellHost(
-                viewModel = meViewModel,
-                leftSelection = mineLeftSelectionForRoute(
-                    backStackEntry?.destination?.let { settingsRouteObjectOf(it) },
-                ) ?: MineLeftSelection.None,
-                onOpenLeftDestination = { dest -> openLeftDestinationEmbedded(navController, dest) },
-                leftScrollState = mineLeftScrollState,
-                modifier = modifier,
-            ) {
-                navHostContent()
-            }
-        }
+            MineLeftSelection.None
+        },
+        onOpenLeftDestination = { dest -> openLeftDestinationEmbedded(navController, dest) },
+        leftScrollState = mineLeftScrollState,
+        showShell = showShell,
+        modifier = modifier,
+    ) {
+        navHostContent()
     }
 }
 

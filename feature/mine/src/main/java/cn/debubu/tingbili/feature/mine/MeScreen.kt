@@ -1,5 +1,6 @@
 package cn.debubu.tingbili.feature.mine
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,8 +79,9 @@ import cn.debubu.tingbili.core.data.model.RandomPlayMode
 import cn.debubu.tingbili.core.data.model.ThemeMode
 import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
+import cn.debubu.tingbili.core.ui.PreserveScrollOffset
+import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.DarkModeToggleButton
-import cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded
 import cn.debubu.tingbili.core.ui.component.SettingAccent
 import cn.debubu.tingbili.core.ui.component.SettingDivider
 import cn.debubu.tingbili.core.ui.component.SettingRow
@@ -119,8 +123,11 @@ internal data class MeOverviewState(
 )
 
 /**
- * 「我的」Tab：S/M 单列（渐变头 → 悬浮四宫格 → 设置分组 → 登录/退出卡）；
- * 宽窗 L/H 走 SettingsWorkspace 双栏（左资料+四宫格+分类导航+账号卡，右概览仪表盘）。
+ * 「我的」Tab：S/M/2x 单列（渐变头 → 悬浮四宫格 → 设置分组 → 登录/退出卡）；
+ * Expanded 且 [resolveSettingsWorkspaceSplit] 成立时**页 3 自身**渲染三区（左 `MeLandscapePanel` 无高亮
+ * + 1dp 分隔 + 右 `MePlaceholderDetail` 占位），与我的域子路由常驻壳共用 [MineThreePaneSurface]。
+ * 三区不再由 `MainTabsRoute` 套壳：四 Tab pager 全程全幅等宽，横滑不换父、不跳宽
+ * （2026-12-30 结构修复裁决，见 `docs/design/MINE_LANDSCAPE_SWITCH_REDESIGN.md` §14）。
  */
 @Composable
 fun MeScreen(
@@ -133,10 +140,92 @@ fun MeScreen(
     onOpenBiliHistory: () -> Unit,
     onOpenBiliToview: () -> Unit,
     onOpenLogin: () -> Unit = {},
+    /** 左面板滚动状态（宿主上提）：页 3 三区与我的域子路由壳共用同一实例，切页签/进子路由均连续。 */
+    leftScrollState: ScrollState = rememberScrollState(),
+    /** 竖屏单列滚动状态（宿主上提，saveable）：进出我的域子路由返回后保持滚动位，不依赖 pager 页内恢复时点。 */
+    singleColumnScrollState: ScrollState = rememberScrollState(),
+    /** 竖屏单列用户滚动偏移（宿主上提，saveable）：对抗竖屏底栏隐藏时 ScrollState.maxValue clamp。 */
+    singleColumnScrollOffset: MutableState<Int> = remember { mutableStateOf(0) },
+    /** 页 3 左面板主级点击（与壳左面板同一泛化替换 openLeftDestinationEmbedded）。 */
+    onOpenLeftDestination: (MineLeftDestination) -> Unit = {},
     vm: MeViewModel = hiltViewModel()
 ) {
+    val showLogoutConfirm = vm.showLogoutConfirm
+
+    // cacheBytes 是 VM 构造时的快照：存储页清理后 VM 不重建，返回本页需重读。
+    // LaunchedEffect 覆盖 NavHost 重组本页，ON_RESUME 覆盖 pager 常驻页不重建的场景。
+    LaunchedEffect(Unit) { vm.refreshCache() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.refreshCache()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val split = resolveSettingsWorkspaceSplit(LocalWindowLayout.current)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (split) {
+            // 三区由页 3 自身渲染（左面板各叶子低频订阅，页顶层不收集概览流）；右栏 D0 占位。
+            MineThreePaneSurface(
+                viewModel = vm,
+                leftSelection = MineLeftSelection.None,
+                onOpenLeftDestination = onOpenLeftDestination,
+                leftScrollState = leftScrollState,
+                showLeftPane = true,
+                rightPane = { MePlaceholderDetail() },
+            )
+        } else {
+            MeSingleColumnContent(
+                vm = vm,
+                scrollState = singleColumnScrollState,
+                scrollOffset = singleColumnScrollOffset,
+                onOpenLogin = onOpenLogin,
+                onOpenBiliFav = onOpenBiliFav,
+                onOpenBiliHistory = onOpenBiliHistory,
+                onOpenBiliToview = onOpenBiliToview,
+                onOpenAppearance = onOpenAppearance,
+                onOpenSettings = onOpenSettings,
+                onOpenStorage = onOpenStorage,
+                onOpenGeneral = onOpenGeneral,
+                onOpenAbout = onOpenAbout,
+            )
+        }
+
+        // 页内浮层必须与页面内容同根 Box（Pager 页只认单个根节点），否则弹层不显示；
+        // 页 3 与子路由壳互斥组合（MainTabs 恒不进壳），退出确认只在此弹一次。
+        if (showLogoutConfirm) {
+            TingBiliConfirmDialog(
+                title = "退出登录",
+                text = "将清除本机保存的登录凭证，需要重新登录。",
+                confirmLabel = "退出",
+                destructive = true,
+                onConfirm = { vm.logout() },
+                onDismiss = { vm.showLogoutConfirm = false },
+            )
+        }
+    }
+}
+
+/** 单列整页宿主：只在非 split（S/M/2x）时组合，独立收集概览快照流（三区分支不订阅）。 */
+@Composable
+private fun MeSingleColumnContent(
+    vm: MeViewModel,
+    scrollState: ScrollState,
+    scrollOffset: MutableState<Int>,
+    onOpenLogin: () -> Unit,
+    onOpenBiliFav: () -> Unit,
+    onOpenBiliHistory: () -> Unit,
+    onOpenBiliToview: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenStorage: () -> Unit,
+    onOpenGeneral: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
     val darkTheme = LocalDarkTheme.current
-    val historyToday by vm.historyTodayCount.collectAsStateWithLifecycle()
     val cacheBytes by vm.cacheBytes.collectAsStateWithLifecycle()
     val totalListenMs by vm.totalListenMs.collectAsStateWithLifecycle()
     val darkMode by vm.darkMode.collectAsStateWithLifecycle()
@@ -151,19 +240,6 @@ fun MeScreen(
     val randomPlayMode by vm.randomPlayMode.collectAsStateWithLifecycle()
     val loopAfterListEnd by vm.loopAfterListEnd.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
-    val showLogoutConfirm = vm.showLogoutConfirm
-
-    // cacheBytes 是 VM 构造时的快照：存储页清理后 VM 不重建，返回本页需重读。
-    // LaunchedEffect 覆盖 NavHost 重组本页，ON_RESUME 覆盖 pager 常驻页不重建的场景。
-    LaunchedEffect(Unit) { vm.refreshCache() }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) vm.refreshCache()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     val profile = MeProfileState(darkTheme = darkTheme, session = session, totalListenMs = totalListenMs)
     val overview = MeOverviewState(
@@ -183,45 +259,24 @@ fun MeScreen(
     val onToggleDark: () -> Unit = { vm.toggleDarkMode(darkTheme) }
     val onUserClick: () -> Unit = { if (session == null) onOpenLogin() }
     val onOpenLogout: () -> Unit = { vm.showLogoutConfirm = true }
-    // 嵌入常驻壳右面板时只渲染 D0 初始占位（Q1-A）：左面板本身即竖屏概览整块（账号头/四宫格/
-    // 分组行/底按钮），右栏不再放重复的概览仪表盘（T3 删除）；单栏（或壳外）走现状单列整页不变。
-    val embedded = LocalSettingsEmbedded.current
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (embedded) {
-            MePlaceholderDetail()
-        } else {
-            MeSingleColumn(
-                profile = profile,
-                overview = overview,
-                onToggleDark = onToggleDark,
-                onUserClick = onUserClick,
-                onOpenLogin = onOpenLogin,
-                onOpenLogout = onOpenLogout,
-                onOpenBiliFav = onOpenBiliFav,
-                onOpenBiliHistory = onOpenBiliHistory,
-                onOpenBiliToview = onOpenBiliToview,
-                onOpenAppearance = onOpenAppearance,
-                onOpenSettings = onOpenSettings,
-                onOpenStorage = onOpenStorage,
-                onOpenGeneral = onOpenGeneral,
-                onOpenAbout = onOpenAbout,
-            )
-        }
-
-        // 页内浮层必须与页面内容同根 Box（Pager 页只认单个根节点），否则弹层不显示；
-        // 嵌入三区时退出确认由常驻壳渲染（子页停留时本页不在组合内），此处互斥避免双弹窗。
-        if (showLogoutConfirm && !embedded) {
-            TingBiliConfirmDialog(
-                title = "退出登录",
-                text = "将清除本机保存的登录凭证，需要重新登录。",
-                confirmLabel = "退出",
-                destructive = true,
-                onConfirm = { vm.logout() },
-                onDismiss = { vm.showLogoutConfirm = false },
-            )
-        }
-    }
+    MeSingleColumn(
+        profile = profile,
+        overview = overview,
+        scrollState = scrollState,
+        scrollOffset = scrollOffset,
+        onToggleDark = onToggleDark,
+        onUserClick = onUserClick,
+        onOpenLogin = onOpenLogin,
+        onOpenLogout = onOpenLogout,
+        onOpenBiliFav = onOpenBiliFav,
+        onOpenBiliHistory = onOpenBiliHistory,
+        onOpenBiliToview = onOpenBiliToview,
+        onOpenAppearance = onOpenAppearance,
+        onOpenSettings = onOpenSettings,
+        onOpenStorage = onOpenStorage,
+        onOpenGeneral = onOpenGeneral,
+        onOpenAbout = onOpenAbout,
+    )
 }
 
 /**
@@ -267,6 +322,8 @@ private fun MePlaceholderDetail() {
 private fun MeSingleColumn(
     profile: MeProfileState,
     overview: MeOverviewState,
+    scrollState: ScrollState,
+    scrollOffset: MutableState<Int>,
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
     onOpenLogin: () -> Unit,
@@ -280,11 +337,14 @@ private fun MeSingleColumn(
     onOpenGeneral: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
+    // 竖屏离开 Tab 页时底栏隐藏、视口临时变高，ScrollState.maxValue 缩小会把 value clamp；
+    // 用宿主上提的 scrollOffset 记住用户意图，返回后视口恢复再还原。
+    PreserveScrollOffset(scrollState = scrollState, savedOffset = scrollOffset)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .background(MaterialTheme.colorScheme.background)
     ) {
         // ── 1. 头部：柔和渐变（primaryContainer → surface，跟随主题/AMOLED）──

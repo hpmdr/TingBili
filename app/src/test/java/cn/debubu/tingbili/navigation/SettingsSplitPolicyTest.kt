@@ -11,7 +11,7 @@ import org.junit.Test
 
 /**
  * 设置域常驻分栏壳判定纯函数回归（路由对象 → 选中态）：
- * 13 条设置路由归父分类、概览仅 MainTabs+Me 页、域外 Hidden。
+ * 13 条设置路由归父分类、MainTabs 恒 Hidden（页 3 三区由 MeScreen 自渲染）、域外 Hidden。
  */
 class SettingsSplitPolicyTest {
 
@@ -48,8 +48,9 @@ class SettingsSplitPolicyTest {
 
     @Test
     fun `mine domain includes settings login and bili routes`() {
-        // T4 壳域扩张：Login/B站三列表/收藏夹详情同属宽屏「我的」域（单栏仍全幅压栈，判定只看路由成员）。
-        assertTrue(isMineDomainRouteObject(MainTabsRoute))
+        // T4 壳域扩张：Login/B站三列表/收藏夹详情同属宽屏「我的」域（单栏仍全幅压栈，判定只看路由成员）；
+        // MainTabsRoute 不进壳（页 3 三区由 MeScreen 自渲染），恒 false。
+        assertFalse(isMineDomainRouteObject(MainTabsRoute))
         assertTrue(isMineDomainRouteObject(LoginRoute))
         assertTrue(isMineDomainRouteObject(BiliFavoritesRoute))
         assertTrue(isMineDomainRouteObject(BiliHistoryRoute))
@@ -102,67 +103,63 @@ class SettingsSplitPolicyTest {
     }
 
     @Test
-    fun `shell selection derives section overview and hidden`() {
+    fun `shell selection derives section and hidden with main tabs always hidden`() {
         // 一级分类页本身
         assertEquals(
             SettingsShellSelection.Section(SettingsSection.APPEARANCE),
-            resolveSettingsShellSelection(AppearanceRoute, pagerIsMePage = false),
+            resolveSettingsShellSelection(AppearanceRoute),
         )
-        // 二级/三级页归父分类高亮（pagerIsMePage 不影响设置路由判定）
+        // 二级/三级页归父分类高亮
         assertEquals(
             SettingsShellSelection.Section(SettingsSection.SETTINGS),
-            resolveSettingsShellSelection(SubtitleSettingsRoute, pagerIsMePage = true),
+            resolveSettingsShellSelection(SubtitleSettingsRoute),
         )
         assertEquals(
             SettingsShellSelection.Section(SettingsSection.GENERAL),
-            resolveSettingsShellSelection(HomeKeywordsRoute, pagerIsMePage = false),
+            resolveSettingsShellSelection(HomeKeywordsRoute),
         )
-        // 概览：仅 MainTabsRoute 且 pager 在 Me 页
-        assertEquals(
-            SettingsShellSelection.Overview,
-            resolveSettingsShellSelection(MainTabsRoute, pagerIsMePage = true),
-        )
+        // 结构修复裁决（§14）：MainTabsRoute 恒 Hidden，壳不随 pager 页号切换
         assertEquals(
             SettingsShellSelection.Hidden,
-            resolveSettingsShellSelection(MainTabsRoute, pagerIsMePage = false),
+            resolveSettingsShellSelection(MainTabsRoute),
         )
         // 域扩张成员（T4）：Login/B站列表/收藏夹详情入壳（D1/D2），不再 Hidden
         assertEquals(
             SettingsShellSelection.Login,
-            resolveSettingsShellSelection(LoginRoute, pagerIsMePage = true),
+            resolveSettingsShellSelection(LoginRoute),
         )
         assertEquals(
             SettingsShellSelection.BiliFavorites,
-            resolveSettingsShellSelection(BiliFavoritesRoute, pagerIsMePage = false),
+            resolveSettingsShellSelection(BiliFavoritesRoute),
         )
         assertEquals(
             SettingsShellSelection.BiliHistory,
-            resolveSettingsShellSelection(BiliHistoryRoute, pagerIsMePage = false),
+            resolveSettingsShellSelection(BiliHistoryRoute),
         )
         assertEquals(
             SettingsShellSelection.BiliToview,
-            resolveSettingsShellSelection(BiliToviewRoute, pagerIsMePage = false),
+            resolveSettingsShellSelection(BiliToviewRoute),
         )
         assertEquals(
             SettingsShellSelection.BiliFavDetail,
-            resolveSettingsShellSelection(BiliFavDetailRoute(1L, "t"), pagerIsMePage = false),
+            resolveSettingsShellSelection(BiliFavDetailRoute(1L, "t")),
         )
         assertEquals(
             SettingsShellSelection.BiliFavDetail,
-            resolveSettingsShellSelection(BiliFavDetailRouteMarker, pagerIsMePage = false),
+            resolveSettingsShellSelection(BiliFavDetailRouteMarker),
         )
         // 域外一律 Hidden
         assertEquals(
             SettingsShellSelection.Hidden,
-            resolveSettingsShellSelection(PlayerRoute, pagerIsMePage = true),
+            resolveSettingsShellSelection(PlayerRoute),
         )
         assertEquals(
             SettingsShellSelection.Hidden,
-            resolveSettingsShellSelection(VideoDetailRoute("BV1"), pagerIsMePage = true),
+            resolveSettingsShellSelection(VideoDetailRoute("BV1")),
         )
         assertEquals(
             SettingsShellSelection.Hidden,
-            resolveSettingsShellSelection(null, pagerIsMePage = true),
+            resolveSettingsShellSelection(null),
         )
     }
 }

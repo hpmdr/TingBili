@@ -2,6 +2,7 @@
 
 > 日期：2026-12-29｜维护：UI Design Lead｜性质：**设计蓝图与留痕，只读源码、只写 docs/design/，不改业务代码、不操作真机；待确认项经用户拍板后才由开发实施（§10 问题原文交主编排者转达，不代选）**
 > 基线：HEAD `0258adf`（常驻分栏壳 A 档已实施，`SettingsSplitShell` 在位）。依据：`MINE_SETTINGS_SPLIT_REVIEW.md`（下称 SPLIT_REVIEW，§5 蓝图/§9 留痕）、`MINE_SETTINGS_REPAIR_PLAN.md`（下称 REPAIR_PLAN）、`MINE_PORTRAIT_WEB_REPLICA_SPEC.md`（竖屏「我的」结构盘点）、`UI_DESIGN_SYSTEM.md` §5.2/§6。
+> **2026-12-30 修订**：§14「横屏 Tab 横滑卡壳结构性修复裁决」调整三区宿主——`MainTabsRoute` **不再套分栏壳**，Expanded 下「我的」三区由 pager 第 3 页自身渲染，`SettingsSplitShellHost` 只包裹我的域子路由（设置/登录/B站三列表/收藏夹详情）。本文其余涉及「MainTabs-Me 进壳」「壳随 MainTabs 组合」的表述以 §14 为准，历史留痕不改写。
 > 参考来源：Gemini 共享应用 `https://share.gemini.google/e8oGxDiNit59`，由主编排者在用户 Chrome 实测（预览 iframe 内应用），**以实测描述为准，本轮未再打开该链接**。实测结构摘要：横屏（宽容器）下「我的」域 = 最左图标导航栏（搜索/收藏/历史/我的四签竖排）+ 左侧常驻面板 + 右侧详情面板三部分并存；左面板 = 竖屏「我的」概览整块（账号卡+四宫格+5 分组行带副标题与箭头、选中高亮+底部登录按钮），不随右栏切换变化；点左面板任意行/格/账号卡 → 右面板整块替换（无返回箭头、栈不增长、左高亮同步），右面板内再点子行 → 右面板换子页面且标题旁出现返回箭头、点箭头退回分类页，两栏各自独立滚动；切顶栏页签离开 → 只剩导航栏+居中单列内容，不保留左右两栏。
 
 ---
@@ -292,3 +293,130 @@
 - 进程重建（杀进程恢复栈/滚动未真机）；
 - 预测性返回手势观感；
 - 搜索页签离开分栏与左滚保态的完整链（左滚保态仅有代码层 saveable 上提证据，未走完整真机链）。
+
+---
+
+## 14. 2026-12-30 结构修复裁决：我的三区并入 pager 第 3 页（横屏 Tab 横滑卡壳根治）
+
+> 执行：UI Design Lead（设计裁决与定稿收尾；只写 docs，未改业务代码）。
+> 状态：**设计裁决已定稿，并已完整实现、通过门禁/审查/真机复验（2026-12-31，见 §14.7）**。本方案不改变既有三区视觉、左面板内容、路由与返回语义，只调整三区宿主位置与壳域判定；保留横屏四页横滑（符合用户「横屏也能左右滑动切换那四个页面」的明确要求），因此**不需要用户二选一**。
+
+### 14.1 真机问题与根因（已核对源码）
+
+- **现象**（Expanded 档：内容区约 824×367 + 左 80dp 导航轨）：4 Tab `HorizontalPager` 在「历史（pager 2）↔ 我的（pager 3）」之间横滑，经常停在两页中间不回弹；真机初始即复现「屏幕左半历史列表、右半我的页」，轻扫后出现「我的左栏 + 历史页 + 我的占位」三块同屏；点轨「历史」可恢复。搜索↔收藏、收藏↔历史不触发。
+- **根因链**：
+  1. `AppNavHost.kt:71-79`：`pagerIsMePage = derivedStateOf { pagerState.currentPage == 3 }` → `resolveSettingsShellSelection(MainTabsRoute, pagerIsMePage)` → pager 拖过中点时 `currentPage` 提前变 3（未 settle）→ `shellSelection = Overview`。
+  2. `SettingsSplitPolicy.kt:92-107`：`MainTabsRoute + pagerIsMePage=true → Overview`，使 `MainTabsRoute` 自身进入「我的域分栏壳」。
+  3. `AppNavHost.kt:458-481`：`shellSelection != Hidden` 时 NavHost 被包进 `SettingsSplitShellHost` 右栏（左栏 `MeLandscapePanel`，宽 232/320/360，`SettingsSplitShell.kt:51-140`）；`Hidden` 时直接 `navHostContent()`。两处**不同调用点** → 组合树换父，NavHost/pager 子树重建。
+  4. 同一瞬间 pager 宿主宽从内容区全宽（824）突变为壳右栏宽（≈824−232=592/544；L 档更小），正在进行的 `HorizontalPager` 拖拽/吸附动画被打断、offset 残留 → 卡在两页中间；`rail` 高亮仍按旧帧/旧页；残留叠加即见三块同屏。
+- **性质**：12-28/29「我的 + 设置」横屏三区常驻壳（`SettingsSplitShellHost` + `MainTabsRoute-Me` 嵌壳）引入的结构性缺陷；本轮横屏收藏网格/导航轨改版未改该段逻辑。与数据、播放、主题无关。
+
+### 14.2 候选方案评估（Lead 推荐与取舍）
+
+| 方案 | 做法 | 利 | 弊 / 验收风险 | Lead 意见 |
+|---|---|---|---|---|
+| A settledPage 驱动切壳 | `pagerIsMePage = pagerState.settledPage == 3` | 一行改动、拖动中不切壳，不回弹卡死 | 落定瞬间仍跳变：滑入时看到整页单列「我的」，落定立刻变三区壳+占位；滑出时 pager 在壳右栏窄宽（~544）里按窄宽渲染，落定后整幅 824 再重排+跳宽；仍出现页面宽度突变/内容重排，不算根治 | 不推荐 |
+| B 横屏禁用 pager 横滑 | Expanded 仅 rail 点击切页（`scrollToPage` 瞬时） | 彻底稳、实现最小 | 违背用户明确要求「横屏也能左右滑动切换那四个页面」；且 rail 切换时 page3 仍以壳右栏宽渲染、与其它页 824 不一致，仍存在宽度跳变 | 不推荐（除非用户改口放弃横滑，需重新拍板；**本次不选**） |
+| C 仅禁止 历史↔我的 边界横滑 | 0↔1↔2 可滑，2↔3 拦截 | 局部止住该路径 | 交互困惑（滑到我的滑不过去）；仍保留「我的页在壳右栏宽 544 vs 其它页 824」的形态不一致；需自定义手势拦截，维护成本高 | 不推荐 |
+| **D 结构改造：我的三区由 pager 第 3 页自身渲染（推荐）** | `MainTabsRoute` 不再套壳（`resolveSettingsShellSelection(MainTabsRoute) == Hidden`）；Expanded 且 `resolveSettingsWorkspaceSplit` 成立时，`MeScreen` 自己渲染「左 `MeLandscapePanel` + 1dp 分隔 + 右 `MePlaceholderDetail`」三区；仅进入我的域子路由（设置/登录/B站三列表/收藏夹详情）时壳宿主显示左面板 + 右 pane | 滑动全程四页等宽（内容区实宽）、无换父、无宽度突变、无跳变；横滑完整保留；与既有子路由三区形态/左栏视觉一致；三区只换宿主不改交互 | 改动面中等：`SettingsSplitPolicy/AppNavHost/MainTabsPager/MeScreen/SettingsSplitShell` + 单测；页 3 在 Expanded 邻页预组合时也会渲染左面板（低频叶子订阅，与旧整页单列成本相近）；设计初稿担心的「进子路由跨父一次」已由实施定稿的稳定宿主消除（`SettingsSplitShellHost` 无条件组合、NavHost 单一固定调用点，见 §14.7） | **推荐，采纳** |
+| E 其它：壳常驻但左面板与 pager 解耦 | 例如壳始终包裹 NavHost、仅隐藏/显示左栏，或左栏做 overlay | 理论上可保留壳实例 | 若左栏占位始终存在则四页 pager 都少 232–360dp（破坏收藏网格/详情全幅）；若仅切换左栏显隐仍是 pager 宽度突变/需 overlay 遮挡其它页内容，等价或复杂于 D | 不采用 |
+
+**裁决**：采纳 **D**。核心原则：**pager 页面容器在拖动、落定全过程宽度恒定；任何「全幅页 ↔ 分栏壳」的宿主切换只能发生在导航跳转（点击/返回），绝不能由 `pager.currentPage` 的拖动中间值触发**。
+
+### 14.3 交互规格（定稿，供实现与真机验收逐条对齐）
+
+1. **宿主与宽度（仅 Expanded 档，`resolveSettingsWorkspaceSplit(window)` 为真时；即窗口宽 ≥840dp 且 `fontScale ≤1.3`）**
+   - `MainTabsRoute` 的 `shellSelection` 恒为 `Hidden`：AppRootNavHost 不再因 pager 页号换壳；`HorizontalPager` 四页始终占据内容区实宽（H：824dp，L：1200dp），拖动/落定无尺寸变化。
+   - pager **第 3 页（我的）自身**渲染三区：`Row(fillMaxSize().statusBarsPadding()) { MeLandscapePanel(selection=None, compact=window.heightCompact, scrollState=mineLeftScrollState, modifier=width(resolveSettingsLeftWidth(window))) ; 1dp 分隔 ; 右 pane(fill) { MePlaceholderDetail() } }`，背景/分隔/左右底色/右 pane 的 `LocalSettingsEmbedded=true` 与 `LocalMiniPlayerClearance=0` 等与 `SettingsSplitShell` 同一实现（见 §14.4 共享布局组件）。
+   - 页 3 的左面板内容/顺序/点击语义、`MePlaceholderDetail` 文案「从左侧选择查看」、左栏宽 232/320/360（H/L/XL）、`heightCompact` 紧凑档全部不变。
+   - 非 split（S、M、2x 字体）第 3 页仍为 `MeSingleColumn`（现状），不渲染左面板。
+2. **横滑（四页全方向保留）**
+   - 搜索↔收藏↔历史↔我的 全部可左右滑；历史→我的、我的→历史拖动与吸附全程页宽恒定，不回弹卡死、不换父、不跳宽。
+   - 滑入我的时整页（左面板 + 右占位）随页横移；落定后不重建、不闪跳；`rail` 选中高亮按既有 `pagerState.currentPage` 跟随，无壳切换。
+   - 横向滑动从页 3 左面板上起手同样交给 pager（与其它页列表手势一致）。
+3. **左面板点击（页 3 三区 → 我的域子路由）**
+   - 点击账号头/四宫格/分组行/底部登录按钮走 `openLeftDestinationEmbedded(navController, dest)`（与壳左面板同一泛化替换：栈顶 MainTabs → 直接压入目标主级；目标已入栈 → pop 到它；域根替换等）；路由不变（复用既有路由）。
+   - 导航开始后 `shellSelection` 由路由计算变为 `Section/Login/BiliFavorites/...`，稳定宿主 `SettingsSplitShellHost` 切出左面板（`showShell` 只控左面板显隐，NavHost 不换父、不重建）：左面板选择对应项高亮（页 3 时为 `None`）、右 pane 显示目标页；左面板位置/宽度/配色与页 3 完全一致，滚动状态用同一上提的 `mineLeftScrollState`（不重置）。
+   - 过渡：沿用 `SettingsPaneEnter/Exit`（180ms pane fade）；真机已确认无「页 3 左面板 + 壳左面板」双影/错位（见 §14.7.1）。
+   - 退出确认：页 3 三区分支由 `MeScreen` 根组合弹层（`showLogoutConfirm`）一次；子路由分支仍由 `SettingsSplitShellHost` 组合一次；二者互斥，不得双弹窗。
+4. **rail 点击**
+   - 在 Tabs 内点 rail：沿用现有 `scrollToPage` 瞬时切页（无拖拽中间态）；点「我的」→ 切到 pager 3，页 3 三区直接呈现（不经过壳）。
+   - 在我的域子路由（D1/D2）点 rail：沿用现行 — 先 `popBackStack(MainTabsRoute)` 再切 pager；我的域内点「我的」自指无反应（保持 `mineDomainRail` 规则）；栈底无 MainTabs 走 navigate 兜底（`RailPinnedPolicy` 不变）。
+   - Expanded 轨恒显规则不变（`railPinned` 全站非 Player 路由，含登录页/二级页）。
+5. **返回（系统返回 / 预测性返回）**
+   - D2 子页 → 退父级 D1（左面板父分类保持高亮）；D1 主级 → pop 回 `MainTabsRoute`（pager 仍停第 3 页）→ 壳消失，页 3 自身三区接管：左面板同位置同滚动、`selection=None`、右占位（与 12-29 决议 D0 语义一致）；D0 再返回为系统标准退后台（不跳页签）。
+   - 从子路由返回页 3 后，再横滑到历史等页正常（页宽恒定，不再触发旧 bug）。
+6. **旋转 / 跨断点**
+   - Expanded 页 3 三区 ↔ S/M/2x 单列：同一 `MainTabsRoute` 与 pager 页码保持；`split` 成立与否由 `resolveSettingsWorkspaceSplit(window)` 决定，页 3 在「三区 ↔ MeSingleColumn」间切换，左面板滚动状态由 `rememberSaveable` 上提保留，不自动导航。
+   - Expanded 子路由（三区壳）↔ S/M（单列全幅路由）：路由栈不变（现有行为）；返回语义不变。
+   - M（600–839）/S：页 3 始终 `MeSingleColumn`；二级路由无壳、rail 按既有 `showSuite` 规则（M 二级页仍隐藏轨，Q10 不变）。
+   - 2x 字体（`allowsTextSplit=false`）：页 3 单列，子路由壳退化为单栏右 pane（既有行为）；Expanded 轨仍恒显（Q1/Q11 不变）。
+7. **mini 播放器 / 明暗钮 / 安全区 / 状态**
+   - 页 3 三区沿用壳布局组件的安全区：`MainTabsScaffold` 外层 shellInsets 消费横向+底部；页 3 根 `statusBarsPadding()` 一次（与壳根一致），不再重复 cutout 横向 padding；左右底色与壳一致；mini 贴边坨/避让/明暗钮落位不变（`MiniPlayerClearance=0` 轨形态）。
+   - 状态保留：左面板滚动 `mineLeftScrollState` 上提在 `AppRootNavHost`，页 3 与壳共用同一 `ScrollState`（页 3 ↔ 子路由 ↔ 切页签均连续）；`MeViewModel` 按 `MainTabs` 条目作用域取（页 3 与壳同一实例，退出确认/资料/缓存快照一致）；`MePlaceholderDetail` 无状态。pager 页位/各页滚动按既有 `rememberSaveable`/Lazy state 保持。
+   - 性能/订阅：页 3 三区只复用 `MeLandscapePanel` 各叶子低频订阅（session/缓存/偏好），壳顶层不收集高频流；`pager` 邻页预组合（`beyondViewportPageCount=1`）下与旧整页 `MeSingleColumn` 成本同档，无新增高频订阅读取。
+
+### 14.4 需要改动的模块/文件清单（给 compose-ui-dev）
+
+> **实施定稿修正（2026-12-31）**：`SettingsSplitShellHost` 最终实现为**无条件稳定宿主**——`AppRootNavHost` 无条件调用一次，`showShell` 只控制左面板显隐/容器背景/inset/padding，`rightPane`（NavHost）在 `MineThreePaneSurface` 中单一固定调用点渲染；取代下表「Hidden 时直调 `navHostContent()`、否则壳包裹」的双调用点写法。其余文件与职责按表落地，详见 §14.7。
+
+| 模块/文件 | 预期改动 |
+|---|---|
+| `app/.../navigation/SettingsSplitPolicy.kt` | `resolveSettingsShellSelection(route)` 去掉 `pagerIsMePage` 参数；`MainTabsRoute` 恒返回 `Hidden`（不再返回 `Overview`）；删除/退役 `SettingsShellSelection.Overview`；同步 KDoc（壳只服务我的域子路由；页 3 三区由 `MeScreen` 自渲染）；`mineLeftSelectionForRoute` 其余映射与 `isMineDomainRouteObject` 不动（`MainTabsRoute→None` 可保留供纯映射/测试）。 |
+| `app/.../navigation/AppNavHost.kt` | 删除 `pagerIsMePage` 的 `derivedStateOf` 与实参（消除 pager 拖动中间值触发整壳重组）；`shellSelection = resolveSettingsShellSelection(route)`；仅在 `shellSelection != Hidden` 时用 `SettingsSplitShellHost` 包 NavHost（MainTabs 永远走全幅 `navHostContent()`）；把 `mineLeftScrollState` 与 `onOpenLeftDestination = { openLeftDestinationEmbedded(navController, it) }` 经 `MainTabsPager` 传入 `MeScreen`（仅页 3 三区分支使用）；其余回调/路由/转场不动。 |
+| `app/.../navigation/MainTabsPager.kt` | 增加上述两个入参并透传给 `MeScreen`（页 0/1/2 不变；不加页面 padding、不改页宽）。 |
+| `feature/mine/SettingsSplitShell.kt` | 抽出/开放可复用的分栏布局组件（如内部 `MineThreePaneSurface(leftSelection, onOpenLeftDestination, leftScrollState, rightPane)`），`SettingsSplitShellHost` 与 `MeScreen` 共用；视觉/尺寸/inset/`LocalSettingsEmbedded`/`LocalMiniPlayerClearance`/右 pane 底部 padding 与现状逐项一致；`split` 判定仍用 `resolveSettingsWorkspaceSplit(LocalWindowLayout.current)`；壳路径行为基本不变。 |
+| `feature/mine/MeScreen.kt` | 删除/失去「被壳包裹时只渲染占位」的 `LocalSettingsEmbedded` 分支；改为：`resolveSettingsWorkspaceSplit(window)` 为真 → 渲染共享三区布局（`MeLandscapePanel(selection=MineLeftSelection.None, ...)` + `MePlaceholderDetail` 右占位，使用传入的 `leftScrollState` 与 `onOpenLeftDestination`）；否则走既有 `MeSingleColumn` 与既有回调；退出确认 `showLogoutConfirm` 在根组合一次（不再依赖 `!embedded`）；`MePlaceholderDetail` 文案/样式不变。 |
+| **不改** | `Routes.kt`、数据层/Room/网络/播放、`MeLandscapePanel` 内部与三区视觉组件（`MeHeader/MeQuickGrid/MeSectionRows/MeAccountCard/MePlaceholderDetail`）、`MainTabsScaffold`（轨恒显/明暗钮/mini 落位）、`RailPinnedPolicy`、B站页/收藏网格/详情页、设置 13 页内容、`PaneHeader`/`LocalSettingsEmbedded` 定义；零新增依赖/零新增路由。 |
+
+### 14.5 单测与真机验收点
+
+**单测（随实现更新/新增）**
+- `app/.../SettingsSplitPolicyTest.kt`：改签名调用；断言 `resolveSettingsShellSelection(MainTabsRoute) == Hidden`（不再有 Overview / pager 依赖）；设置/Login/B站三列表/收藏夹详情映射保持 `Section/Login/...`；域外（Player/VideoDetail/null）仍 `Hidden`。
+- `app/.../NavigationTest.kt`：Expanded/任意档：`MainTabsRoute` 壳选择 Hidden；从 MainTabs 导航到 `AppearanceRoute`/`LoginRoute`/`BiliFavoritesRoute` 时壳选择为对应项；pop 回 MainTabs 后变 Hidden（栈/pager 页位保持 3）；若已有 `resolveRailTabAction`/主页标签点击用例保持通过。
+- `feature/mine/.../SettingsWorkspacePolicyTest.kt`：保持现有 split/leftWidth 断言（页 3 与壳共用同一判定：904×407/824×367/1280×800 为 true，M/2x 为 false）；新增（可选）注释/用例说明页 3 三区复用该纯函数。
+- 其它：`RailPinnedPolicyTest`、`RailDarkTogglePolicyTest`、`FavoritesWorkspacePolicyTest` 不应受影响，保持全绿。真机/Compose UI 若已有测试脚手架的，可补「pager 切页后壳不随 currentPage 切换」的 UI 断言（如不具备可仅靠纯函数 + 真机验收）。
+
+**真机验收（Expanded H 904×407 优先；L 1280×800 无真机时用预览/单测注明）**
+1. **横滑不回弹**：历史↔我的慢滑、快滑、拖到中途松手、临界点反复轻扫各 3 轮 → 每次完整落定到某一页，绝不停在中间；拖动中页宽不变、无白屏/无跳变、`rail` 高亮与落定页一致；**不再出现「左历史 + 右我的占位」或「我的左栏 + 历史页 + 我的占位」三块同屏**。
+2. **四页全方向横滑**：搜索↔收藏、收藏↔历史、历史↔我的、我的↔历史均正常；从页 3 左面板区域起手横滑也跟随 pager；从页 3 右占位区横滑正常。
+3. **落定后形态**：页 3 落定即 `rail + 左面板（232dp，账号头/四宫格/分组行/底按钮）+ 1dp 分隔 + 右占位『从左侧选择查看』`，与改前视觉/尺寸一致；内容不因切壳重建重排。
+4. **页 3 左面板点入子路由**：点外观设置/播放设置/B站收藏/B站历史/稍后再看/本地缓存/账号头/底登录 → 壳出现、左面板 bounds 与滚动位不变、目标项高亮、右 pane 显示目标页、`rail` 仍「我的」；过渡 180ms 无明显双左栏闪影/错位（有则按 §14.3-3 P2 处理）。
+5. **子路由返回**：D2 → 父级 D1 → 系统返回 → 回页 3（三区、左面板滚动保持、无高亮、右占位）；再横滑到历史仍不回弹；预测性返回手势与按钮返回结果一致。
+6. **rail 点击**：Tabs 内点四签瞬时切页（我的页即三区）；子路由点其他页签先回 MainTabs 再切页且页宽正确；我的域内点「我的」无反应；冷启深链兜底不崩。
+7. **旋转/大字体**：页 3 三区 ↔ 竖屏单列（页码 3 保持、左滚状态保存）；子路由 Expanded ↔ 竖屏（路由不变）；fontScale 2.0 页 3 单列且 Expanded 轨仍显；M 720×1280 页 3 单列、二级页仍隐藏轨（Q10）。
+8. **安全区/主题/mini**：rot1/rot3 cutout 不遮页 3 左面板与右占位；浅/深/AMOLED 左 `settingsLeftPaneColor`/右 `settingsRightPaneColor` 层次可辨；明暗钮在轨底可见；mini 贴边坨/展开/纵拖/切页收起正常，不遮左面板操作。
+9. **退出确认**：页 3 三区与子路由各点退出登录均只弹 1 个居中确认框（取消无副作用）；不重复弹窗。
+10. **回归**：`MINE_LANDSCAPE_SWITCH_REDESIGN.md` §9 V-01–V-14 三区原验收项复跑（左栏恒定、D0/D1/D2 返回、左滚保态、B站域内闭环、登录、图标/安全区、min/避让 等），仅宿主改为页 3/子路由两种形态。
+
+### 14.6 风险、回归与回滚
+
+- **风险**：①**（已解决，2026-12-31 实施定稿）** 原「从页 3 点入子路由仍有一次全宽→壳包裹跨父」已过时：现实现 `SettingsSplitShellHost` 为**无条件稳定宿主**（`AppRootNavHost` 无条件调用一次；`showShell` 只控制左面板显隐/背景/inset/padding；`MineThreePaneSurface` 中 `rightPane`/NavHost 为单一固定调用点），进出我的域子路由**不重建 NavHost**；真机已确认 180ms pane 过渡无双左栏闪影/重叠（截图证据，见 §14.7.1）。②页 3 在邻页预组合时渲染左面板，保持既有订阅纪律（`MeLandscapePanel` 叶子细分低频订阅，不新增流；真机验收无异常）。③`MeScreen` 的 `LocalSettingsEmbedded` 占位分支已退役；壳不包 MainTabs、子路由不组合 MeScreen，未发现其它调用点依赖旧行为。
+- **回滚**：代码层面集中在本裁决 §14.4 的五个文件 + 附带修复文件（`core/ui/.../PreserveScrollOffset.kt`、`PagerStateRestoreTest`、`AppNavHost`/`MainTabsPager` 相关接线）+ `SettingsSplitPolicyTest`；按相关提交整体 revert 即恢复「MainTabs-Me 嵌壳」旧形态（旧 bug 随之回归，仅作回滚底线）。仅 docs 修改可整体 revert。
+- **后续**：实施与验证结果见 §14.7；`ADAPTIVE_REFLOW_PLAN.md` §9 已留实现、P1/P2 修复与真机验收流水。UI Design Lead 复核结论：**通过（与 §14 设计一致，0 P0/P1）**。
+
+### 14.7 实施与验证结果摘要（2026-12-31 定稿）
+
+- **状态**：**已完整落地并通过门禁/审查/真机复验（GATE_PASS / REVIEW_PASS / DEVICE_PASS）**。按 §14.4 五文件落地，并追加以下定稿修正：
+  - **P1 修复：NavHost 单一稳定调用点**。`SettingsSplitShellHost` 由 `AppRootNavHost` **无条件调用一次**；`showShell` 只控制左面板显隐/容器背景/inset/padding，`MineThreePaneSurface` 中 `rightPane`（NavHost）始终在同一固定位置调用 → 页 3 ↔ 我的域子路由进出不换父、不重建 NavHost；页 3 与子路由共享同一 `MeViewModel`（MainTabs 条目作用域）、`mineLeftScrollState` 与转场连续；真机确认无双左栏闪影/重叠（截图证据，见 §14.7.1）。
+  - **附带修复的仓库既有问题（非 §14 引入，真机复验发现）**：
+    1. `HorizontalPager` 已移出组合的页（收藏/历史等）在 `MainTabsRoute` 离开 NavHost 组合进子路由时 `rememberSaveable` 丢失 → 返回后收藏网格等回顶。修复：`AppRootNavHost`（NavHost 之外）上提 `rememberSaveableStateHolder()`，`MainTabsPager` 每页用 `SaveableStateProvider(tabPageSaveableKey(page))` 包住页内容（`PagerStateRestoreTest` 覆盖）。
+    2. 竖屏「我的」单列 `ScrollState` 在底栏隐藏转场期间因视口变高被 `ScrollState.maxValue` clamp，进子页（如关于）返回几乎回顶。修复：`core/ui/PreserveScrollOffset.kt` 保存用户滚动偏移并在视口恢复后 `scrollTo` 还原（不抢手势、多步 clamp 取最大偏移）；`AppRootNavHost`/`MainTabsPager`/`MeScreen` 上提 `singleColumnScrollOffset`（`PagerStateRestoreTest` 含 clamp 复现、还原、多步 clamp、用户优先等用例）。
+- **门禁**：`STATUS: GATE_PASS` —— app 139 / feature:mine 90 / feature:favorites 26 / core:ui 62 单测全绿；lint 新增 0。
+- **代码审查**：`STATUS: REVIEW_PASS` —— 0 P0 / 0 P1（P2 已清理/小修）。
+- **真机验收**：`STATUS: DEVICE_PASS` —— 横屏历史↔我的 10 轮横滑 0 异常（无中间卡死、无三块同屏、无页宽跳变）；三区与子路由左面板 bounds 不变；收藏/历史/左面板/竖屏单列经子路由返回滚动保持；2x 字体、横竖旋转、浅/深主题、退出确认弹窗单次均通过。
+- **未覆盖**：L/XL/M 档、折叠屏多步 clamp、播放中、平板真机未测（L/XL/M 靠 `SettingsWorkspacePolicyTest`/`RailPinnedPolicyTest` 与预览/单测覆盖）。
+
+#### 14.7.1 真机/门禁证据摘要（2026-12-31）
+
+- **横屏三区**：`/tmp/opencode/v2_me_settled.png`、`/tmp/opencode/p5_me.png` —— 页 3 落定三区形态（导航轨 + 左面板 + 右占位）正确。
+- **子路由左面板 bounds 不变**：`/tmp/opencode/w1.json` + `/tmp/opencode/w1_after_tap_bili.png` —— 点入 B站收藏前后左面板 bounds 不变，无重叠、单左面板（无双左栏闪影）。
+- **横滑落定**：`/tmp/opencode/p9.json`、`p10.json`、`p12.json`、`p8.json` —— 历史↔我的 10 轮横滑 0 异常（无中间卡死/三块同屏/页宽跳变）。
+- **收藏/历史滚动保持**：`p1→p2`、`p3→p4` —— 经我的域子路由返回后滚动位置保持（上提 `SaveableStateHolder` 生效）。
+- **竖屏单列滚动保持**：`x4→x6`、`x7→x8` —— 进子页返回后滚动位置保持（外观设置 y=843；`PreserveScrollOffset` 生效）。
+- **2x 大字体**：`/tmp/opencode/s1_font2x_me.png`、`u1–u3.json` —— 2x 回归通过。
+- **退出确认**：`/tmp/opencode/y6_logout_dialog.png` + `y7.json` —— 退出弹窗仅弹一次、无重复。
+- **浅色主题**：`/tmp/opencode/y8_light_me.png` —— 浅色三区验收通过。
+- **门禁证据**：`STATUS: GATE_PASS` —— app 139 / feature:mine 90 / feature:favorites 26 / core:ui 62 单测全绿；lint 新增 0；release 签名 + `APP_VERSION_CODE=36` 覆盖包重编通过。
+- **设备终值**：`font_scale=1.0`、`user_rotation=1`、`accelerometer_rotation=1`；App 留横屏历史页；播放已暂停。
+- **流水**：详见 `docs/ADAPTIVE_REFLOW_PLAN.md` §9 收尾流水。

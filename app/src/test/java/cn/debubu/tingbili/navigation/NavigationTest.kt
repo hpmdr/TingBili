@@ -26,9 +26,12 @@ import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.WindowWidthClass
 import cn.debubu.tingbili.core.ui.adaptive.resolvePanePolicy
+import cn.debubu.tingbili.feature.mine.MineLeftDestination
 import cn.debubu.tingbili.feature.mine.SettingsSection
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -745,6 +748,65 @@ class NavigationTest {
         }
         composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
         assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+    }
+
+    @Test
+    fun `main tabs stays hidden from settings shell across subroute navigation and back`() {
+        // 结构修复裁决（§14）：MainTabsRoute 恒 Hidden，仅我的域子路由进壳；pop 回 MainTabs 变 Hidden。
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<AppearanceRoute> { Text("appearance") }
+                composable<LoginRoute> { Text("login") }
+                composable<BiliFavoritesRoute> { Text("bili favs") }
+            }
+        }
+        fun currentShellSelection(): SettingsShellSelection =
+            resolveSettingsShellSelection(navController.currentDestination?.let { settingsRouteObjectOf(it) })
+
+        // D0：MainTabs 恒 Hidden（壳不再随 pager 页号切换）
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<MainTabsRoute>() == true)
+            assertEquals(SettingsShellSelection.Hidden, currentShellSelection())
+        }
+        // 页 3 左面板点入设置分类 → 壳选中态为该分类
+        composeTestRule.runOnIdle {
+            openLeftDestinationEmbedded(
+                navController,
+                MineLeftDestination.Section(SettingsSection.APPEARANCE),
+            )
+        }
+        composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            assertEquals(
+                SettingsShellSelection.Section(SettingsSection.APPEARANCE),
+                currentShellSelection(),
+            )
+        }
+        // 返回 MainTabs → 壳选择回 Hidden、栈底即 MainTabs（页 3 三区接管）
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<MainTabsRoute>() == true)
+            assertEquals(SettingsShellSelection.Hidden, currentShellSelection())
+            assertNull(navController.previousBackStackEntry)
+        }
+        // Login / B站收藏同样映射，返回后回 Hidden
+        composeTestRule.runOnIdle { openLeftDestinationEmbedded(navController, MineLeftDestination.Login) }
+        composeTestRule.onNodeWithText("login").assertIsDisplayed()
+        composeTestRule.runOnIdle { assertEquals(SettingsShellSelection.Login, currentShellSelection()) }
+        composeTestRule.runOnIdle { openLeftDestinationEmbedded(navController, MineLeftDestination.BiliFavorites) }
+        composeTestRule.onNodeWithText("bili favs").assertIsDisplayed()
+        composeTestRule.runOnIdle { assertEquals(SettingsShellSelection.BiliFavorites, currentShellSelection()) }
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            assertTrue(navController.currentDestination?.hasRoute<MainTabsRoute>() == true)
+            assertEquals(SettingsShellSelection.Hidden, currentShellSelection())
+        }
     }
 
     private fun railWindow(width: Int, height: Int, fontScale: Float = 1f): AppWindowLayout {
