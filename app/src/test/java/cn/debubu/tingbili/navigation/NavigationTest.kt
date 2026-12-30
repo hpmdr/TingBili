@@ -21,7 +21,11 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import cn.debubu.tingbili.core.data.model.Track
+import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
+import cn.debubu.tingbili.core.ui.adaptive.WindowWidthClass
+import cn.debubu.tingbili.core.ui.adaptive.resolvePanePolicy
 import cn.debubu.tingbili.feature.mine.SettingsSection
 import org.junit.Rule
 import org.junit.Test
@@ -741,6 +745,131 @@ class NavigationTest {
         }
         composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
         assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+    }
+
+    private fun railWindow(width: Int, height: Int, fontScale: Float = 1f): AppWindowLayout {
+        val widthClass = when {
+            width >= 840 -> WindowWidthClass.Expanded
+            width >= 600 -> WindowWidthClass.Medium
+            else -> WindowWidthClass.Compact
+        }
+        return AppWindowLayout(
+            widthDp = width.dp,
+            heightDp = height.dp,
+            fontScale = fontScale,
+            widthClass = widthClass,
+            heightCompact = height < 480,
+            panePolicy = resolvePanePolicy(widthDp = width.dp, heightDp = height.dp, fontScale = fontScale),
+        )
+    }
+
+    @Test
+    fun `rail pinned policy covers expanded secondary routes player exception and m boundary`() {
+        // Expanded 二级页（收藏夹详情/视频详情/评论/UP/登录/设置）轨恒显
+        for (route in listOf(
+            FavoriteFolderRoute(1L),
+            VideoDetailRoute("BV1"),
+            VideoCommentsRoute("BV1", aid = 1L),
+            UpSpaceRoute(2L),
+            LoginRoute,
+            SettingsRoute,
+        )) {
+            assertTrue(resolveRailPinned(railWindow(904, 407), route))
+            assertTrue(resolveRailPinned(railWindow(1280, 800), route))
+        }
+        // 唯一例外：全屏播放页
+        assert(!resolveRailPinned(railWindow(904, 407), PlayerRoute))
+        // Expanded 2x 轨仍显（字号不门控导航轨）
+        assertTrue(resolveRailPinned(railWindow(904, 407, 2.0f), FavoriteFolderRoute(1L)))
+        // M（600–839）/ S（<600）二级页仍隐藏轨
+        assert(!resolveRailPinned(railWindow(720, 1280), FavoriteFolderRoute(1L)))
+        assert(!resolveRailPinned(railWindow(720, 1280), VideoDetailRoute("BV1")))
+        assert(!resolveRailPinned(railWindow(412, 904), FavoriteFolderRoute(1L)))
+    }
+
+    @Test
+    fun `favorite folder detail returns to main tabs grid`() {
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("收藏网格") }
+                composable<FavoriteFolderRoute> { Text("收藏夹详情") }
+            }
+        }
+        composeTestRule.onNodeWithText("收藏网格").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.navigate(FavoriteFolderRoute(7L)) }
+        composeTestRule.onNodeWithText("收藏夹详情").assertIsDisplayed()
+        composeTestRule.runOnIdle { navController.popBackStack() }
+        composeTestRule.onNodeWithText("收藏网格").assertIsDisplayed()
+    }
+
+    @Test
+    fun `rail tab click from detail pops back to main tabs and switches page`() {
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<FavoriteFolderRoute> { Text("收藏夹详情") }
+                composable<VideoDetailRoute> { Text("视频详情") }
+            }
+        }
+        composeTestRule.runOnIdle { navController.navigate(VideoDetailRoute("BV1")) }
+        composeTestRule.onNodeWithText("视频详情").assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            val action = resolveRailTabAction(
+                page = 1,
+                mineDomainRail = false,
+                inTabs = false,
+                mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+            )
+            assert(action == RailTabAction.PopToTabs)
+            navController.prepareMainTabsDestination(action)
+        }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        assertTrue(navController.currentBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+    }
+
+    @Test
+    fun `rail tab click from deep link without main tabs navigates to main tabs`() {
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = FavoriteFolderRoute(7L)) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<FavoriteFolderRoute> { Text("收藏夹详情") }
+            }
+        }
+        composeTestRule.onNodeWithText("收藏夹详情").assertIsDisplayed()
+        composeTestRule.runOnIdle {
+            assert(!navController.hasMainTabsInBackStack())
+            val action = resolveRailTabAction(
+                page = 2,
+                mineDomainRail = false,
+                inTabs = false,
+                mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+            )
+            assert(action == RailTabAction.NavigateTabs)
+            navController.prepareMainTabsDestination(action)
+        }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        // 再次点击已在 MainTabs：不重复压栈
+        composeTestRule.runOnIdle {
+            val action = resolveRailTabAction(
+                page = 2,
+                mineDomainRail = false,
+                inTabs = true,
+                mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+            )
+            assert(action == RailTabAction.SwitchPage)
+            navController.prepareMainTabsDestination(action)
+        }
+        composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+        assertTrue(navController.currentBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
     }
 
     @Test

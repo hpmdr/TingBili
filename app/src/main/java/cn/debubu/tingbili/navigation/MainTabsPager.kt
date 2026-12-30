@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import cn.debubu.tingbili.feature.history.HistoryScreen
@@ -45,19 +42,10 @@ fun MainTabsPager(
             }
 
             1 -> ImageFormatScope(mainViewModel) {
-                // beyondViewportPageCount=1 会预组合相邻页：只有当前页且未在滑动时才算可见活跃，
-                // 避免其他 Tab 上旋转 L→S 时离屏收藏页误把默认选中当作有效选中自动进详情。
-                val favoritesActive by remember(pagerState) {
-                    derivedStateOf {
-                        pagerState.currentPage == 1 && !pagerState.isScrollInProgress
-                    }
-                }
                 FavoritesScreen(
-                    isActive = favoritesActive,
                     onFolderClick = { id -> navController.navigate(FavoriteFolderRoute(id)) },
                     onBvClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                     onBiliClick = { navController.navigate(BiliFavoritesRoute) },
-                    onPlayNavigate = { navController.navigateToPlayer() },
                 )
             }
 

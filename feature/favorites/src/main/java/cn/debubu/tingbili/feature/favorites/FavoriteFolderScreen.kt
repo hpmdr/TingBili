@@ -1,6 +1,5 @@
 package cn.debubu.tingbili.feature.favorites
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,6 +55,7 @@ import cn.debubu.tingbili.core.ui.LocalImageFormat
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
+import cn.debubu.tingbili.core.ui.adaptive.WindowWidthClass
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliLocateCurrentButtonOverlay
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
@@ -72,27 +73,22 @@ import kotlinx.coroutines.launch
 
 /**
  * 收藏夹详情页（独立路由 `FavoriteFolderRoute(folderId)`）：
- * - 窄窗 / 2x：保持单列（S 240dp / M 200dp 横幅 + 通栏播放主按钮 + 集列表 + 定位当前）；
- * - 宽窗 L/H（fontScale ≤1.3）：List-Detail —— 左栏复用收藏目录（含排序入口与当前 folderId 高亮），
- *   右栏本收藏夹内容（L 120dp 渐变条 / H 64dp 紧凑 header）；左栏切夹页内换数据不 push；
- *   删除当前夹回退默认收藏夹（无默认则返回上一页）；XL 右栏内容 max 900 居中。
+ * - Expanded 档（窗口宽 ≥840dp，fontScale ≤1.3）：内容区单列详情（导航轨左侧恒显；顶栏返回+文件夹名；
+ *   复用 [FavoriteFolderPane]：H 紧凑 64dp 头 / L·XL 120dp 头，居中封顶 900dp）；
+ * - S/M 与 Expanded 2x：保持现行单列详情（横幅 + 通栏播放主按钮 + 集列表 + 定位当前）。
  */
 @Composable
 fun FavoriteFolderScreen(
     onBack: () -> Unit,
     onPlayNavigate: () -> Unit = {},
-    onBiliClick: () -> Unit = {},
-    onBvClick: (String) -> Unit = {},
     vm: FavoriteFolderViewModel = hiltViewModel(),
 ) {
     val window = LocalWindowLayout.current
-    if (resolveFavoritesWorkspaceSplit(window)) {
-        FavoriteFolderSplitScreen(
+    if (window.widthClass == WindowWidthClass.Expanded && window.allowsTextSplit) {
+        FavoriteFolderExpandedScreen(
             window = window,
             onBack = onBack,
             onPlayNavigate = onPlayNavigate,
-            onBiliClick = onBiliClick,
-            onBvClick = onBvClick,
             folderVm = vm,
         )
     } else {
@@ -105,86 +101,85 @@ fun FavoriteFolderScreen(
     }
 }
 
-/** 宽窗 List-Detail：左目录（FavoritesViewModel 同 destination）+ 右本夹内容（本路由 VM，可切夹）。 */
+/** Expanded 档单列详情：顶栏返回+文件夹名（更多入口留在 pane header），内容居中封顶 900dp。 */
 @Composable
-private fun FavoriteFolderSplitScreen(
+private fun FavoriteFolderExpandedScreen(
     window: AppWindowLayout,
     onBack: () -> Unit,
     onPlayNavigate: () -> Unit,
-    onBiliClick: () -> Unit,
-    onBvClick: (String) -> Unit,
     folderVm: FavoriteFolderViewModel,
+    // 仅 Expanded 分支按需实例化（用于删除自建夹后回退默认夹 id）；S/M/2x 不创建该 VM
     favoritesVm: FavoritesViewModel = hiltViewModel(),
 ) {
+    val folderContent by folderVm.content.collectAsStateWithLifecycle()
+    val folder = folderContent.folder
+    val tracks = folderContent.tracks
+    val message by folderVm.message.collectAsStateWithLifecycle()
+    val startingPlay by folderVm.startingPlay.collectAsStateWithLifecycle()
+    val pendingIndex by folderVm.pendingIndex.collectAsStateWithLifecycle()
+    val focus by folderVm.focus.collectAsStateWithLifecycle()
+    val historyPoint by folderVm.historyPoint.collectAsStateWithLifecycle()
     val folders by favoritesVm.folders.collectAsStateWithLifecycle()
-    val entries by favoritesVm.entries.collectAsStateWithLifecycle()
-    val sortMode by favoritesVm.sortMode.collectAsStateWithLifecycle()
-    val loaded by favoritesVm.loaded.collectAsStateWithLifecycle()
-    val favoritesMessage by favoritesVm.message.collectAsStateWithLifecycle()
-    val folderMessage by folderVm.message.collectAsStateWithLifecycle()
-    val activeFolder by folderVm.folder.collectAsStateWithLifecycle()
-    val selectedId by folderVm.folderIdFlow.collectAsStateWithLifecycle()
-
-    val manualCount = folders.count { !it.folder.isDefault }
-    val bvCount = entries.count { it.bv != null }
     val defaultFolderId = folders.firstOrNull { it.folder.isDefault }?.folder?.id
-    var menuOpen by remember { mutableStateOf(false) }
+    val expectedFolderId = folderVm.folderId
 
-    LaunchedEffect(favoritesMessage) {
-        favoritesMessage?.let {
-            favoritesVm.consumeMessage()
-            TingBiliMessageBus.show(it)
-        }
-    }
-    LaunchedEffect(folderMessage) {
-        folderMessage?.let {
+    // 一次性提示走全局总线：发消息即可，显示位置/队列由壳层唯一宿主负责
+    LaunchedEffect(message) {
+        message?.let {
             folderVm.consumeMessage()
             TingBiliMessageBus.show(it)
         }
     }
-    BackHandler(enabled = sortMode) { favoritesVm.exitSortMode() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         TingBiliScaffold(
             topBar = {
-                FavoritesCatalogTopBar(
-                    title = "收藏",
-                    loaded = loaded,
-                    manualCount = manualCount,
-                    bvCount = bvCount,
-                    sortMode = sortMode,
-                    menuOpen = menuOpen,
-                    onMenuOpenChange = { menuOpen = it },
-                    onExitSort = { favoritesVm.exitSortMode() },
-                    onCreateFolder = {
-                        favoritesVm.newFolderName = ""
-                        favoritesVm.showCreateFolder = true
-                    },
-                    onEnterSort = { favoritesVm.enterSortMode() },
-                    canSort = entries.size >= 2,
+                TingBiliTopAppBar(
+                    title = folder?.name ?: "收藏夹",
                     navigationIcon = { BackNavIcon(onBack = onBack) },
+                    compactScrollAway = false,
                 )
             },
         ) { padding ->
             Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                FavoritesWorkspaceSplit(
-                    window = window,
-                    favoritesVm = favoritesVm,
-                    folderVm = folderVm,
-                    selectedFolderId = selectedId.takeIf { it > 0L },
-                    onSelectFolder = { folderVm.openFolder(it) },
-                    onBvClick = onBvClick,
-                    onBiliClick = onBiliClick,
-                    onPlayNavigate = onPlayNavigate,
-                    rightMaxWidth = FAVORITES_DETAIL_MAX_WIDTH,
-                )
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    FavoriteFolderPane(
+                        expectedFolderId = expectedFolderId,
+                        folder = folder,
+                        tracks = tracks,
+                        startingPlay = startingPlay,
+                        pendingIndex = pendingIndex,
+                        focus = focus,
+                        historyPoint = historyPoint,
+                        playingState = folderVm.playingTrack,
+                        progressState = folderVm.progress,
+                        compact = window.heightCompact,
+                        onPlayAll = { index ->
+                            folderVm.playAll(index)
+                            onPlayNavigate()
+                        },
+                        onPlayTrack = { index ->
+                            folderVm.playAt(index)
+                            onPlayNavigate()
+                        },
+                        onRequestRemove = { folderVm.removeTarget = it },
+                        onRequestRename = { target ->
+                            folderVm.renameDraft = target.name
+                            folderVm.showRename = true
+                        },
+                        onRequestDelete = { folderVm.showDelete = true },
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = FAVORITES_DETAIL_MAX_WIDTH)
+                            .fillMaxWidth(),
+                    )
+                }
             }
         }
 
-        FavoritesCatalogDialogs(favoritesVm)
         FavoriteFolderDialogs(
             vm = folderVm,
-            folder = activeFolder,
+            folder = folder,
             onDeleted = {
                 if (defaultFolderId != null && defaultFolderId != folderVm.folderId) {
                     folderVm.openFolder(defaultFolderId)

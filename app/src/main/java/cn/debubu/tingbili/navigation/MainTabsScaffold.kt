@@ -88,6 +88,7 @@ fun MainTabsScaffold(
     val destination = navBackStackEntry?.destination
     val scope = rememberCoroutineScope()
     val currentPage = pagerState.currentPage
+    val window = LocalWindowLayout.current
     // T7 轨恒在：宽屏「我的」域内（含设置子页/登录/B站列表/D2 详情）导航轨恒显、「我的」恒亮；
     // 判定复用 SettingsSplitPolicy 单点（域成员）+ resolveSettingsWorkspaceSplit（宽屏三区成立），
     // 单栏压栈页无栏总则不变（split 不成立时此项恒假）。
@@ -95,7 +96,7 @@ fun MainTabsScaffold(
         settingsRouteObjectOf(destination) != null &&
         !isMainTabDestination(destination)
     val mineDomainRail = inMineDomainSibling &&
-        resolveSettingsWorkspaceSplit(cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout.current)
+        resolveSettingsWorkspaceSplit(window)
     val isHomeSelected = currentPage == 0 && !mineDomainRail
     val isFavoritesSelected = currentPage == 1 && !mineDomainRail
     val isHistorySelected = currentPage == 2 && !mineDomainRail
@@ -108,15 +109,26 @@ fun MainTabsScaffold(
     val miniPlayerVisibility = rememberMiniPlayerVisibility()
     // 壳常驻、NavHost 调用点唯一：在 tab 与独立页之间导航时不重建，转场动画才跑得起来
     val inTabs = isMainTabDestination(destination)
-    val showSuite = inTabs || mineDomainRail
+    // 用户裁决 Q1/Q10/Q11：Expanded 档全站常显轨，仅 PlayerRoute 例外；M/S 维持现行显隐
+    val railPinned = resolveRailPinned(window, isPlayerDestination = isPlayerDestination(destination))
+    val showSuite = inTabs || mineDomainRail || railPinned
     // #16 我的域点其他页签：先退栈到 MainTabs 再切 pager（sibling 栈顶时滚 pager 无效），
     // 我的域条目随之销毁（Q7）；#15/Q8 轨上点「我的」在我的域内自指无反应。
+    // Expanded 档二级/详情页（非 tabs）点页签：先 pop 回 MainTabs 再切页，栈底无 MainTabs 时 navigate 兜底。
     val onTabClick: (Int) -> Unit = { page ->
-        if (mineDomainRail && page != 3) {
-            navController.popBackStack(MainTabsRoute, inclusive = false)
-        }
-        if (!(mineDomainRail && page == 3)) {
-            scope.launch { pagerState.scrollToPage(page) }
+        val action = resolveRailTabAction(
+            page = page,
+            mineDomainRail = mineDomainRail,
+            inTabs = inTabs,
+            mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+        )
+        if (action != RailTabAction.Ignore) {
+            navController.prepareMainTabsDestination(action)
+            if (page == 0) {
+                homeTabClick()
+            } else {
+                scope.launch { pagerState.scrollToPage(page) }
+            }
         }
     }
     // 除全屏播放页/登录页外，二级页也常驻 mini；
@@ -169,10 +181,7 @@ fun MainTabsScaffold(
             if (showSuite) {
                 item(
                     selected = isHomeSelected,
-                    onClick = {
-                        if (mineDomainRail) navController.popBackStack(MainTabsRoute, inclusive = false)
-                        homeTabClick()
-                    },
+                    onClick = { onTabClick(0) },
                     icon = {
                         Icon(
                             imageVector = if (isHomeSelected) Icons.AutoMirrored.Filled.ManageSearch else Icons.AutoMirrored.Outlined.ManageSearch,

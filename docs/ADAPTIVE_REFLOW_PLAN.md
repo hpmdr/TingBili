@@ -212,6 +212,8 @@
 - 旋转 L→S→L 保持选中项/滚动；**L→S 自动进入当前收藏夹详情、返回回列表；S→L 自动并排且高亮同一夹**；2x H 回退单列正常；
 - 新建收藏夹输入横屏 IME 不遮输入/按钮；无崩溃。
 
+> **2026-12-30 重设计定稿（用户已逐项拍板 Q1–Q11，见 `docs/design/FAVORITES_LANDSCAPE_GRID_REDESIGN.md` §11；以上表为改前基线，实施按本注记）**：**仅 Expanded 档（窗口宽 ≥840dp，L/H/XL）**：收藏 Tab 取消 L/H 的 List-Detail 左右双栏，改「导航轨(80dp) + 顶栏(40/64dp) + 收藏目录网格（第一行固定「我的最爱」「B站收藏」，其余收藏夹/BV 行优先；`resolveAdaptiveGridColumns`：824 内容宽→2 列、1200→3 列封顶居中、XL 居中 1200、Expanded 2x 回退 1 列 720 居中）；H 紧凑横卡 104×58（同历史 CompactGrid）/ L·XL 纵向卡 16:9（同历史 Grid）；B站收藏入口卡 = `primaryContainer` 圆角底块 + `Star` 星标；网格无选中高亮，仅当前播放来源 `TingBiliPlayingChip` + 定位当前；mini 盘面遮挡按现状接受可纵拖；点卡整块替换右侧内容区（收藏夹走 `FavoriteFolderRoute` 压栈、返回回网格滚动恢复；BV 走 `VideoDetailRoute` 仍双栏）；排序模式在**网格内长按/把手拖拽**（2/3 列行优先线性顺序；「我的最爱」「B站收藏」固定最前不可拖；`reorderable 3.1.0` LazyGrid 能力实施前核实，不支持则停下报用户裁决）；`CollapseAutoOpenEffect` 收藏 Tab 取消；收藏夹详情 Expanded 改单列详情（复用 `FavoriteFolderPane`，H 64dp/L 120dp 头，居中封顶 900dp）；导航轨 Expanded 档全站恒显（唯一例外 `PlayerRoute`，登录页也显；字号不门控轨）。**M 档（600–839）与 S 档不套用**（保持现状单列列表、M 二级页仍隐藏轨）；「我的」域 B站收藏/详情/历史/稍后再看保持三区现状；数据层不动。
+
 ---
 
 ### 4. 历史 Tab `feature/history/HistoryScreen.kt`
@@ -565,6 +567,8 @@
 
 **验证要点**
 - L/H：左右栏并排、切换收藏夹、全部播放/继续播放/集点击、定位当前出现时机与不被 mini 遮；重命名横竖屏保留草稿且取消不改；删除确认取消不删；2x H 回退；无数据副作用（测试只点取消）。
+
+> **2026-12-30 重设计定稿（用户已拍板 Q1–Q11，见 `docs/design/FAVORITES_LANDSCAPE_GRID_REDESIGN.md` §5.1/§11；以上表为改前基线）**：**仅 Expanded 档（宽 ≥840dp，L/H/XL）**：本页不再自建「左目录(300/340dp)+右详情」List-Detail，改为**内容区单列详情**（导航轨左侧恒显；顶栏返回+文件夹名；H 复用 `FavoriteFolderPane(compact=true)` 紧凑头 64dp + 集列表 + 定位当前；L/XL 复用 `compact=false` 120dp 头、内容居中封顶 900dp；Expanded 2x 单列详情 720 居中且轨仍显）；进入来源为收藏网格（`FavoriteFolderRoute` 压栈，返回回网格并保持滚动）或历史「收藏夹 ›」入口。M/S 单列详情保持现状（M 二级页仍隐藏轨）；B站收藏/B站收藏夹详情/B站历史/稍后再看属「我的」域三区，保持现状不变（Q2）。
 
 ---
 
@@ -2205,5 +2209,74 @@
 - **保留项核对**：封面慢转（40s/圈、只转封面层、暂停冻角、展开回正、减弱动效禁转）、环形进度（进度环仍在，顶起顺时针，已播/未播分色、无时长/加载降级不变）、中央三态（播放静态轴点/暂停 48dp 播放钮直恢/加载圈）、展开横条单容器形变、沿边纵拖吸附、模态零回调、切页收坨、位置记忆、clearance、竖屏路径全部零触碰。播放指示口径更新：playing 时只剩慢转 + 环进度推进；暂停封面停转（冻角不变）；如盘面文案提及该层已同步改掉，现行模板文案本就不提该层、无需改文案；减弱动效停转逻辑不变，该层的中位冻结逻辑随层一并消失、不留半截。
 - **单测处理**：`LandscapeMiniBlobPolicyTest` 24→22 条（删相位电平确定性/暂停中位两条，慢转周期条改只断言 40s 常量）；`LandscapeMiniBlobTest` 17 条总数不变（播放态条由断言该层在场改为零命中断言、加载条删冗余该层不存在断言）；慢转/环进度/中央三态/展开形变/模态零回调/加载模板/2x 不裁等断言保留。旧符号在 `app/src`、`core`、`feature` 代码中零残留（唯一例外是测试里那条零命中断言按名查找已删节点，属有意保留）；本条与 §9 历史条目中的旧描述为历史记录、未回改。
 - **未验项**：本子任务仅静态核对，未跑构建/单测、未操作真机（按派发约定转 gate-verifier 定向编译+单测、device-tester 真机复跑：横屏盘面只剩封面转圈 + 环进度、暂停停转、展开/模态/纵拖回归）。回滚 = revert 本条四文件 hunk 即恢复闪动层。
+
+### [2026-12-30] [横屏收藏 Tab 网格化 + 横屏导航轨恒显：设计蓝图（待用户拍板，未实施）] UI Design Lead
+- **执行**：UI Design Lead（只读源码、只写 docs；未改业务代码、未操作真机、未跑构建/单测）。
+- **文件**：新增 `docs/design/FAVORITES_LANDSCAPE_GRID_REDESIGN.md`（完整蓝图、现状证据、卡片 anatomy、导航轨裁决、状态/单测/真机清单、Q1–Q11 待拍板问题原文）；修订 `docs/design/UI_DESIGN_SYSTEM.md`（§5.3 导航轨恒显提案、§6.2 B/D 原语行加注、§6.3 统一规则加条，均标「待确认」）；修订 `docs/ADAPTIVE_REFLOW_PLAN.md`（§3 页 3 与页 21 末尾加重设计提案注记 + 本节流水）。
+- **用户原话要点**：①收藏横屏改成历史那种一行两张并排，第一第二是「我的最爱」「B站收藏」，下面并排显示收藏；②最左四个小按钮（搜索/收藏/历史/我的）竖排恒显、占不了多少空间；③左右两栏=极窄左轨+右内容区；点收藏 item 后整个右内容区显示该收藏详情（收藏夹详情/BV 详情），左轨保持。
+- **现状证据**：`MainTabsScaffold.kt:110-111,223` `showSuite=inTabs||mineDomainRail`（压栈的本地 `FavoriteFolderRoute`/`VideoDetailRoute` 等横屏隐藏轨）；`FavoritesScreen.kt:62-63,148-158` + `FavoritesWorkspace.kt:47-136` 横屏 List-Detail（左目录 300/340/360dp + 右 `FavoriteFolderPane`）；`FavoriteFolderScreen.kt:110-197` 收藏夹详情横屏同为 List-Detail；`FavoritesWorkspacePolicy.kt:161-171` + `CollapseAutoOpenEffect.kt` 跨断点自动进详情；`HistoryScreen.kt:127-222`/`HistoryPolicy.kt:21-29`/`AdaptiveCardGrid.kt:47-61` 历史网格口径（minCell 340 + 间距 12、封顶 3 列、>1.3x 回退 1 列、单列 720/多列 1200 居中）；内容容器宽：S 407（扣 80 轨后）→1 列、M 640→1、H 824→2（格宽≈390）、L 1200→3；`MainTabsScaffold.kt:132-150,271-281` 轨形态 mini 盘面默认 65% 高/clearance=0、轨底明暗钮；`SettingsSplitPolicy.kt` 我的域三区（B站收藏/历史/稍后再看/B站收藏夹详情走导轨+左面板+右栏）。
+- **方案权衡**：A) 保留 List-Detail、仅调宽度 → 不选（与用户「右栏整块内容 + 卡片网格」诉求相反）；B) 收藏横屏网格 + 卡片点击 push 现有路由整块替换内容区（**推荐**，复用 `FavoriteFolderRoute`/`VideoDetailRoute`，返回与滚动由 back stack saveable 保态，零新路由）；C) 网格 + 页内选中态替换不 push → 不选（需自写 BackHandler/状态与外部入口两套逻辑）。卡片形态：复用历史 Row/CompactGrid/Grid 三态（H 紧凑横卡 104×58；L 纵向卡；1 列/2x 回退现卡片）而非新造一套；排序模式推荐切回单列排序列表（`reorderable 3.1.0` 现仅 LazyColumn 调用；网格 2D 拖拽在 H 327dp 内容高易误触）；收藏夹详情横屏推荐单列详情（复用 `FavoriteFolderPane` L 120dp/H 64dp header，居中封顶 900）而非保留内部双栏；B站收藏/B站收藏夹详情推荐保持我的域三区现状（属我的域，避免与三区冲突）；导航轨推荐「轨形态全站恒显，仅 `PlayerRoute` 例外」（消除隐藏轨页内容宽 904↔824 跳变；从我的域三区既有「宽窗留轨」体验延伸）。
+- **决策与理由（M3/Adaptive 对照）**：收藏目录在横屏属 Feed/Grid 原语（无「左目录右详情」主从同屏必要，点卡即整块进详情，与历史/视频卡口径一致）；导航轨恒显遵循 M3 NavigationRail 常驻主导航与「窄底栏/宽轨」一致形态，内容重排按容器宽（H 824 两列）而非方向/设备判断；卡片/Token/进度条/角标全部沿用 `TingBiliTokens` 与历史/视频卡既有配方，不新增硬编码色/字号/圆角。
+- **完成效果（设计层）**：蓝图给出 H/L/XL 网格结构与高度预算（H：顶栏 40 + 内容 367，首屏第一行两卡 + 约 2.5 行）、四类卡片（我的最爱/B站收藏入口/收藏夹/BV）三形态 anatomy、顶栏/新建/排序/定位当前/空加载态、收藏夹详情与 BV 详情呈现、轨恒显覆盖与例外表、转屏保态（网格统一 LazyGridState saveable、取消收藏 Tab `CollapseAutoOpenEffect`）、单测与真机检查清单（H 904×407 rot1/3、1x/1.3/2x、主题、cutout、mini 盘面）。
+- **验证结果**：本轮仅 docs，未跑构建/单测/lint/真机；现状行号均来自本轮直读源码核对；列数由 `resolveAdaptiveGridColumns` 公式手算（824→2、1200→3，2x→1）。**待用户拍板 Q1–Q11（蓝图 §11 问题原文，主编排者转达）前不得实施；实施后的行为验收口径见蓝图 §9。**
+- **副作用与设备恢复**：无（未操作真机/数据/构建）。
+- **遗留/风险/回滚**：待确认项 Q1（轨恒显范围）、Q2（B站收藏页是否同步改网格）、Q3/Q4（详情打开方式与形态）、Q5（L/XL 列数）、Q6（排序模式）、Q7（卡片样式）、Q8（无选中态）、Q9（mini 盘面遮挡）、Q10（M 档范围）、Q11（2x 回退）；风险：H 824 宽下 `DetailScreen`/`SpaceScreen`/评论等既有双栏按 824 重排需逐页实测，mini 盘面覆盖网格右列卡片右缘为 E1 已知取舍；回滚：本提交仅 docs 可整体 revert，不影响代码。
+
+### [2026-12-30] [横屏收藏 Tab 网格化 + 导航轨恒显：用户逐项拍板定稿（Q1–Q11 + 6b/7b），更新设计文档] UI Design Lead
+- **执行**：UI Design Lead（只改 docs；未改业务代码、未操作真机、未跑构建/单测）。
+- **文件**：`docs/design/FAVORITES_LANDSCAPE_GRID_REDESIGN.md`（全文从「待确认」改为定稿：头注、§1 总口径、§3 原则、§4.2 列数表、§4.3 卡片、§4.5 网格内拖拽排序、§4.6/§4.8、§5.1/5.2/5.3、§6.1–6.4 轨恒显 Expanded 规则、§7 状态/影响面、§8 单测、§9 真机验收、§10 边界、§11 改为「用户裁决记录 Q1–Q11（含 6b/7b）+ 口径一致性自检」、§12 索引）；`docs/design/UI_DESIGN_SYSTEM.md`（§5.3 导航轨恒显定稿 + 例外/字号门控、§6.2 B/D 原语行定稿注记、§6.3 统一规则定稿条目）；`docs/ADAPTIVE_REFLOW_PLAN.md`（§3 页 3 / 页 21 注记改「定稿」+ 本条流水）。
+- **用户裁决原文要点（逐项）**：Q1 导航轨常显范围=**全站横屏（宽窗/Expanded 档 L/H/XL）所有页面常显、仅全屏播放页例外（登录页也常显）**；Q2 我的域 B站收藏/收藏夹详情/B站历史/稍后再看=**保持现状三区**；Q3 点收藏夹卡=**复用 `FavoriteFolderRoute` 路由压栈整块替换右侧内容区、返回回网格**；Q4 收藏夹详情横屏=**单列详情（复用 `FavoriteFolderPane`，H 64dp/L 120dp 头，居中封顶 900dp）**；Q5 L/XL 列数=**按历史口径自动一行 3 张（H 2 列、L 1200 三列、XL 居中封顶 1200）**；Q6 排序=**B 网格内直接拖拽（长按拖动排序）**；Q6b 「我的最爱」「B站收藏」=**维持固定最前不可拖**；Q7 卡片=**H 紧凑横卡 + L/XL 纵向卡**；Q7b B站收藏入口卡=**主题色圆角底块 + 星标**；Q8 选中态=**不设选中高亮，仅当前播放来源角标 + 定位当前**；Q9 mini 盘面=**接受现状遮挡、可纵拖避开（不预留）**；Q10 M 档（600–839）=**不套用，只在 Expanded 档生效；M 保持现状单列列表、二级页仍隐藏导轨**；Q11 Expanded 2x=**回退单列横卡（同历史口径）**。
+- **口径一致性修订（自检要点）**：①轨恒显/网格/单列详情统一判据为 `window.widthClass == Expanded`（≥840dp），M/S 全部走现行路径（M `showSuite` 旧式、二级页隐轨）；②Expanded 2x 下轨仍恒显（字号不门控轨）而网格回退 1 列横卡（Q11），二者分工明确；③排序模式改为网格内拖拽：2 列（H）/3 列（L·XL）统一行优先线性下标映射、可排序项仅 `entries`（下标 ≥2），前两卡无把手/不可拖/落点钳制到 ≥2、无「单击进详情/长按取消收藏」，保留 TalkBack 上移/下移自定义动作；并注明先核实 `reorderable 3.1.0` LazyGrid 支持、不支持则停下报用户裁决（不得擅自改回单列）；④S↔H↔L 滚动保态：Expanded 网格与 S/M 单列正常模式可共用 `LazyVerticalGrid` 容器（S/M 恒 1 列 Row 卡 720 居中，视觉不变，不视为套用 Q10 多列网格）；⑤原待确认注记（§9 上一条 2026-12-30 迭代）保留为历史记录、不改写，本条为其定稿 supersede。
+- **完成效果/验证结果**：三份文档口径统一、无待确认项；未跑构建/单测/真机（仅 docs）。**下一步交 compose-ui-dev 按蓝图 §7.2 实施（前置核实 reorderable LazyGrid），android-device-tester 按蓝图 §9 验收（H 904×407 rot1/3 优先；M/L/XL 无真机时用预览/单测并注明）。**
+- **副作用与设备恢复**：无。
+- **遗留/风险/回滚**：依赖库 LazyGrid 拖拽能力未核实（实施第一步）；`DetailScreen`/`SpaceScreen`/评论等 Expanded 内容宽 904→824 后双栏按 §6.4 需逐页真机复核；mini 盘面覆盖右列卡片右缘为已拍板接受项；回滚：本次仅 docs 改动可整体 revert。
+
+### [2026-12-30] [横屏收藏 Tab 网格化 + 横屏导航轨恒显：按定稿蓝图实现（Expanded 档）] compose-ui-dev
+- **执行**：compose-ui-dev（实现 + 单测；未操作真机、未提交 Git）。
+- **文件**：
+  - `feature/favorites/FavoritesWorkspacePolicy.kt`：新增 `FavoritesCatalogStyle` / `resolveFavoritesCatalogStyle` / `favoritesGridMaxWidth` / `favoriteCatalogSourceIndex` / `favoriteCatalogItemSortable` / `favoriteCatalogEntryIndex` / `favoriteCatalogSortEntryIndex` / `favoriteGridRowMajorIndex` / `favoriteGridDragMove`；删除 `favoriteAutoOpenTarget`（保留 `resolveFavoritesWorkspaceSplit/LeftWidth` 供 B站复用与 `advanceCollapseAutoOpen/biliAutoOpenTarget`）。
+  - `feature/favorites/FavoritesScreen.kt`：移除 split / `CollapseAutoOpenEffect` / `folderVm` / `FavoriteFolderDialogs`；统一 `LazyVerticalGrid` 容器（S/M/Expanded 2x 单列 Row 卡 720 居中；Expanded H 2 列 CompactGrid / L·XL 3 列 Grid 封顶 1200 居中）；固定前两卡「我的最爱」「B站收藏」，其余 entries 行优先；`rememberReorderableLazyGridState` 网格内拖拽（前两卡 `enabled=false` 且落点钳制到 entries 首项）、长按整卡或把手起拖、TalkBack 上移/下移保留、拖拽抬升 `TingBiliElevation.raised`；定位当前改用网格下标 + `scrollToItemCentered`。
+  - `feature/favorites/FavoriteCards.kt`：新增 `FavoriteFolderGridCard` / `BvFavoriteGridCard` / `BiliEntryGridCard`（CompactGrid 104×58 横卡 / Grid 16:9 纵卡；B站收藏入口 `primaryContainer` 圆角底块 + `Star` 24/48dp；统一 `Card(surfaceContainerLow, large, card/raised)`；当前播放来源 `TingBiliPlayingChip`；4dp 进度条 primary/outlineVariant；类型标签/信息行/长按取消收藏保留）；原 Row 卡保留给单列/2x。
+  - `feature/favorites/FavoritesWorkspace.kt`：退役 `FavoritesWorkspaceSplit` / `FavoritesSelectionHint`；保留 `FavoritesCatalogTopBar` / `FavoritesCatalogDialogs` / `FavoriteFolderDialogs` / `FavoritesWorkspaceHint`。
+  - `feature/favorites/FavoriteDirectoryPane.kt`：退役 `FavoriteDirectoryPane` 及本地目录行；保留 `DirectorySelectionRow` / `FavoriteDragHandle`（B站共享）并新增 `favoriteLongPressDragModifier`。
+  - `feature/favorites/FavoriteFolderScreen.kt`：删除 `FavoriteFolderSplitScreen`；Expanded 且 fontScale ≤1.3 改单列详情（顶栏返回+文件夹名、复用 `FavoriteFolderPane` H compact 64dp / L 120dp 头、居中封顶 900dp；删除自建夹回退默认夹否则 `onBack`）；S/M 与 Expanded 2x 保持现行单列详情；移除未用的 `onBiliClick/onBvClick` 参数。
+  - `app/navigation/RailPinnedPolicy.kt`（新增）：`resolveRailPinned(window, route/isPlayer)`、`isPlayerDestination`、`resolveRailTabAction`、`hasMainTabsInBackStack`、`prepareMainTabsDestination`。
+  - `app/navigation/MainTabsScaffold.kt`：`railPinned = resolveRailPinned(window, isPlayerDestination)`；`showSuite = inTabs || mineDomainRail || railPinned`；页签点击统一 `resolveRailTabAction`（我的域「我的」自指忽略；非 tabs 先 pop 回 `MainTabsRoute`，栈底无 MainTabs 时 `navigate(MainTabsRoute){ popUpTo(0) }` 兜底；已在 tabs 沿既有首页双击/切页）；M/S 与明暗钮/inset/mini 落位不变。
+  - `app/navigation/MainTabsPager.kt`：移除 `FavoritesScreen(isActive=...)` 传参与相关 derivedState（收藏 Tab 不再跨断点自动进详情）；`app/navigation/AppNavHost.kt`：同步移除 `FavoriteFolderScreen` 未用回调传参。
+  - 单测：`feature/favorites/FavoritesWorkspacePolicyTest.kt`（删 `favoriteAutoOpenTarget` 用例；补样式/列数关键场景/来源下标/固定前两卡与行列映射/拖拽落点钳制）；`app/navigation/RailPinnedPolicyTest.kt`（新增）；`app/navigation/NavigationTest.kt`（补轨恒显/Player 例外/M 边界/2x、详情返回网格、页签点击 pop 回 tabs、深链 navigate 兜底）；`app/navigation/RailDarkTogglePolicyTest.kt`（补 407dp@2x 门控隐藏断言）。
+- **改造前**：收藏 Tab 与收藏夹详情在 L/H 走 List-Detail（左目录 300/340/360 + 右内容）；压栈的 `FavoriteFolderRoute`/`VideoDetailRoute` 等横屏隐藏导航轨；收藏 Tab 有 `CollapseAutoOpenEffect` 跨断点自动进详情；`reorderable 3.1.0` 全仓仅 LazyColumn 调用点。
+- **方案权衡 / 前置核实**：
+  - `sh.calvin.reorderable:reorderable:3.1.0` **支持 LazyGrid 拖拽**：核对本机 AAR `classes.jar` 确认存在 `ReorderableLazyGridKt.rememberReorderableLazyGridState(LazyGridState, PaddingValues, …, onMove: suspend (LazyGridItemInfo, LazyGridItemInfo) -> Unit)`、`LazyGridItemScope.ReorderableItem(state, key, modifier, enabled, …, content)` 与 `ReorderableCollectionItemScope.longPressDraggableHandle/draggableHandle`；零新增/升级依赖，直接采用网格内拖拽（无需回退单列，不需用户再裁决）。
+  - 网格统一 `LazyVerticalGrid` 承载 S/M/2x 单列（Row 卡 720 居中、无额外间距/内边距，保持旧单列视觉）以保 S↔H↔L 旋转滚动连续；Expanded 多列才启用 16dp 边距/12dp 间距与 CompactGrid/Grid 卡。
+  - 排序拖拽用 `from.key/to.key` 映射 entries（`favoriteGridDragMove`）并额外以纯函数把固定前两卡落点钳制到 entries 首项；不依赖库是否会把 disabled 项作为落点，双保险保证「我的最爱/B站收藏」永不被重排。
+- **决策与理由**：严格按 `FAVORITES_LANDSCAPE_GRID_REDESIGN.md` §4–§6 与 `UI_DESIGN_SYSTEM.md` §5.3/§6.2/§6.3 定稿执行；生效判据统一为 `window.widthClass == WindowWidthClass.Expanded`（不读方向/设备），字号只门控文本/网格列数不门控导航轨；所有颜色/字阶/圆角/海拔走 M3 角色与 `TingBiliTokens`，无新增硬编码 `Color(0x…)`/`sp`；B站收藏/详情/历史/稍后再看、我的域三区、M/S 行为、数据层与 `Routes.kt` 未动；mini 盘面遮挡按 Q9 不预留。
+- **完成效果**：Expanded 档所有非 `PlayerRoute` 路由（含登录/详情/评论/UP/设置/收藏夹详情）常显 80dp 导航轨并按来源页签高亮，`PlayerRoute` 不显轨；收藏 Tab Expanded 为「轨 + 顶栏 + 网格」（H 2 列 104×58 紧凑横卡 / L·XL 3 列 16:9 纵卡封顶 1200 居中 / 2x 1 列 Row 720 居中），首行固定「我的最爱」「B站收藏」（主题色底块+星标），无选中高亮仅播放来源 chip + 定位当前；点卡压栈现有路由整块替换内容区、返回回网格；排序模式保持网格，可排序卡 48dp 把手 + 整卡长按拖拽、前两卡无把手不可拖、TalkBack 上移/下移保留；收藏夹详情 Expanded 为单列详情（H 64dp / L 120dp 头，900 居中）；S/M 外观与导航行为不变。
+- **验证结果**：
+  - 定向编译：`./gradlew :feature:favorites:compileDebugKotlin :app:compileDebugKotlin --no-daemon --console=plain` → **PASS**（1m18s，仅 1 条既有 safe-call 警告）。
+  - 定向单测：`./gradlew :feature:favorites:testDebugUnitTest --no-daemon --console=plain` → **PASS**；`./gradlew :app:testDebugUnitTest --tests "cn.debubu.tingbili.navigation.NavigationTest" --tests "cn.debubu.tingbili.navigation.RailPinnedPolicyTest" --tests "cn.debubu.tingbili.navigation.RailDarkTogglePolicyTest" --no-daemon --console=plain` → **PASS**。
+  - 未执行：全量 `assembleDebug`/`lintDebug`/`perfDebug`（交 gate-verifier）、真机 H 904×407 rot1/3 与 1x/1.3/2x/主题/cutout/mini 盘面验收（交 device-tester，按蓝图 §9）；`MainTabsScaffold` 组合期轨节点 UI 断言未写（app 单测无 Hilt TestApplication 脚手架），以 `RailPinnedPolicyTest` + `NavigationTest` 的纯政策/栈操作断言覆盖。
+- **副作用与设备恢复**：无真机/数据/设置副作用；未提交 Git。
+- **遗留/风险/回滚**：H 824 内容宽下 `DetailScreen`/评论/UP 主/登录页既有双栏需按蓝图 §9 真机复核；网格内整卡长按与卡片 `combinedClickable`（BV 取消收藏）在非排序/排序模式的手势优先级需真机确认；`FavoriteFolderScreen` Expanded 2x 回退现行单列详情（H 2x 横幅 120dp、L 2x 沿用既有 240dp）；回滚：整体 revert 本次实现文件 + 单测 + 本条流水即可恢复改前 List-Detail/隐藏轨行为。
+
+### [2026-12-30] [横屏收藏网格 / 导航轨恒显：代码审查 P2 清理] compose-ui-dev
+- **执行**：compose-ui-dev（按 android-code-reviewer 无 P0/P1 的 P2 清单清理；未提交 Git）。
+- **文件与改动**：
+  - `feature/favorites/FavoriteCards.kt`：`FavoriteGridCardSurface` 在 clickable/combinedClickable 前 `.clip(TingBiliShapes.large)`，水波纹按 16dp 圆角裁剪；保留长按拖拽/取消收藏语义。
+  - `feature/favorites/FavoritesScreen.kt`：删除未用的 `onPlayNavigate` 参数；网格空目录提示纵向 padding 魔法数 `14.dp` 改 `TingBiliDimens.space3`（12dp）。
+  - `app/navigation/MainTabsPager.kt`：同步删除 `FavoritesScreen(onPlayNavigate=…)` 传参。
+  - `feature/favorites/FavoritesWorkspacePolicy.kt`：删除生产零调用的 `favoriteCatalogItemSortable` / `favoriteCatalogEntryIndex` / `favoriteCatalogSortEntryIndex` / `favoriteGridRowMajorIndex` / `resolveFavoritesSelectedFolderId`（保留实际在用的 `resolveFavoritesCatalogStyle` / `favoritesGridMaxWidth` / `favoriteCatalogSourceIndex` / `favoriteGridDragMove`）；顶部 KDoc 更新为现状（本地收藏已非 List-Detail，策略供 B站 List-Detail/近似场景与网格纯函数）。
+  - `feature/favorites/FavoritesWorkspace.kt`：删除无调用的 `FavoritesWorkspaceHint` 及对应导入。
+  - `feature/favorites/FavoriteFolderScreen.kt`：`favoritesVm` 从 `FavoriteFolderScreen` 入参移入 `FavoriteFolderExpandedScreen` 默认参数，仅 Expanded 分支按需实例化，S/M/2x 不再额外创建 `FavoritesViewModel`。
+  - `feature/favorites/FavoritesWorkspacePolicyTest.kt`：删除已删函数的对应用例，排序用例收敛为 `favoriteGridDragMove`（固定前两卡不可拖 + 固定落点钳制 + 正常移动/同项/未知 key）。
+- **文档同步**：`docs/design/UI_DESIGN_SYSTEM.md` §6.3 reorderable 注记已由 ui-design-lead 补改为「已核实支持 LazyGrid 网格拖拽」。
+- **验证结果**：
+  - `./gradlew :feature:favorites:compileDebugKotlin :app:compileDebugKotlin --no-daemon --console=plain` → PASS；
+  - `./gradlew :feature:favorites:testDebugUnitTest --no-daemon --console=plain` → PASS；
+  - `./gradlew :app:testDebugUnitTest --tests "cn.debubu.tingbili.navigation.NavigationTest" --tests "cn.debubu.tingbili.navigation.RailPinnedPolicyTest" --no-daemon --console=plain` → PASS。
+- **副作用/回滚**：仅代码与测试清理，无行为变化（除水波纹裁剪与 2dp 空态间距）；可随本次实现整体 revert。
+- **收尾验证留痕**：
+  - 门禁：`STATUS: GATE_PASS`（`assembleDebug` / `:feature:favorites` 26 tests / `:app` 125 tests / `lintDebug` 新增 0、既有 4；release 签名 + `APP_VERSION_CODE=36` 覆盖包重编）。
+  - 代码审查：`STATUS: REVIEW_PASS`（复审 P2 清理后 0 P0/P1）。
+  - 真机验收：`STATUS: DEVICE_PASS`（H 904×407 横屏收藏网格 2 列 / 首行两卡 / 导轨常显 / 收藏夹详情单列 / BV 详情导轨保持 / B站收藏三区 / 排序模式进入退出 / 2x 回退单列 / 竖屏单列回归 / 播放页导轨隐藏例外；未覆盖 L/XL/M 档与真机实际拖拽重排；设备终值 `font_scale=1.0`、`user_rotation=1`、`accelerometer_rotation=0`、App 留在横屏收藏网格）。
 
 

@@ -422,8 +422,6 @@ fun AppRootNavHost(
                 FavoriteFolderScreen(
                     onBack = { navController.popBackStack() },
                     onPlayNavigate = { navController.navigateToPlayer() },
-                    onBiliClick = { navController.navigate(BiliFavoritesRoute) },
-                    onBvClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                 )
             }
         }

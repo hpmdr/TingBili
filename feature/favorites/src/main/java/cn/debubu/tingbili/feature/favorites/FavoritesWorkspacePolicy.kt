@@ -2,7 +2,7 @@ package cn.debubu.tingbili.feature.favorites
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import cn.debubu.tingbili.core.data.db.FavoriteFolderSummary
+import cn.debubu.tingbili.core.data.repository.FavoriteEntryKey
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.PanePolicy
 import cn.debubu.tingbili.core.ui.adaptive.WindowWidthClass
@@ -10,12 +10,13 @@ import cn.debubu.tingbili.core.ui.theme.TingBiliDimens
 import cn.debubu.tingbili.data.bilibili.dto.BiliFavFolder
 
 /**
- * 收藏 / 收藏夹 / B 站收藏 List-Detail 布局策略（纯函数，可单测）。
- *
- * 对齐 ADAPTIVE_REFLOW_PLAN §3 页 3/17/18/21、§7 决策 #2/#3：
- * - 只消费壳层 [AppWindowLayout] 的 `panePolicy` / `fontScale` / `heightCompact`，不看方向/设备；
- * - L（panePolicy=Split）+ H（CompactSplit）且 fontScale ≤1.3 启用 List-Detail；
- * - S/M 与 2x（≥1.5）回退单列路由（与 R1/R2 同口径）。
+ * 收藏域布局策略（纯函数，可单测）：
+ * - 本地收藏 Tab / 收藏夹详情已按 2026-12-30 定稿改为 Expanded 网格 + 单列详情（见
+ *   `docs/design/FAVORITES_LANDSCAPE_GRID_REDESIGN.md`），本文件的网格样式/列宽/来源定位/拖拽映射
+ *   纯函数服务该网格；
+ * - `resolveFavoritesWorkspaceSplit/LeftWidth` 保留供 B 站收藏 List-Detail 复用（`resolveBiliFavoritesWorkspaceSplit/LeftWidth`）
+ *   及历史近似场景；`advanceCollapseAutoOpen/biliAutoOpenTarget` 供 B 站收藏跨断点自动进详情；
+ * - 只消费壳层 [AppWindowLayout] 的 `panePolicy` / `fontScale` / `heightCompact` / `widthClass`，不看方向/设备。
  */
 /** 字号门控单点（core/ui L1）；本常量保留旧名供测试/调用点引用，值与单点一致、行为不变。 */
 internal const val FAVORITES_SPLIT_MAX_FONT_SCALE = cn.debubu.tingbili.core.ui.adaptive.TEXT_SPLIT_MAX_FONT_SCALE
@@ -25,6 +26,65 @@ internal val FAVORITES_WORKSPACE_MAX_WIDTH = 1280.dp
 
 /** 收藏夹详情右栏内容最大宽度（XL 左 360 + 右 ≤900 居中）。 */
 internal val FAVORITES_DETAIL_MAX_WIDTH = 900.dp
+
+/** 多列收藏目录网格整体居中最大宽度（XL 不无限拉长；单列沿用 readingMaxWidth 720）。 */
+internal val FAVORITES_GRID_MAX_WIDTH = 1200.dp
+
+/** 收藏目录网格前两张固定卡（我的最爱 / B站收藏）的 item 下标数。 */
+internal const val FAVORITES_FIXED_ITEM_COUNT = 2
+
+/** 收藏目录网格卡片形态（对齐历史网格口径）。 */
+internal enum class FavoritesCatalogStyle { Row, CompactGrid, Grid }
+
+/** 列数 ≤1（S/M/2x 回退）走单列 Row 卡；多列时按容器是否矮窗选紧凑/完整网格卡。 */
+internal fun resolveFavoritesCatalogStyle(
+    columns: Int,
+    compactHeight: Boolean,
+): FavoritesCatalogStyle = when {
+    columns <= 1 -> FavoritesCatalogStyle.Row
+    compactHeight -> FavoritesCatalogStyle.CompactGrid
+    else -> FavoritesCatalogStyle.Grid
+}
+
+/** 单列居中限宽 720dp；多列居中封顶 1200dp（XL 不无限拉长）。 */
+internal fun favoritesGridMaxWidth(columns: Int): Dp =
+    if (columns <= 1) TingBiliDimens.readingMaxWidth else FAVORITES_GRID_MAX_WIDTH
+
+/**
+ * 网格来源定位下标：0=我的最爱、1=B站收藏入口、entries 下标 +2；无来源/未命中返回 -1。
+ */
+internal fun favoriteCatalogSourceIndex(
+    sourceFolderId: Long?,
+    sourceBvid: String?,
+    defaultFolderId: Long?,
+    entries: List<UnifiedFavorite>,
+): Int = when {
+    sourceFolderId != null && defaultFolderId != null && sourceFolderId == defaultFolderId -> 0
+    sourceFolderId != null ->
+        entries.indexOfFirst { it.folder?.folder?.id == sourceFolderId }
+            .let { if (it >= 0) it + FAVORITES_FIXED_ITEM_COUNT else -1 }
+    sourceBvid != null ->
+        entries.indexOfFirst { it.bv?.bvid == sourceBvid }
+            .let { if (it >= 0) it + FAVORITES_FIXED_ITEM_COUNT else -1 }
+    else -> -1
+}
+
+/**
+ * 网格拖拽 from/to key → entries 的 from/to key（纯函数，可单测）：
+ * - from 必须是可排序 entry（固定前两卡返回 null，永不被拖动）；
+ * - to 命中 entries 用该 entry；落到固定前两卡/未知 key 时钳制到第一个可排序位置（entries.first）；
+ * - 同项返回 null。
+ */
+internal fun favoriteGridDragMove(
+    fromKey: Any?,
+    toKey: Any?,
+    entries: List<UnifiedFavorite>,
+): Pair<FavoriteEntryKey, FavoriteEntryKey>? {
+    val from = entries.firstOrNull { it.key == fromKey } ?: return null
+    val to = entries.firstOrNull { it.key == toKey } ?: entries.firstOrNull() ?: return null
+    if (from.entryKey == to.entryKey) return null
+    return from.entryKey to to.entryKey
+}
 
 private val FAVORITES_LEFT_WIDTH_COMPACT = 300.dp
 private val FAVORITES_LEFT_WIDTH_LARGE = 340.dp
@@ -41,7 +101,7 @@ private const val FAVORITES_BANNER_COMPACT_MAX_FRACTION = 0.35f
 internal fun resolveFavoritesWorkspaceSplit(window: AppWindowLayout): Boolean =
     window.panePolicy != PanePolicy.Single && window.fontScale <= FAVORITES_SPLIT_MAX_FONT_SCALE
 
-/** B 站收藏 / B 站收藏夹详情与本地收藏共用同一 List-Detail 判据。 */
+/** B 站收藏 / B 站收藏夹详情复用本地收藏原 List-Detail 判据（本地收藏 Tab 已不再消费）。 */
 internal fun resolveBiliFavoritesWorkspaceSplit(window: AppWindowLayout): Boolean =
     resolveFavoritesWorkspaceSplit(window)
 
@@ -65,24 +125,9 @@ internal fun resolveFavoritesLeftWidth(window: AppWindowLayout): Dp {
     return preferred.coerceAtMost(maxLeftKeepingRightMin)
 }
 
-/** B 站收藏目录左栏宽与本地收藏同口径。 */
+/** B 站收藏目录左栏宽与本地收藏原 List-Detail 同口径。 */
 internal fun resolveBiliFavoritesLeftWidth(window: AppWindowLayout): Dp =
     resolveFavoritesLeftWidth(window)
-
-/**
- * 宽窗选中收藏夹解析（纯函数）：
- * - 选中项仍存在于收藏夹列表 → 保持；
- * - 未选 / 选中项已被删除 → 回退「我的最爱」（默认收藏夹）；
- * - 列表尚未加载（空）保持原值；没有默认收藏夹且无可回退项 → null（由 UI 给提示）。
- */
-internal fun resolveFavoritesSelectedFolderId(
-    selectedId: Long?,
-    folders: List<FavoriteFolderSummary>,
-): Long? {
-    if (folders.isEmpty()) return selectedId
-    if (selectedId != null && folders.any { it.folder.id == selectedId }) return selectedId
-    return folders.firstOrNull { it.folder.isDefault }?.folder?.id
-}
 
 /**
  * B 站收藏宽窗选中收藏夹解析（纯函数）：
@@ -151,23 +196,6 @@ internal fun advanceCollapseAutoOpen(
         pending -> CollapseAutoOpenTransition(pending = false, shouldTrigger = true)
         else -> CollapseAutoOpenTransition(pending = false, shouldTrigger = false)
     }
-}
-
-/**
- * 收藏 Tab 折叠后进入详情目标解析（生产调用，纯函数可单测）：
- * 仅当前已是单栏、列表已加载、非排序模式、且右栏选中夹仍在 folders 中时返回该夹 id；
- * 未加载完/排序模式/无有效选中/选中已删返回 null。是否允许触发由 [advanceCollapseAutoOpen] 决定。
- */
-internal fun favoriteAutoOpenTarget(
-    split: Boolean,
-    loaded: Boolean,
-    sortMode: Boolean,
-    selectedId: Long?,
-    folders: List<FavoriteFolderSummary>,
-): Long? {
-    if (split || !loaded || sortMode) return null
-    val id = selectedId ?: return null
-    return id.takeIf { candidate -> folders.any { it.folder.id == candidate } }
 }
 
 /**

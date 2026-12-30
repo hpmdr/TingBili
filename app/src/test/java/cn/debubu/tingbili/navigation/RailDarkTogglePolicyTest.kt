@@ -42,6 +42,8 @@ class RailDarkTogglePolicyTest {
         // fontScale 1.3 阈值 403.2dp：407dp 仍显示；1.5 阈值 416dp：407dp 隐藏（标签行高随字号增长）
         assertTrue(shouldShowRailDarkToggle(407.dp, fontScale = 1.3f))
         assertFalse(shouldShowRailDarkToggle(407.dp, fontScale = 1.5f))
+        // 2x 字体下 407dp 横屏门控隐藏（轨仍恒显，仅明暗钮叶子不组合）
+        assertFalse(shouldShowRailDarkToggle(407.dp, fontScale = 2.0f))
         assertTrue(shouldShowRailDarkToggle(416.dp, fontScale = 1.5f))
         // fontScale <1 按 1.0 计（图标与间距不随字号缩放、56dp 下限兜底）
         assertTrue(shouldShowRailDarkToggle(384.dp, fontScale = 0.85f))
