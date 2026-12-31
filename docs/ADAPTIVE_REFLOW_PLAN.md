@@ -2444,12 +2444,12 @@
   - `HistoryPolicy.kt`：抽出 `historyRecordKey(entity)` 供列表键与待删键共用。
   - 测试：`HistoryViewModelTest.kt` Fake 增加 `deleteCalls`/`deletedKeys` 观测；新增 `HistoryScreenTest.kt` 3 例（①点删除仅弹确认不落库，取消仍不删；②确认仅调 VM 一次且只删目标条；③`StateRestorationTester` 保存态恢复后确认框仍在、未误删，确认仍只删一次）。
   - 范围核对：仓库内 `vm.delete` 仅此一处；B 站历史（`feature/mine/.../BiliHistoryScreen.kt` 走 `BiliVideoCardGrid`）无单条删除入口，未改；L-03 存储单项清理、L-14 收藏取消确认属其他 feature 后续项。
-- **完成效果**：全尺寸（含横屏 M/L 与竖屏 S）点历史单条删除先弹统一确认弹层，文案/按钮/危险色与「清空」一致；取消不改变列表；确认后仅删 1 条并收起弹层；转屏/进程保存态恢复后待确认弹层仍可正常恢复且不误删。
+- **完成效果**：全尺寸（含横屏 M/L 与竖屏 S）点历史单条删除先弹统一确认弹层，文案/按钮/危险色与「清空」一致；取消不改变列表；确认后仅删 1 条并收起弹层；保存态恢复（`StateRestorationTester` 覆盖）后待确认弹层仍在且不误删。
 - **验证结果**：
   - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:history:testDebugUnitTest` 18 例全过（`HistoryPolicyTest` 6、`HistoryViewModelTest` 9、`HistoryScreenTest` 3）；`:app:testDebugUnitTest` 146 例全过；`:feature:history:lintDebug` 0 告警；`:app:lintDebug` 新增 0 / 既有 4（均既有条目）。
   - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。手机横屏基线 13 条 → 点删除弹确认框（三处文案符合）→ 取消仍 13 条且首条在 → 再点确认删除 13→12、首条消失仅少 1 条；平板横屏基线 8 条 → 弹确认 → 取消仍 8 条 → 确认 8→7；两机「清空」确认弹层正常弹出并可取消不删（手机文案显示 12 条、平板 7 条）；手机竖屏抽查（1220×2712）单删弹同一确认、取消后仍 12 条。
   - 迭代：首轮即 PASS（无 FAIL 修复轮）。
 - **副作用与设备恢复**：测试数据真实删除 2 条（手机 13→12、平板 8→7，用户已授权）；双机终值横屏历史 Tab、无弹层、播放暂停、坨收起，`user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`；无其他数据/设置残留。未提交 Git。
-- **遗留/风险/回滚**：①2x 字体下确认弹层未单独专项验；②竖屏仅手机抽查（平板竖屏未覆盖）；③测试数据已真实删除 2 条不可恢复；④无视觉规范改动（复用既有组件）。回滚 = revert `HistoryScreen.kt`/`HistoryPolicy.kt`/`build.gradle.kts` 改动并删除 `HistoryScreenTest.kt`、还原 `HistoryViewModelTest.kt` Fake 字段即恢复改前直接删除行为。
+- **遗留/风险/回滚**：①带确认弹层真机转屏/进程重建（新 VM 首帧空列表路径）、平板竖屏、2x 字体下确认框均未专项验（保存态恢复仅由 `StateRestorationTester` 在同 VM 下覆盖）；②竖屏仅手机抽查（平板竖屏未覆盖）；③测试数据已真实删除 2 条不可恢复；④无视觉规范改动（复用既有组件）。回滚 = revert `HistoryScreen.kt`/`HistoryPolicy.kt`/`build.gradle.kts` 改动并删除 `HistoryScreenTest.kt`、还原 `HistoryViewModelTest.kt` Fake 字段即恢复改前直接删除行为。
 
 
