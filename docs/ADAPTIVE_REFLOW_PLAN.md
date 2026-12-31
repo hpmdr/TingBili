@@ -2414,4 +2414,21 @@
 - **副作用与设备恢复**：设备终值 `font_scale=1.0`、`user_rotation=1`、`accelerometer_rotation=1`、App 停在横屏「历史」页、播放暂停；无数据/收藏变更副作用；未提交 Git（交主智能体提交）。
 - **遗留/风险**：未覆盖 L/XL/M 档真机、多指/折叠屏多步 clamp 真机、播放中状态、平板设备；既有 lint 4 条不在本次范围。
 
+### [2026-12-31] [L-01 横屏坨展开态系统返回先收坨] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 单测）；android-gate-verifier（门禁）；android-device-tester（真机双机回归）；本条由主智能体汇总留痕（设计/交互未改视觉，UI Design Lead 无否决项）。
+- **文件**：`app/src/main/java/cn/debubu/tingbili/navigation/LandscapeMiniBlob.kt`（`LandscapeMiniBlobContent` 内 `effectiveExpanded` 计算后新增 `BackHandler(enabled = effectiveExpanded) { onExpandedChange(false) }` + 新增 `androidx.activity.compose.BackHandler` import）；新增 `app/src/test/java/cn/debubu/tingbili/navigation/LandscapeMiniBlobBackHandlerTest.kt`（Robolectric，7 用例）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）。未改视觉/尺寸/位置/`rememberSaveable`/`MainTabsScaffold.kt`。
+- **改造前**：横屏（M/L）坨/盘面为展开态（`effectiveExpanded = expanded && !modalOpen`）时按系统返回键直接触发导航返回（次级页退栈/主页面退后台），不会先收起展开横条；用户需手动点收起钮。坨为 NavHost 兄弟叶子节点、在 NavHost 之后组合；模态浮层 `SheetOverlayHost` 自带 `BackHandler` 且在 NavHost 内先组合。
+- **方案权衡**：
+  - 方案 A：在 `MainTabsScaffold` 顶层注册返回处理 → 不选：NavHost 根返回回调在 NavHost 内先注册，壳顶层在 NavHost 之外/后注册易与导航返回争抢，且需在壳层复制 `expanded && !modalOpen` 状态判断，状态归属外泄。
+  - 方案 B（选）：在坨叶子 `LandscapeMiniBlobContent` 内 `BackHandler(enabled = effectiveExpanded) { onExpandedChange(false) }` → 坨叶子在 NavHost 之后组合，后注册优先消费（Compose BackHandler LIFO），可在次级页先收坨而不退栈；`effectiveExpanded`（`expanded && !modalOpen`）天然让模态浮层优先；无曲目（`track == null`）时不组合坨、无回调。
+- **决策与理由**：符合平台「临时展开态返回先收起」的返回优先级惯例与 §2.2 页面级状态与返回约定；最小改动（`LandscapeMiniBlob.kt` 实际 diff +7 行 = 1 行 import + 3 行 `BackHandler` + 3 行注释）、不改壳结构/状态宿/视觉，风险局部化。返回优先级口径：①模态浮层硬门控优先（先关模态、坨保持/恢复展开，再返回收坨）；②坨展开态与页内其他 `BackHandler`（首页搜索编辑、收藏排序、评论右栏等临时模式）按 Compose 注册先后（LIFO）决定；收起态 `enabled=false` 完全不受坨影响；接受「展开态时坨可能先于部分页内临时模式被收起」的口径。
+- **改动摘要**：仅 `LandscapeMiniBlobContent` 增加展开态 `BackHandler` 调 `onExpandedChange(false)`（收起陀状态）；新增 Robolectric 单测 7 例：`expanded back collapses blob and stays on page`、`collapsed back is not intercepted`、`modal sheet consumes back first and blob collapses after sheet closes`、`collapsed blob does not affect page inner back handler`、`expanded blob consumes back before earlier registered nav back handler`、`null track with expanded does not register enabled back callback`、`blob composed before modal still yields back to modal sheet`。视觉/尺寸/位置/`rememberSaveable` 会话位置记忆/`MainTabsScaffold.kt` 零改动。
+- **完成效果**：横屏主页面（Tab）坨展开态按系统返回 → 先收坨、仍留当前 Tab；再返回 → 照常退后台。次级页（视频详情/历史等）展开态返回 → 先收坨、仍留当前页；再返回 → 退栈。模态确认弹层打开时返回 → 先关模态（坨恢复展开、原页面状态未改），再返回 → 收坨，再返回 → 页面返回。收起态主页面/次级页返回行为与改前完全一致；无曲目无坨无返回拦截。竖屏 S 无影响。
+- **验证结果**：
+  - 门禁（`android-gate-verifier`，2026-12-31 复审前重跑）：**`STATUS: GATE_PASS`**——`APP_VERSION_CODE=36 :app:assembleDebug` 成功；`:app:testDebugUnitTest` 15 套件 146 测试全过（含新增 7 例）；`:app:lintDebug` 新增 0 / 既有 4。
+  - 真机（`android-device-tester`）：**`STATUS: DEVICE_PASS`**——红米 duchamp（无线）+ 平板 HA2CK1JW 双机回归：横屏主页面展开→系统返回先收坨仍留当前 Tab→再返回退桌面；视频详情展开→返回先收坨仍留详情→再返回退栈；历史页展开后开「清空播放记录？」确认弹层→返回先关模态且坨恢复展开、记录未删→再返回收坨留历史；收起态主页面/次级页返回不变；手机竖屏抽查通过。
+  - 迭代：首轮即 PASS（无 FAIL 修复轮）。
+- **副作用与设备恢复**：双机终值 `user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`，停在横屏「历史」Tab、播放暂停、坨收起；无数据/收藏/设置残留变更；测试确认弹层已取消未删记录。未提交 Git。
+- **遗留/风险/回滚**：①2x 字体与旋转后展开态的返回未单独专项验（逻辑与视觉/字体无关，按既有 2x 展开条不裁口径推定）；②坨与页内其他 `BackHandler` 的优先级依赖 Compose 注册顺序（LIFO），已在决策口径登记为残余风险（不新增显式优先级仲裁）；③无视觉改动，设计审查无新增项。回滚 = revert `LandscapeMiniBlob.kt` 的 `BackHandler` 行与 import、删除新增测试文件即恢复改前返回行为。
+
 

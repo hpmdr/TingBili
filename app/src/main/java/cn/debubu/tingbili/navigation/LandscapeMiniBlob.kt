@@ -4,6 +4,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -248,6 +249,12 @@ internal fun LandscapeMiniBlobContent(
     val effectiveExpanded = expanded && !modalOpen
     val interactionEnabled = !modalOpen
     val reducedMotion = rememberDiscReducedMotion()
+
+    // 展开态系统返回先收坨（L-01）：展开且页内无模态浮层时拦截返回，收坨并留在当前页，
+    // 不再落到 NavHost 根返回 / Activity 退后台；收起态或模态浮层在场时回调不启用，现有返回链路不变。
+    // 落点在壳层 NavHost 之后的叶子（后注册者优先消费）：坨先于 NavHost 退页/退后台被消费；
+    // 模态浮层（SheetOverlayHost 自带 BackHandler）由 effectiveExpanded 门控让出，先关浮层再收坨。
+    BackHandler(enabled = effectiveExpanded) { onExpandedChange(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val density = LocalDensity.current
