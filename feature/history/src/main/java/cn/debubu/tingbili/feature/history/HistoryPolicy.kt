@@ -32,6 +32,10 @@ internal fun resolveHistoryCardStyle(columns: Int, compactHeight: Boolean): Hist
 internal fun historyGridMaxWidth(columns: Int): Dp =
     if (columns <= 1) TingBiliDimens.readingMaxWidth else HISTORY_GRID_MAX_WIDTH
 
+/** 历史记录稳定键：主键 `sourceType:sourceId`（列表 key / 待删确认目标共用）。 */
+internal fun historyRecordKey(entity: HistoryEntity): String =
+    "${entity.sourceType}:${entity.sourceId}"
+
 /** 历史列表条目：日期分组头（全宽）+ 记录（一格）。 */
 internal sealed interface HistoryListItem {
     val key: String
@@ -58,7 +62,7 @@ internal fun buildHistoryListItems(
         }
         out += HistoryListItem.Record(
             entity = entity,
-            key = "${entity.sourceType}:${entity.sourceId}",
+            key = historyRecordKey(entity),
         )
     }
     return out

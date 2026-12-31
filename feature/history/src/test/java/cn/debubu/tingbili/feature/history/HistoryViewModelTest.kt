@@ -141,6 +141,8 @@ class HistoryViewModelTest {
     class FakeHistoryDao : HistoryDao, cn.debubu.tingbili.core.data.repository.HistoryRepository {
         private val flow = MutableStateFlow<List<HistoryEntity>>(emptyList())
         private val map = mutableMapOf<String, HistoryEntity>()
+        var deleteCalls = 0
+        val deletedKeys = mutableListOf<String>()
         private fun key(e: HistoryEntity) = "${e.sourceType}:${e.sourceId}"
         override suspend fun insertAll(rows: List<HistoryEntity>) {}
         override suspend fun save(e: HistoryEntity) {
@@ -158,6 +160,8 @@ class HistoryViewModelTest {
         override fun observeByBvids(bvids: List<String>): Flow<List<HistoryEntity>> = flow.map { list -> list.filter { it.bvid in bvids } }
         override fun observeTodayCount(todayStart: Long): Flow<Int> = flow.map { list -> list.count { it.updatedAt >= todayStart } }
         override suspend fun deleteSource(sourceType: Int, sourceId: String) {
+            deleteCalls++
+            deletedKeys += "$sourceType:$sourceId"
             map.remove("$sourceType:$sourceId")
             flow.value = map.values.sortedByDescending { it.updatedAt }
         }

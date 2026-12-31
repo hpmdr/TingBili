@@ -51,6 +51,17 @@ fun HistoryScreen(
     val pendingKey by vm.pendingKey.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    // 单条删除先记待删键（主键 sourceType:sourceId，可保存、转屏恢复不崩），确认后才真删
+    var pendingDeleteKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingDelete = pendingDeleteKey?.let { key ->
+        list.firstOrNull { historyRecordKey(it) == key }
+    }
+    // 列表已加载但目标不在了（别处已删/刷新）→ 收掉残留键；空列表首帧不清，避免转屏恢复时误丢待确认目标
+    LaunchedEffect(pendingDeleteKey, list) {
+        if (pendingDeleteKey != null && list.isNotEmpty() && pendingDelete == null) {
+            pendingDeleteKey = null
+        }
+    }
 
     // 一次性提示走全局总线：发消息即可，显示位置/队列由壳层唯一宿主负责
     LaunchedEffect(message) {
@@ -97,7 +108,7 @@ fun HistoryScreen(
                     pendingKey = pendingKey,
                     onResume = { vm.resume(it); onPlayNavigate() },
                     onFolderClick = onFolderClick,
-                    onDelete = { vm.delete(it) },
+                    onRequestDelete = { pendingDeleteKey = historyRecordKey(it) },
                     onPrefetch = { vm.prefetch(it) },
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
                 )
@@ -117,6 +128,20 @@ fun HistoryScreen(
                 onDismiss = { showClearConfirm = false },
             )
         }
+
+        if (pendingDelete != null) {
+            TingBiliConfirmDialog(
+                title = "删除这条记录？",
+                text = "将删除这条本地播放记录，收藏夹内容不受影响。",
+                confirmLabel = "删除",
+                destructive = true,
+                onConfirm = {
+                    pendingDeleteKey = null
+                    vm.delete(pendingDelete)
+                },
+                onDismiss = { pendingDeleteKey = null },
+            )
+        }
     }
 }
 
@@ -133,7 +158,8 @@ private fun HistoryGridContent(
     pendingKey: String?,
     onResume: (HistoryEntity) -> Unit,
     onFolderClick: (Long) -> Unit,
-    onDelete: (HistoryEntity) -> Unit,
+    /** 点击删除只请求确认（不直接删），由页面根部确认弹层落 VM。 */
+    onRequestDelete: (HistoryEntity) -> Unit,
     onPrefetch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -181,7 +207,7 @@ private fun HistoryGridContent(
                             pendingKey == "${entity.sourceType}:${entity.sourceId}"
                         val resume: () -> Unit = { onResume(entity) }
                         val folderClick: () -> Unit = { folderId?.let(onFolderClick) }
-                        val delete: () -> Unit = { onDelete(entity) }
+                        val delete: () -> Unit = { onRequestDelete(entity) }
                         when (cardStyle) {
                             HistoryCardStyle.Row -> HistoryRowCard(
                                 entity = entity,

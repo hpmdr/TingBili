@@ -2431,4 +2431,25 @@
 - **副作用与设备恢复**：双机终值 `user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`，停在横屏「历史」Tab、播放暂停、坨收起；无数据/收藏/设置残留变更；测试确认弹层已取消未删记录。未提交 Git。
 - **遗留/风险/回滚**：①2x 字体与旋转后展开态的返回未单独专项验（逻辑与视觉/字体无关，按既有 2x 展开条不裁口径推定）；②坨与页内其他 `BackHandler` 的优先级依赖 Compose 注册顺序（LIFO），已在决策口径登记为残余风险（不新增显式优先级仲裁）；③无视觉改动，设计审查无新增项。回滚 = revert `LandscapeMiniBlob.kt` 的 `BackHandler` 行与 import、删除新增测试文件即恢复改前返回行为。
 
+### [2026-12-31] [L-02 历史页单条删除二次确认] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 单测）；android-gate-verifier（门禁）；android-device-tester（真机双机回归）；UI Design Lead（一致性审校：确认复用既有 `TingBiliConfirmDialog` destructive 口径、无新增视觉规范）；本条由主智能体汇总留痕。
+- **文件**：`feature/history/src/main/java/cn/debubu/tingbili/feature/history/HistoryScreen.kt`；`feature/history/src/main/java/cn/debubu/tingbili/feature/history/HistoryPolicy.kt`（新增 `historyRecordKey(entity)` 并复用）；`feature/history/build.gradle.kts`（补 `compose.ui.test.junit4`/`ui-test-manifest` 测试依赖，沿用 `libs.versions.toml` 版本）；`feature/history/src/test/java/cn/debubu/tingbili/feature/history/HistoryViewModelTest.kt`（FakeHistoryDao 增加 `deleteCalls`/`deletedKeys`）；新增 `feature/history/src/test/java/cn/debubu/tingbili/feature/history/HistoryScreenTest.kt`（3 例）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-02 行状态改「已修」）。无其他文件改动。
+- **改造前**：`HistoryScreen.kt` 单条删除 `onDelete = { vm.delete(it) }` 直接落库删除、无确认；同页「清空」已有 `TingBiliConfirmDialog` 二次确认，二者不一致（台账 L-02 证据 B1 `b1_hist_del_phone.png`，手机实测 13→12 且不可恢复）。
+- **方案权衡**：
+  - 方案 A：新增专用单删确认弹层/自定义底栏 → 不选：与同页清空及全站确认弹层形成平行实现，违背「统一复用 `TingBiliConfirmDialog`」约定；
+  - 方案 B（选）：与同页「清空」复用同一 `TingBiliConfirmDialog`（`destructive = true`），页面根 `Box` 内与 `TingBiliScaffold` 同根渲染；待删目标用主键键值 `pendingDeleteKey: String?`（`rememberSaveable`，格式 `sourceType:sourceId`）保存，渲染时按 `historyRecordKey(entity)` 从当前列表解析，确认后才调 `vm.delete(pendingDelete)` → 可保存、配置变化/保存态恢复不崩（不保存不可保存的 `HistoryEntity`）。
+- **决策与理由**：对齐全站确认弹层统一口径（同页清空、其他 destructive 操作同一组件、同一按钮角色与 destructive 语义）；不新增视觉样式/Token，不区分尺寸/方向/设备，全尺寸同一交互逻辑；解析式待删键避免把 Room 实体塞进 Bundle，且列表刷新导致目标消失时可安全收敛。
+- **改动摘要**：
+  - `HistoryScreen.kt`：新增 `pendingDeleteKey` `rememberSaveable` 与 `pendingDelete` 解析；`LaunchedEffect(pendingDeleteKey, list)` 在列表加载后目标不存在时清残留键(空列表首帧不清，避免转屏恢复误丢目标)；`HistoryGridContent` 参数 `onDelete`→`onRequestDelete`，行内删除改为置 `pendingDeleteKey = historyRecordKey(it)`；页面根新增 `TingBiliConfirmDialog`：标题「删除这条记录？」、文案「将删除这条本地播放记录，收藏夹内容不受影响。」、确认钮「删除」、`destructive = true`，确认后清键并 `vm.delete(pendingDelete)`，取消仅清键不删。
+  - `HistoryPolicy.kt`：抽出 `historyRecordKey(entity)` 供列表键与待删键共用。
+  - 测试：`HistoryViewModelTest.kt` Fake 增加 `deleteCalls`/`deletedKeys` 观测；新增 `HistoryScreenTest.kt` 3 例（①点删除仅弹确认不落库，取消仍不删；②确认仅调 VM 一次且只删目标条；③`StateRestorationTester` 保存态恢复后确认框仍在、未误删，确认仍只删一次）。
+  - 范围核对：仓库内 `vm.delete` 仅此一处；B 站历史（`feature/mine/.../BiliHistoryScreen.kt` 走 `BiliVideoCardGrid`）无单条删除入口，未改；L-03 存储单项清理、L-14 收藏取消确认属其他 feature 后续项。
+- **完成效果**：全尺寸（含横屏 M/L 与竖屏 S）点历史单条删除先弹统一确认弹层，文案/按钮/危险色与「清空」一致；取消不改变列表；确认后仅删 1 条并收起弹层；转屏/进程保存态恢复后待确认弹层仍可正常恢复且不误删。
+- **验证结果**：
+  - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:history:testDebugUnitTest` 18 例全过（`HistoryPolicyTest` 6、`HistoryViewModelTest` 9、`HistoryScreenTest` 3）；`:app:testDebugUnitTest` 146 例全过；`:feature:history:lintDebug` 0 告警；`:app:lintDebug` 新增 0 / 既有 4（均既有条目）。
+  - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。手机横屏基线 13 条 → 点删除弹确认框（三处文案符合）→ 取消仍 13 条且首条在 → 再点确认删除 13→12、首条消失仅少 1 条；平板横屏基线 8 条 → 弹确认 → 取消仍 8 条 → 确认 8→7；两机「清空」确认弹层正常弹出并可取消不删（手机文案显示 12 条、平板 7 条）；手机竖屏抽查（1220×2712）单删弹同一确认、取消后仍 12 条。
+  - 迭代：首轮即 PASS（无 FAIL 修复轮）。
+- **副作用与设备恢复**：测试数据真实删除 2 条（手机 13→12、平板 8→7，用户已授权）；双机终值横屏历史 Tab、无弹层、播放暂停、坨收起，`user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`；无其他数据/设置残留。未提交 Git。
+- **遗留/风险/回滚**：①2x 字体下确认弹层未单独专项验；②竖屏仅手机抽查（平板竖屏未覆盖）；③测试数据已真实删除 2 条不可恢复；④无视觉规范改动（复用既有组件）。回滚 = revert `HistoryScreen.kt`/`HistoryPolicy.kt`/`build.gradle.kts` 改动并删除 `HistoryScreenTest.kt`、还原 `HistoryViewModelTest.kt` Fake 字段即恢复改前直接删除行为。
+
 
