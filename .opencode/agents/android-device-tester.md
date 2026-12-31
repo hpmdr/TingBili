@@ -59,6 +59,15 @@ permissions:
     resource: "adb -s * shell wm size*"
     effect: allow
   - action: shell
+    resource: "adb -s * shell wm user-rotation*"
+    effect: allow
+  - action: shell
+    resource: "adb -s * shell cmd window user-rotation*"
+    effect: allow
+  - action: shell
+    resource: "adb -s * shell cmd window fixed-to-user-rotation*"
+    effect: allow
+  - action: shell
     resource: "adb -s * shell wm density*"
     effect: allow
   - action: shell
