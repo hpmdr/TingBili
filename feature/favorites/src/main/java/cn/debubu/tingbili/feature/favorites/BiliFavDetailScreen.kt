@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +63,12 @@ class BiliFavDetailViewModel @Inject constructor(
         .map { it.isPlaying }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val session = auth.sessionFlow
+
+    /**
+     * 单列详情列表滚动状态随 VM 持有：嵌入三区（D2）点视频进域外详情再返回时 embedded 翻转
+     * 导致页面分支切树，页内 rememberSaveable 的 LazyListState 会丢位而回顶；VM 持有后保持。
+     */
+    val listState = LazyListState()
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
     private val _loadingMore = MutableStateFlow(false)
@@ -92,6 +99,8 @@ class BiliFavDetailViewModel @Inject constructor(
             _loadingMore.value = false
             _error.value = null
             pn = 1
+            // 换收藏夹列表回到顶部：避免新夹列表沿用旧 listState 锚点位置
+            listState.requestScrollToItem(0)
             load(reset = true)
         }
     }
@@ -336,6 +345,7 @@ private fun BiliFavDetailSingleScreen(
                         emptyText = "该收藏夹暂无视频",
                         currentBvid = currentBvid,
                         isPlaying = isPlaying,
+                        state = vm.listState,
                     )
                 }
             }

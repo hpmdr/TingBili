@@ -173,6 +173,7 @@ internal class FakeFavBiliApi : BiliApi {
     var onFavMedias: suspend (mediaId: Long, pn: Int, ps: Int) -> FavDetailDto = { _, _, _ ->
         FavDetailDto(code = 0)
     }
+    var onToview: suspend (pn: Int, ps: Int) -> ToviewDto = { _, _ -> ToviewDto(code = 0) }
 
     override suspend fun search(keyword: String, searchType: String, page: Int): SearchDto =
         SearchDto(code = 0)
@@ -187,7 +188,7 @@ internal class FakeFavBiliApi : BiliApi {
         mediaId: Long, pn: Int, ps: Int, keyword: String, order: String,
         type: Int, tid: Int, platform: String,
     ): FavDetailDto = onFavMedias(mediaId, pn, ps)
-    override suspend fun toview(pn: Int, ps: Int): ToviewDto = ToviewDto(code = 0)
+    override suspend fun toview(pn: Int, ps: Int): ToviewDto = onToview(pn, ps)
     override suspend fun historyCursor(type: String, ps: Int, max: Long, viewAt: Long): BiliHistoryDto =
         BiliHistoryDto(code = 0)
 }

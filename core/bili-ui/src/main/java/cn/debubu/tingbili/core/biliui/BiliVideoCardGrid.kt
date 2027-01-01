@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -100,7 +101,9 @@ fun biliVideoItemKeys(list: List<BiliSpaceVideo>): List<String> {
  * - 当前播放项：primaryContainer 卡 + 1dp primary 边 + 封面左下 [TingBiliPlayingChip]；
  *   不在可见区域时右下显示定位当前胶囊（避让 mini 条）；
  * - `!playable`：整卡 0.55 置灰且不可点；分页 `hasMore` 时底部全宽「加载更多」/加载圈；
- * - 空列表：居中显示 [emptyText]（不拉宽）；底部 `MiniPlayerClearance` 避让；滚动位置 `rememberLazyGridState` 保态。
+ * - 空列表：居中显示 [emptyText]（不拉宽）；底部 `MiniPlayerClearance` 避让；滚动位置默认内部
+ *   `rememberLazyGridState` 保态；宿主页面若在「我的」域嵌入壳内（进出域外详情会翻
+ *   `LocalSettingsEmbedded` 切树，页内 rememberSaveable 不可靠）可经 [state] 由 ViewModel 持有提升。
  */
 @Composable
 fun BiliVideoCardGrid(
@@ -113,6 +116,7 @@ fun BiliVideoCardGrid(
     modifier: Modifier = Modifier,
     currentBvid: String? = null,
     isPlaying: Boolean = false,
+    state: LazyGridState? = null,
 ) {
     if (list.isEmpty()) {
         Box(
@@ -134,7 +138,7 @@ fun BiliVideoCardGrid(
         val columns = resolveAdaptiveGridColumns(widthDp = maxWidth, fontScale = fontScale)
         val singleColumn = columns == 1
         val gridMaxWidth = if (singleColumn) TingBiliDimens.readingMaxWidth else BILI_CARD_GRID_MAX_WIDTH
-        val gridState = rememberLazyGridState()
+        val gridState = state ?: rememberLazyGridState()
         val scope = rememberCoroutineScope()
         val currentIndex = remember(list, currentBvid) {
             if (currentBvid == null) -1 else list.indexOfFirst { it.bvid == currentBvid }

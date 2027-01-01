@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
@@ -250,6 +251,8 @@ fun BiliVideoList(
     emptyText: String = "暂无内容",
     currentBvid: String? = null,
     isPlaying: Boolean = false,
+    /** 可选外部持有滚动状态（「我的」域嵌入页进出域外详情由 ViewModel 持有，避免嵌入切树丢位）。 */
+    state: LazyListState? = null,
 ) {
     if (list.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -257,7 +260,7 @@ fun BiliVideoList(
         }
         return
     }
-    val listState = rememberLazyListState()
+    val listState = state ?: rememberLazyListState()
     val scope = rememberCoroutineScope()
     val currentIndex = remember(list, currentBvid) {
         list.indexOfFirst { currentBvid != null && it.bvid == currentBvid }

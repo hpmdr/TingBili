@@ -100,6 +100,21 @@ class BiliFavDetailViewModelTest {
     }
 
     @Test
+    fun `binding different folder resets list scroll state to top`() = runTest(dispatcher) {
+        env.fakeApi.onFavMedias = { mediaId, _, _ -> dto("BV$mediaId") }
+        val vm = vm()
+        vm.bind(1L, "夹一")
+        runCurrent()
+
+        vm.listState.requestScrollToItem(12)
+        assertEquals(12, vm.listState.firstVisibleItemIndex)
+
+        vm.bind(2L, "夹二")
+        runCurrent()
+        assertEquals("换收藏夹后列表须从顶部开始", 0, vm.listState.firstVisibleItemIndex)
+    }
+
+    @Test
     fun `switching folders cancels old loadMore so it cannot append to new folder`() = runTest(dispatcher) {
         val oldMoreGate = CompletableDeferred<FavDetailDto>()
         env.fakeApi.onFavMedias = { mediaId, pn, _ ->
