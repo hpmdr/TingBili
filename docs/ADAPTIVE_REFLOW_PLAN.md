@@ -2530,4 +2530,28 @@
 - **副作用与设备恢复**：两机终态：播放暂停、坨收起、历史 Tab（平板横屏、手机因物理朝向竖屏）、无弹层/键盘残留；`user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`。搜索关键词已清空，无数据/收藏/设置残留变更。未提交 Git（本条随同一提交落盘后由主智能体回填提交号）。
 - **遗留/风险/回滚**：①手机 2x 字体下搜索态新布局未专项验；②平板仅悬浮键盘路径验过（docked 键盘未测）；③关闭搜索回滚归因订正：非单纯既有滚动保留，而是既有滚动保留叠加 `onCloseSearch` 主动 `animateScrollToItem(1)` 把排序栏顶到视口（资料头在上方需滚回顶），可后续改 `animateScrollToItem(0)` 优化（本次未改）；④播放页 UP 名不可点属既有入口设计，未改；⑤无数据改动、无视觉规范改动；⑥手机搜索态无 `BackHandler`：`compactSearch` 隐藏顶栏后按系统返回会退出页面而非关闭搜索（审查 P2 未补，可选后续统一返回口径）；⑦`SpaceSplitLayout` 内搜索相关参数/分支在 `searchOpen` 恒 Single 后成不可达死代码（后续可清理）；⑧`feature:space` 测试依赖未含 `compose.ui.test`，本次仅策略纯函数测试（9 例），顶栏条件渲染 / `statusBarsPadding` / 资料头条件 / 吸顶索引等装配级无 UI 回归保护；⑨代码注释陈旧：`SpaceScreen.kt:569` 仍写「单列资料头（S/M/2x/窄 H/搜索展开）」未去除「/搜索展开」（审查 P2 未改）。回滚 = revert `SpaceLayoutPolicy.kt`/`SpaceScreen.kt`/`SpaceLayoutPolicyTest.kt` 改动即恢复改前（平板 L 搜索仍双栏、手机 H 顶栏常显 + 资料头滚过）行为。
 
+### [2027-01-01] [L-22 UP 主页分页终点双机不一致：双列网格内容改 `paging[index]` 触发 prefetch/append + 移除 `maxSize` 上限] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 单测）；android-gate-verifier（门禁）；android-device-tester（真机双机回归）；本条由主智能体汇总留痕（无视觉/Token/布局改动，UI Design Lead 无需重新设计；审查 P2 不阻断）。
+- **文件**：`feature/space/src/main/java/cn/debubu/tingbili/feature/space/SpaceScreen.kt`（`spaceGridPagingItems` 改 `internal`；双列网格内容由构造 peek 列表改为 `items(count = paging.itemCount, key = { index -> paging.peek(index)?.bvid ?: "ph-$index" }, contentType = { "video" }) { index -> val video = paging[index] ... }`；移除不再用的 `gridItemsIndexed` import）；`feature/space/src/main/java/cn/debubu/tingbili/feature/space/SpaceViewModel.kt`（移除 `PagingConfig` 的 `maxSize = 240` 恢复默认 UNBOUNDED）；`feature/space/build.gradle.kts`（`testOptions.unitTests.isIncludeAndroidResources = true` + 按 `mine`/`player` 写法补 Robolectric/Compose UI 测试依赖，版本沿用 catalog）；新增 `feature/space/src/test/java/cn/debubu/tingbili/feature/space/SpaceGridPagingTest.kt`（1 例）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-22 行状态改「已修」）。不改 `data:bilibili`/`core/ui`/其他 feature，无其他文件改动。
+- **改造前**：`SpaceScreen.kt` 双列网格分支 `spaceGridPagingItems` 用 `paging.peek(it)` 取内容，`peek` 不向 Paging 上报访问 → 从不触发 prefetch/append；平板 L 横屏 Split 右栏是 2 列 `LazyVerticalGrid` 走网格分支，首屏 30 条后停滚（append 无 loading/error 节点），表现像判底；手机横屏走单列 `LazyColumn` 用 `paging[index]` 正常触发（台账 L-22，B3b 双测：平板滚至「李荣浩…12-19」停滚，手机越过该条继续加载至 2022-11-21 锚点）。次要：`SpaceViewModel` 的 `PagingConfig.maxSize = 240` 与 `SpacePagingSource.seenBvids` 在深滚丢页后回滚重拉会被全过滤成空页；接口 `/x/space/wbi/arc/search` 无 `has_more`，`page.count` 仅可作可选提前停。
+- **方案权衡**：
+  - 方案 A（选）：只修主因——内容用 `paging[index]`（上报访问触发 prefetch/append），key 仍用 `paging.peek(index)`（避免提前触发）；列数/间距/卡片/点击/页脚 loading error retry 不变；同步移除 `maxSize = 240` 避免 `seenBvids` 丢页后回滚重拉空页 → 最小改动、直击根因；
+  - 方案 B：用 `page.count` 做提前停（判无更多）→ 不选：重复 BV/keyword 语义未实证，保留 `videos.isEmpty()` 权威判底；
+  - 方案 C：新增「没有更多了」页脚 → 不选：接口无 `has_more`，会引入单列/网格两种形态的新状态分支，后续可选；
+  - 不改 `data:bilibili`（接口本身无 `has_more`，无可用信号）。
+- **决策与理由**：根因在 Compose Paging 的访问上报语义（`peek` vs `get`），`get`/`peek` 分离是官方推荐用法（内容读用 `get` 触发加载、key 用 `peek` 不触发）；不做设备/方向硬编码，不改数据层语义；移除 `maxSize` 是消除「丢页后回滚空页」的必要配套（UpVideo 仅元数据内存，随 VM 释放）。
+- **改动摘要**：
+  - `SpaceScreen.kt`：新增 `spaceGridPagingItems`（`internal` 供测试调用）只是把 `items(count = paging.itemCount, ...)` 的组装拿出，内容取 `paging[index]`，key 取 `paging.peek(index)?.bvid ?: "ph-$index"`，`contentType = { "video" }`；行为/视觉不变。
+  - `SpaceViewModel.kt`：移除 `PagingConfig(maxSize = 240, ...)` 中的 `maxSize`，恢复默认 UNBOUNDED；排序/搜索仍由 `flatMapLatest` 重建 Pager。
+  - 测试：`SpaceGridPagingTest.kt` 1 例——真实 `Pager` + `SpacePagingSource` + `FakeSpaceApi`（每页 30 条），在 Robolectric `w1280dp-h800dp` 渲染双列 `LazyVerticalGrid` + `spaceGridPagingItems`，首屏只请求 `pn=1`，滑动到 index 25 后断言触发 `pn=2`（旧 `peek` 实现不会触发）；`build.gradle.kts` 补 Robolectric/Compose UI 测试依赖与 `isIncludeAndroidResources = true`。
+- **完成效果**：平板 L 2 列网格连续下滑越过首屏 30 条后自动加载第 2 页（约 44+ 条可见加载），不再停在 30 条；手机 H 单列行为保持（持续加载至 79 投稿末尾）；排序切换、搜索过滤/关闭恢复、回滚重访已加载内容均正常、无空白/重复 key 异常/崩溃；视觉与布局零改动。
+- **验证结果**：
+  - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:space:testDebugUnitTest` 17 例全过（`SpaceGridPagingTest` 1、`SpaceLayoutPolicyTest` 9、`SpaceViewModelTest` 7）；`:app:testDebugUnitTest` 146 例全过；`:feature:space:lintDebug` 无告警；`:app:lintDebug` 新增 0 / 既有 4。
+  - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 16:04 包覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。
+    - 平板 L（UP「那首你最爱的歌谣啊」629 投稿，2 列网格）：连续下滑越过首屏 30 条继续加载第 2 页（约 44+ 条，新标题如【宝藏女声100首】/【欧美金曲100首】/循环100首/【华语经典200首】等，修前停在第 30 条），无崩溃/无重复 key 异常；深滚后向上回滚 5 次已加载内容仍在不空白；切「最多播放」列表重置顺序变化并继续加载；切回「最新发布」→ 搜索「华语」得 5 条过滤结果 → 关闭搜索恢复全部投稿首页、关键词清空、排序保持最新发布并可继续下滑分页。
+    - 手机 H 单列（UP「典藏音乐」79 投稿）：连续下滑 17–18 次 50+ 条，越过 30 条持续加载直至末尾（【无损】100首经典歌曲合集，疑到 79 投稿末尾），无崩溃/重复 key；回滚 3 次较早条目仍在无空白/重拉空页。
+  - 迭代：首轮即 PASS（无 FAIL 修复轮）。
+- **副作用与设备恢复**：两机终态：平板横屏历史 Tab、手机因物理朝向竖屏，播放暂停、坨收起、无弹层/键盘残留；`user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`；平板终态复核干净。无数据/收藏/设置残留变更。未提交 Git。
+- **遗留/风险/回滚**：①平板未滚到绝对终点（已验 44+ 条/第 2 页与多页加载，未与手机同一 UP 比对最终锚点；手机已到 79 投稿末尾但无「没有更多」节点）；②页脚 grid loading/error retry 未在采样点触发（代码未改）；③`maxSize` 移除后页面存活期间缓存已加载页元数据（离开页面随 VM 释放）；④未加「没有更多了」页脚（可选后续）；⑤新增测试仅在 Robolectric `w1280dp-h800dp` 跑网格分支 1 例，未覆盖单列/排序切换/错误重试的 UI 回归（门禁全过）。回滚 = revert `SpaceScreen.kt`/`SpaceViewModel.kt`/`feature/space/build.gradle.kts` 改动并删除 `SpaceGridPagingTest.kt` 即恢复改前（网格用 peek 不触发分页、`maxSize=240`）行为。
+
 

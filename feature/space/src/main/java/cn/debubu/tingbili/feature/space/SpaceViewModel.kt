@@ -66,12 +66,14 @@ class SpaceViewModel @Inject constructor(
     val pagingFlow: StateFlow<PagingData<UpVideo>> = combine(_order, _searchKeyword) { o, kw -> o to kw }
         .flatMapLatest { (o, kw) ->
             Pager(
+                // 不设 maxSize（默认 UNBOUNDED）：保留已加载页，避免深滚后回滚时
+                // 远页被丢弃触发重拉、又被 SpacePagingSource.seenBvids 去重成空页（L-22 关联）。
+                // 单条 UpVideo 仅元数据，页面存活期间占用可控；切排序/搜索由 flatMapLatest 重建 Pager。
                 PagingConfig(
                     pageSize = 30,
                     prefetchDistance = 6,
                     initialLoadSize = 30,
-                    enablePlaceholders = false,
-                    maxSize = 240
+                    enablePlaceholders = false
                 )
             ) {
                 SpacePagingSource(repo, mid, o.apiValue, kw) { total ->

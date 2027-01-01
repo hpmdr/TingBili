@@ -37,7 +37,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -511,7 +510,7 @@ private fun LazyListScope.spaceListPagingItems(
     }
 }
 
-private fun LazyGridScope.spaceGridPagingItems(
+internal fun LazyGridScope.spaceGridPagingItems(
     paging: LazyPagingItems<UpVideo>,
     searchKeyword: String,
     onVideoClick: (String) -> Unit,
@@ -541,12 +540,14 @@ private fun LazyGridScope.spaceGridPagingItems(
             SpaceEmptyState(searchKeyword = searchKeyword)
         }
         else -> {
-            val placeholders = List(paging.itemCount) { paging.peek(it) }
-            gridItemsIndexed(
-                items = placeholders,
-                key = { index, video -> video?.bvid ?: "ph-$index" },
-                contentType = { _, _ -> "video" },
-            ) { _, video ->
+            // 内容用 paging[index]（上报访问，驱动 Paging prefetch/append）；key 用 peek（不触发加载），
+            // 否则二维网格首屏 30 条后不再追加（L-22：平板 L 2 列网格停滚判底）。
+            items(
+                count = paging.itemCount,
+                key = { index -> paging.peek(index)?.bvid ?: "ph-$index" },
+                contentType = { "video" },
+            ) { index ->
+                val video = paging[index]
                 if (video != null) {
                     UpVideoCard(video = video, onClick = { onVideoClick(video.bvid) })
                 }
