@@ -17,7 +17,9 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 居中弹层底座：与页面同窗口，复用 [SheetOverlayHost] 的尺寸/安全区/键盘与返回键处理。
- * 标题与底部操作区固定，正文区按剩余高度自动滚动，避免矮窗/大字体把按钮挤出屏幕。
+ * 标题与底部操作区固定，正文区按剩余高度自动滚动，避免矮窗/大字体/键盘把按钮挤出屏幕。
+ * [inputFocused] 由含文本输入的弹层传入（透传 [SheetOverlayHost]）：docked 键盘由根
+ * `imePadding()` 压缩可用高；悬浮键盘不报 IME 时触发底部半屏预留，避免输入框与操作区被盖。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -25,9 +27,10 @@ fun TingBiliCenteredDialog(
     title: String,
     onDismiss: () -> Unit,
     actions: @Composable () -> Unit,
+    inputFocused: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    SheetOverlayHost(onDismiss = onDismiss, centered = true) {
+    SheetOverlayHost(onDismiss = onDismiss, centered = true, inputFocused = inputFocused) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
