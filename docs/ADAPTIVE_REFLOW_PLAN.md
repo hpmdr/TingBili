@@ -2730,5 +2730,20 @@
 - **副作用与设备恢复**：据转述收尾 font 1.0、settings 1/1/1.0；本条纯文档无设备/数据写入。
 - **遗留/风险/回滚**：①手机三值待定案：L-10 需离线恢复后取容器宽/fontScale/实际列数三值（592 若即容器宽且≤1.3 应 2 列，与「毛宽<560 或字号>1.3」解释须实测区分），L-08 手机展开条时间截断仍待复核，L-09 手机横屏字号切换保留一次观察；②中窄带 `fitsTwoPanes` 残余：Medium+矮窗+子路由时内容宽跨 641dp 随轨存废变化理论两帧交替（仍不同时混搭），窄带待折叠/分屏真机或设计定夺；③红米离线未测。回滚 = revert 本条两处 docs 改动即恢复 L-08/L-09「待复核」、L-10「待核对阈值逻辑」状态，无代码回滚。
 
+### [2027-01-02] [L-18 UP 主页关闭搜索即清空关键词、排序保持当前：判设计关单（用户拍板选项 A，纯文档，无代码改动）] UI Design Lead（汇总留痕）
+- **执行**：UI Design Lead（纯文档关单）；依据为代码复核，本条不冒充门禁结论、亦不冒充真机结论（本次未跑门禁、未真机）。
+- **文件**：`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-18 状态由「P2 待裁决」改「不修（判设计：关闭搜索即清空关键词、排序保持当前，2027-01-02 用户拍板；留痕见 docs/ADAPTIVE_REFLOW_PLAN.md §9）」）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加本条）。无业务代码/资源/Gradle/测试改动，未碰 `.opencode/agents/orchestrator.md`。
+- **改造前**：L-18「UP 关搜索重开不保词（双机一致），排序保持「最新发布」」待裁决（B3b 双机实测，台账证据列保留）。
+- **方案权衡**：选项 A（选，保持现状，不改代码）：关闭搜索即清空输入与过滤词、列表恢复全量，排序保持当前不变；选项 B（不选）：关闭时保留关键词、重开恢复输入与过滤 —— 须改 `closeSearch` 语义并改既有单测预期，用户已拍板 A，不实施。
+- **决策与理由**：2027-01-02 用户拍板选项 A。此为显式设计代码而非状态丢失：`feature/space/.../SpaceViewModel.kt:111-115` `closeSearch()` 显式置 `searchOpen=false`、`searchInput=""` 并 `setSearchKeyword("")`，关闭即清空输入与过滤词；排序 `_order` 保存在 VM（`:51-52`）、`setOrder`（`:91-95`）只改排序与总数，不动搜索态，`closeSearch` 亦不动 `_order`，故排序保持当前（如最新发布）不变；`pagingFlow`（`:66`）组合 `_order` 与 `_searchKeyword`，清空关键词后同排序下恢复全量列表。
+- **改动摘要**：仅 docs——台账 L-18 状态按上口径关单，本条 §9 留痕；无布局/组件/Token/状态/导航变更，竖屏无改动。
+- **完成效果**：台账 L-18 改「不修（判设计…）」，关搜索清空词、排序保持当前成为明确设计口径，后续重开不保词不再按缺陷处理。
+- **验证结果**：
+  - 门禁/真机：本次无代码改动，未跑全量门禁（`assembleDebug`/`lintDebug`/`perfDebug` 未跑）、未做真机验证，不以此冒充门禁或 DEVICE 结论。
+  - 既有单测（转述，未新跑构建冒充）：`feature/space/src/test/.../SpaceViewModelTest.kt:154-168`「search open and input state reset on close」已覆盖 `closeSearch`——`openSearch`/`updateSearchInput("测试")`/`setSearchKeyword("测试")` 后调用 `closeSearch()`，断言 `searchOpen=false`、`searchInput=""`、`searchKeyword=""`，与本次代码复核结论一致。
+  - 迭代：无代码迭代。
+- **副作用与设备恢复**：纯文档，无设备/数据写入。
+- **遗留/风险/回滚**：无遗留代码风险；如产品后续改判选项 B，须同步改 `closeSearch` 语义与上述单测预期。回滚 = revert 本条两处 docs 改动即恢复 L-18「P2 待裁决」状态，无代码回滚。
+
 
 
