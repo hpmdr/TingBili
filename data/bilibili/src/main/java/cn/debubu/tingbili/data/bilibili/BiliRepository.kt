@@ -431,6 +431,33 @@ class BiliRepository @Inject constructor(
 
     // ── 我的页:B站账号体系(只读,需登录 Cookie) ──
 
+    /**
+     * 只读校验当前登录态是否仍有效（L-04/L-26）：薄委托 [AuthRepository.checkLoginValidity]，
+     * 把其三态映射到本类统一的 [Result]。
+     * 供后续 feature 经 BiliRepository 使用的标准入口；「我的」页因已注入 AuthRepository
+     * 直调 Auth 版；两者语义一致、返回值类型不同（此处 core.data.Result）：
+     * `Success(true)` 有效、`Success(false)` 明确未登录/失效、`Error` 不确定（网络等）。
+     * 纯只读：不走 [noteAuth]、不清本地态、不续期，失效后的处置由 UI 决定。
+     * 手工构造未注入 auth（单测兜底）时按「不确定」返回 Error，不误判失效。
+     */
+    suspend fun checkLoginValidity(): Result<Boolean> {
+        val authRepo = auth
+            ?: return Result.Error("登录态校验未完成，请检查网络后重试")
+        return try {
+            val r = authRepo.checkLoginValidity()
+            if (r.isSuccess) {
+                Result.Success(r.getOrThrow())
+            } else {
+                val e = r.exceptionOrNull()
+                Result.Error(e?.message ?: "登录态校验未完成，请检查网络后重试", e)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.Error("登录态校验未完成，请检查网络后重试", e)
+        }
+    }
+
     suspend fun getAllFavFolders(upMid: Long): Result<List<BiliFavFolder>> = try {
         val dto = api.favFoldersAll(upMid)
         if (dto.code != 0) {

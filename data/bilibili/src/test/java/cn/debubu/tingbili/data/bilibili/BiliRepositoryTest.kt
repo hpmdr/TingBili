@@ -455,4 +455,87 @@ class BiliRepositoryTest {
         assertTrue(r is Result.Error)
         assertEquals("账号未登录", (r as Result.Error).msg)
     }
+
+    // ── checkLoginValidity 薄委托（三态映射，只读不清态） ──
+    // AuthRepository 自带 OkHttp 不认本类 HTTPS mock 的证书，故另起明文 MockWebServer 验 nav。
+
+    private fun plainAuth(baseUrl: String): AuthRepository {
+        val auth = AuthRepository(
+            json,
+            object : AuthStore {
+                override fun load(): BiliSession? = null
+                override fun save(session: BiliSession?) { /* 同 authedRepo：只验内存 */ }
+            },
+        )
+        auth.apiBase = baseUrl
+        auth.save(BiliSession("SESS", "JCT", 42L))
+        return auth
+    }
+
+    @Test
+    fun `checkLoginValidity delegates valid login to Success true`() = runTest {
+        val authServer = MockWebServer().apply { start() }
+        try {
+            val auth = plainAuth(authServer.url("/").toString().trimEnd('/'))
+            val authed = BiliRepository(api, trustCerts, json, auth = auth)
+            authServer.enqueue(MockResponse().setBody(
+                """{"code":0,"data":{"isLogin":true,"mid":42,"uname":"u","face":""}}"""
+            ))
+
+            val r = authed.checkLoginValidity()
+
+            assertTrue(r is Result.Success)
+            assertEquals(true, (r as Result.Success).data)
+            assertEquals(42L, auth.sessionNow()?.uid)
+        } finally {
+            authServer.shutdown()
+        }
+    }
+
+    @Test
+    fun `checkLoginValidity maps -101 to Success false without clearing session`() = runTest {
+        val authServer = MockWebServer().apply { start() }
+        try {
+            val auth = plainAuth(authServer.url("/").toString().trimEnd('/'))
+            val authed = BiliRepository(api, trustCerts, json, auth = auth)
+            authServer.enqueue(MockResponse().setBody("""{"code":-101,"message":"账号未登录"}"""))
+
+            val r = authed.checkLoginValidity()
+
+            assertTrue(r is Result.Success)
+            assertEquals(false, (r as Result.Success).data)
+            // 委托层不得走 noteAuth 作废：明确失效也保留本地态，处置归 UI
+            assertEquals(42L, auth.sessionNow()?.uid)
+        } finally {
+            authServer.shutdown()
+        }
+    }
+
+    @Test
+    fun `checkLoginValidity maps network failure to Error and keeps session`() = runTest {
+        val authServer = MockWebServer().apply { start() }
+        try {
+            val auth = plainAuth(authServer.url("/").toString().trimEnd('/'))
+            val authed = BiliRepository(api, trustCerts, json, auth = auth)
+            authServer.enqueue(MockResponse().setResponseCode(500))
+
+            val r = authed.checkLoginValidity()
+
+            assertTrue(r is Result.Error)
+            assertEquals("登录态校验未完成，请检查网络后重试", (r as Result.Error).msg)
+            assertEquals(42L, auth.sessionNow()?.uid)
+        } finally {
+            authServer.shutdown()
+        }
+    }
+
+    @Test
+    fun `checkLoginValidity without injected auth is uncertain Error`() = runTest {
+        // repo 手工构造无 auth：按不确定返回，不误判失效、不发网络请求
+        val r = repo.checkLoginValidity()
+
+        assertTrue(r is Result.Error)
+        assertEquals("登录态校验未完成，请检查网络后重试", (r as Result.Error).msg)
+        assertEquals(0, server.requestCount)
+    }
 }

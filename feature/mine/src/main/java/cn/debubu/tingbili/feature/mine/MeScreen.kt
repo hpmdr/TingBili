@@ -88,6 +88,7 @@ import cn.debubu.tingbili.core.ui.component.SettingRow
 import cn.debubu.tingbili.core.ui.component.SettingSectionLabel
 import cn.debubu.tingbili.core.ui.component.SettingsGroup
 import cn.debubu.tingbili.core.ui.component.TingBiliConfirmDialog
+import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
 import cn.debubu.tingbili.core.ui.component.centeredContentWidth
 import cn.debubu.tingbili.core.ui.rememberCoverPlaceholderPainter
 import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
@@ -240,6 +241,8 @@ private fun MeSingleColumnContent(
     val randomPlayMode by vm.randomPlayMode.collectAsStateWithLifecycle()
     val loopAfterListEnd by vm.loopAfterListEnd.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
+    val checkingLoginValidity by vm.checkingLoginValidity.collectAsStateWithLifecycle()
+    MeMessageEffect(vm)
 
     val profile = MeProfileState(darkTheme = darkTheme, session = session, totalListenMs = totalListenMs)
     val overview = MeOverviewState(
@@ -257,7 +260,8 @@ private fun MeSingleColumnContent(
         homeKeywords = homeKeywords,
     )
     val onToggleDark: () -> Unit = { vm.toggleDarkMode(darkTheme) }
-    val onUserClick: () -> Unit = { if (session == null) onOpenLogin() }
+    // L-04/L-26：未登录直进登录；已登录点头先校验登录态（三态分发单点在 VM，与横屏紧凑头一致）
+    val onUserClick: () -> Unit = { vm.onAccountHeaderClick(isLoggedIn = session != null, onOpenLogin = onOpenLogin) }
     val onOpenLogout: () -> Unit = { vm.showLogoutConfirm = true }
     MeSingleColumn(
         profile = profile,
@@ -266,6 +270,8 @@ private fun MeSingleColumnContent(
         scrollOffset = scrollOffset,
         onToggleDark = onToggleDark,
         onUserClick = onUserClick,
+        userClickEnabled = !checkingLoginValidity,
+        checkingLoginValidity = checkingLoginValidity,
         onOpenLogin = onOpenLogin,
         onOpenLogout = onOpenLogout,
         onOpenBiliFav = onOpenBiliFav,
@@ -277,6 +283,18 @@ private fun MeSingleColumnContent(
         onOpenGeneral = onOpenGeneral,
         onOpenAbout = onOpenAbout,
     )
+}
+
+/** 「我的」一次性提示出口（竖屏单列与宽屏左面板叶子共用）：VM `_message` → 全局总线唯一宿主，显示后即清。 */
+@Composable
+internal fun MeMessageEffect(vm: MeViewModel) {
+    val message by vm.message.collectAsStateWithLifecycle()
+    LaunchedEffect(message) {
+        message?.let {
+            vm.consumeMessage()
+            TingBiliMessageBus.show(it)
+        }
+    }
 }
 
 /**
@@ -326,6 +344,10 @@ private fun MeSingleColumn(
     scrollOffset: MutableState<Int>,
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
+    /** 账号头点击启用态（登录态校验在途时为 false 防连点）。 */
+    userClickEnabled: Boolean = true,
+    /** 登录态校验在途标记（账号头头像区在途小进度显隐）。 */
+    checkingLoginValidity: Boolean = false,
     onOpenLogin: () -> Unit,
     onOpenLogout: () -> Unit,
     onOpenBiliFav: () -> Unit,
@@ -354,6 +376,8 @@ private fun MeSingleColumn(
             session = profile.session,
             onToggleDark = onToggleDark,
             onUserClick = onUserClick,
+            userClickEnabled = userClickEnabled,
+            checkingLoginValidity = checkingLoginValidity,
         )
 
         // 数据卡与设置列表：横向 displayCutout 避让（横屏挖孔在侧边）后统一滚动
@@ -467,6 +491,10 @@ internal fun MeHeader(
     session: BiliSession?,
     onToggleDark: () -> Unit,
     onUserClick: () -> Unit,
+    /** 账号区点击启用态（登录态校验在途时为 false 防连点；两档共用同一门控，不再按登录态禁用已登录点击）。 */
+    userClickEnabled: Boolean = true,
+    /** 登录态校验在途标记（两档头像区在途小进度共用，见 [LoginCheckingIndicator]）。 */
+    checkingLoginValidity: Boolean = false,
     compact: Boolean = false,
     // 仅紧凑档变体 C 消费：卡内统计行可用宽（左面板叶子以容器约束量得后传入）；竖屏非紧凑档不用，默认值仅防误传整窗宽
     compactStatsAvailableWidth: Dp = 192.dp,
@@ -477,6 +505,8 @@ internal fun MeHeader(
             session = session,
             statsAvailableWidth = compactStatsAvailableWidth,
             onUserClick = onUserClick,
+            userClickEnabled = userClickEnabled,
+            checkingLoginValidity = checkingLoginValidity,
         )
         return
     }
@@ -526,11 +556,16 @@ internal fun MeHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.clickable(
-                enabled = session == null,
+                enabled = userClickEnabled,
                 onClick = onUserClick,
             ),
         ) {
-            MeAvatar(session = session, size = 64.dp)
+            Box {
+                MeAvatar(session = session, size = 64.dp)
+                if (checkingLoginValidity) {
+                    LoginCheckingIndicator(modifier = Modifier.align(Alignment.BottomEnd))
+                }
+            }
             Spacer(Modifier.width(TingBiliDimens.space4))
             Column(
                 modifier = Modifier.weight(1f),

@@ -400,4 +400,76 @@ class AuthRepositoryTest {
         assertEquals(true, repo.maintainSession())
         assertEquals(42L, repo.sessionNow()?.uid)
     }
+
+    // ── checkLoginValidity（只读三态） ──
+
+    @Test
+    fun `checkLoginValidity returns true when nav says logged in`() = runTest {
+        repo.save(BiliSession("SESS", "JCT", 42L, refreshToken = "RT"))
+        server.enqueue(MockResponse().setBody(
+            """{"code":0,"data":{"isLogin":true,"mid":42,"uname":"u","face":""}}"""
+        ))
+
+        val res = repo.checkLoginValidity()
+
+        assertTrue(res.isSuccess)
+        assertEquals(true, res.getOrThrow())
+        assertTrue(server.takeRequest().getHeader("Cookie")?.contains("SESSDATA=SESS") == true)
+        // 只读：不落盘、不清态
+        assertEquals(42L, repo.sessionNow()?.uid)
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun `checkLoginValidity returns false on nav -101 without clearing session`() = runTest {
+        repo.save(BiliSession("SESS", "JCT", 42L, refreshToken = "RT"))
+        server.enqueue(MockResponse().setBody("""{"code":-101,"message":"账号未登录"}"""))
+
+        val res = repo.checkLoginValidity()
+
+        assertTrue(res.isSuccess)
+        assertEquals(false, res.getOrThrow())
+        // 明确失效也只报告、不清态：失效后的清态/跳转由 UI 定
+        assertEquals(42L, repo.sessionNow()?.uid)
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun `checkLoginValidity returns false when nav isLogin is false`() = runTest {
+        repo.save(BiliSession("SESS", "JCT", 42L))
+        server.enqueue(MockResponse().setBody(
+            """{"code":0,"data":{"isLogin":false,"mid":0,"uname":"","face":""}}"""
+        ))
+
+        val res = repo.checkLoginValidity()
+
+        assertTrue(res.isSuccess)
+        assertEquals(false, res.getOrThrow())
+        assertEquals(42L, repo.sessionNow()?.uid)
+    }
+
+    @Test
+    fun `checkLoginValidity fails without judging expired on network error`() = runTest {
+        repo.save(BiliSession("TOPSECRETSESS", "JCT", 42L, refreshToken = "RT"))
+        server.enqueue(MockResponse().setResponseCode(500))
+
+        val res = repo.checkLoginValidity()
+
+        // 网络不确定走 failure，不得误判失效；原因为固定文案、不泄漏 Cookie
+        assertTrue(res.isFailure)
+        val msg = res.exceptionOrNull()?.message.orEmpty()
+        assertEquals("登录态校验未完成，请检查网络后重试", msg)
+        assertTrue(!msg.contains("TOPSECRETSESS"))
+        assertEquals(42L, repo.sessionNow()?.uid)
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun `checkLoginValidity without session is false without network`() = runTest {
+        val res = repo.checkLoginValidity()
+
+        assertTrue(res.isSuccess)
+        assertEquals(false, res.getOrThrow())
+        assertEquals(0, server.requestCount)
+    }
 }

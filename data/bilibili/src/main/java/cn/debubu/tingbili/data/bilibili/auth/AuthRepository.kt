@@ -234,6 +234,26 @@ open class AuthRepository @Inject constructor(
     }
 
     /**
+     * 只读校验当前本地登录态是否仍有效（给「我的」账号头点按用，L-04/L-26）：
+     * 复用 [fetchNav] 的 nav 验活，不落盘、不清态、不续期、不发失效事件——
+     * 失效后的清态/跳转由调用方决定。
+     *
+     * 三态映射到 [Result]：
+     * - `success(true)`：nav 明确 `isLogin`，登录态有效；
+     * - `success(false)`：nav 明确未登录（-101 或 isLogin=false），或本地根本没有会话；
+     * - `failure`：网络/HTTP/解析失败或 nav 返回其他业务码（如风控 412/-352），**不确定**，
+     *   调用方不得据此判失效或登出。失败原因为固定文案，不带原始堆栈与 Cookie。
+     */
+    suspend fun checkLoginValidity(): Result<Boolean> {
+        val current = awaitSession() ?: return Result.success(false)
+        val nav = fetchNav(current.toCookieHeader()).getOrElse { e ->
+            if (e is CancellationException) throw e
+            return Result.failure(IllegalStateException("登录态校验未完成，请检查网络后重试"))
+        }
+        return Result.success(nav.isLogin)
+    }
+
+    /**
      * 会话保活（PiliPlus 稳定的内核，Web 侧对等协议）：
      * cookie/info 问是否需要续期 → correspond 拿 refresh_csrf → cookie/refresh
      * 换新 Cookie → confirm 退役旧 token → nav 验证 → 落盘。

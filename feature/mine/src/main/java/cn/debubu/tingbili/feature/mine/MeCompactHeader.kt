@@ -2,6 +2,7 @@ package cn.debubu.tingbili.feature.mine
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +45,9 @@ import cn.debubu.tingbili.data.bilibili.auth.BiliSession
  * 单行（标签 `onSurfaceVariant` + 数值 SemiBold）、分行（[compactListenDisplay] 标签/数值两行，
  * 数值不截断，高度升至约 117dp 仍 ≤156dp 上限）。[statsAvailableWidth] 由左面板头叶子
  * 以容器约束量得（左面板内宽减卡边距，H≈192dp 分行 / L≈272dp 单行），不读整窗宽、不看方向。
- * 整卡点按：未登录可点进登录（行尾 › 表意）、已登录 `enabled = false` 无反应且不加可点暗示。
+ * 整卡点按（L-04/L-26 定稿）：未登录点卡进登录（行尾 › 表意）；已登录同样可点（不加 › 尾标），
+ * 点击由调用方分发去校验登录态（有效仅提示、失效才进登录页），校验在途时调用方以 [userClickEnabled] 禁用防连点，
+ * 并以 [checkingLoginValidity] 在头像区显示小进度（见 [LoginCheckingIndicator]，不改点击语义）。
  */
 @Composable
 internal fun MineCompactHeader(
@@ -49,6 +55,10 @@ internal fun MineCompactHeader(
     session: BiliSession?,
     statsAvailableWidth: Dp,
     onUserClick: () -> Unit,
+    /** 整卡点击是否启用（校验在途时由调用方置 false 防连点）；未登录/已登录本头不再按登录态门控。 */
+    userClickEnabled: Boolean = true,
+    /** 登录态校验在途标记：为 true 时头像区显示在途小进度（叠放不占布局）。 */
+    checkingLoginValidity: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -57,12 +67,17 @@ internal fun MineCompactHeader(
             .fillMaxWidth()
             .clip(TingBiliShapes.large)
             .background(colors.surfaceContainerLow)
-            .clickable(enabled = session == null, onClick = onUserClick)
+            .clickable(enabled = userClickEnabled, onClick = onUserClick)
             .padding(TingBiliDimens.space3),
     ) {
         // 行一：头像 + 昵称/UID 双行（长昵称单行省略，TalkBack 读全名不变）
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MeAvatar(session = session, size = 40.dp)
+            Box {
+                MeAvatar(session = session, size = 40.dp)
+                if (checkingLoginValidity) {
+                    LoginCheckingIndicator(modifier = Modifier.align(Alignment.BottomEnd))
+                }
+            }
             Spacer(Modifier.width(TingBiliDimens.space2))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -131,7 +146,7 @@ internal fun MineCompactHeader(
                     }
                 }
             }
-            // 仅未登录行尾 ›（已登录无尾标，呼应整卡不可点）；属整卡可点区，不另加单独点击面
+            // 仅未登录行尾 › 表意进登录（已登录无尾标，点击反馈走校验提示）；属整卡可点区，不另加单独点击面
             if (session == null) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -142,4 +157,18 @@ internal fun MineCompactHeader(
             }
         }
     }
+}
+
+/**
+ * 登录态校验在途小进度（横屏紧凑头与竖屏渐变头共用，调用方叠放在头像右下角）：
+ * 仅反馈在途状态，不新增点击面、不改账号头点击语义；16dp 叠放不改变头像布局尺寸。
+ */
+@Composable
+internal fun LoginCheckingIndicator(modifier: Modifier = Modifier) {
+    CircularProgressIndicator(
+        modifier = modifier
+            .size(16.dp)
+            .semantics { contentDescription = "正在检查登录状态" },
+        strokeWidth = 2.dp,
+    )
 }

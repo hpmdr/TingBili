@@ -85,7 +85,8 @@ internal fun MeLandscapePanel(
 }
 
 /**
- * 账号头块叶子：订阅 session + 收听时长；选中（右栏登录页）走选择底 + 边框高亮，未登录点卡进登录（#5/#6）。
+ * 账号头块叶子：订阅 session + 收听时长 + 校验在途态；选中（右栏登录页）走选择底 + 边框高亮。
+ * 点卡分发（L-04/L-26，与竖屏单列一致）：未登录直进登录，已登录先校验登录态，失效才进登录页（#5/#6 口径不变）。
  * 变体 C（用户决议）：卡面为 [MineCompactHeader]（surfaceContainerLow + large 圆角，无标题行/头内明暗钮——
  * 宽屏明暗钮在导航轨底），外层选中包覆改挂同为 large 的卡形。
  */
@@ -97,6 +98,8 @@ private fun MinePanelHeaderLeaf(
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val totalListenMs by viewModel.totalListenMs.collectAsStateWithLifecycle()
+    val checkingLoginValidity by viewModel.checkingLoginValidity.collectAsStateWithLifecycle()
+    MeMessageEffect(viewModel)
     val shape = TingBiliShapes.large
     Column(
         modifier = Modifier
@@ -116,7 +119,14 @@ private fun MinePanelHeaderLeaf(
                 totalListenMs = totalListenMs,
                 session = session,
                 onToggleDark = {},
-                onUserClick = { onOpenDestination(MineLeftDestination.Login) },
+                onUserClick = {
+                    viewModel.onAccountHeaderClick(
+                        isLoggedIn = session != null,
+                        onOpenLogin = { onOpenDestination(MineLeftDestination.Login) },
+                    )
+                },
+                userClickEnabled = !checkingLoginValidity,
+                checkingLoginValidity = checkingLoginValidity,
                 compact = true,
                 compactStatsAvailableWidth = maxWidth - TingBiliDimens.space3 - TingBiliDimens.space3,
             )
