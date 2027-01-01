@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -121,9 +122,11 @@ import kotlinx.coroutines.launch
 
 /**
  * UP 主主页（ADAPTIVE_REFLOW_PLAN §3 页 25 / §10.25）：
- * - S/M/2x/窄 H/矮窗搜索展开（Single）：居中单列 max 720，资料头 → 吸顶排序/搜索 → 视频行；
+ * - S/M/2x/窄 H（Single）：居中单列 max 720，资料头 → 吸顶排序/搜索 → 视频行；
  * - L（Split）：左 340/360dp 粘性资料卡 + 右固定排序/搜索栏 + 自适应 2–3 列作品卡片网格；
- * - H（CompactSplit）：左 240–260dp 紧凑资料卡 + 右排序/单列视频行；搜索展开时收左栏走单列。
+ * - H（CompactSplit）：左 240–260dp 紧凑资料卡 + 右排序/单列视频行；
+ * - 搜索展开（全尺寸，L-17/L-21）：统一单列并隐藏左资料卡/单列资料头，避免双机形态不一致与碎片残留；
+ *   关闭搜索恢复原版式与资料头。
  *
  * 顶栏仍是页级唯一顶栏（“UP 详情”+ 返回，矮窗常驻）；左右栏各自滚动，仅右栏吃 MiniPlayerClearance。
  */
@@ -144,7 +147,8 @@ fun SpaceScreen(
     val window = LocalWindowLayout.current
     val compactHeight = window.heightCompact
     val searchOpen = vm.searchOpen
-    // 矮窗展开搜索时收起双栏/隐藏左资料，沿用既有 compactSearch 语义（隐藏排序行/滚到搜索栏）
+    // 搜索展开的版式统一（全尺寸单列）由 resolveSpaceLayout(searchOpen) 决定；
+    // compactSearch 只保留矮窗 UI 细节（隐藏排序行、全宽/零顶距等紧凑行为）。
     val compactSearch = compactHeight && searchOpen
     val listState = rememberLazyListState()
     // 双栏右栏/左资料滚动状态提升到页级：H 搜索展开/收起或跨断点切换时保留滚动位置
@@ -154,30 +158,36 @@ fun SpaceScreen(
 
     TingBiliScaffold(
         topBar = {
-            TingBiliTopAppBar(
-                title = "UP 详情",
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                // 矮窗（手机横屏）保持紧凑常驻，给搜索/列表留出足够高度
-                compactScrollAway = false,
-            )
+            // 矮窗搜索展开（手机横屏 + 键盘）隐藏顶栏，把高度让给搜索结果；
+            // 关闭搜索后恢复顶栏（返回路径仍可用搜索框关闭钮 / 系统返回）。
+            if (shouldShowSpaceTopBar(compactSearch)) {
+                TingBiliTopAppBar(
+                    title = "UP 详情",
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                    // 矮窗（手机横屏）保持紧凑常驻，给搜索/列表留出足够高度
+                    compactScrollAway = false,
+                )
+            }
         }
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                // 隐藏顶栏时顶栏不再消费状态栏安全区，内容层自行补上（不改变非搜索态）
+                .then(if (compactSearch) Modifier.statusBarsPadding() else Modifier),
         ) {
-            val policyMode = resolveSpaceLayout(
+            // 搜索展开在任意尺寸都强制单列（隐藏左资料卡/资料头），关闭后按策略恢复双栏
+            val mode = resolveSpaceLayout(
                 containerWidth = maxWidth,
                 compactHeight = compactHeight,
                 fontScale = window.fontScale,
+                searchOpen = searchOpen,
             )
-            // H 搜索展开强制单列（输入框/关闭按钮在 IME 上方），关闭后按策略恢复双栏
-            val mode = if (compactSearch) SpaceLayoutMode.Single else policyMode
             if (mode == SpaceLayoutMode.Single) {
                 SpaceSingleLayout(
                     info = info,
@@ -253,10 +263,8 @@ private fun SpaceSingleLayout(
     onVideoClick: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    // 矮窗展开搜索时滚到吸顶搜索栏，避免资料头占位把输入框推到 IME 后面
-    LaunchedEffect(compactSearch) {
-        if (compactSearch) listState.scrollToItem(1)
-    }
+    // 搜索展开时资料头整项不组合（L-17/L-21）：搜索栏即首项，无需按旧索引滚到资料头之后
+    val sortHeaderIndex = spaceSortHeaderIndex(searchOpen)
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -276,31 +284,36 @@ private fun SpaceSingleLayout(
             bottom = TingBiliDimens.space6 + MiniPlayerClearance,
         ),
     ) {
-        item(key = "space_header") {
-            SpaceHeader(
-                info = info,
-                loading = infoLoading,
-                error = infoError,
-                total = total,
-                onRetry = onRetryInfo,
-            )
+        if (shouldShowSpaceHeader(searchOpen)) {
+            item(key = "space_header") {
+                SpaceHeader(
+                    info = info,
+                    loading = infoLoading,
+                    error = infoError,
+                    total = total,
+                    onRetry = onRetryInfo,
+                )
+            }
         }
         stickyHeader {
             SortSection(
                 current = order,
                 onSelect = { selected ->
                     onSelectOrder(selected)
-                    scope.launch { listState.animateScrollToItem(1) }
+                    scope.launch { listState.animateScrollToItem(sortHeaderIndex) }
                 },
                 searchOpen = searchOpen,
                 onOpenSearch = onOpenSearch,
                 onSearch = { query ->
                     onSearch(query)
-                    scope.launch { listState.animateScrollToItem(1) }
+                    scope.launch { listState.animateScrollToItem(sortHeaderIndex) }
                 },
                 onCloseSearch = {
                     onCloseSearch()
-                    scope.launch { listState.animateScrollToItem(1) }
+                    // 关闭后资料头回到索引 0，排序/搜索栏在索引 1
+                    scope.launch {
+                        listState.animateScrollToItem(spaceSortHeaderIndex(searchOpen = false))
+                    }
                 },
                 searchInput = searchInput,
                 onSearchInputChange = onSearchInputChange,

@@ -2500,4 +2500,30 @@
 - **副作用与设备恢复**：两机终态：播放暂停、坨收起、历史 Tab（平板横屏、手机因物理朝向竖屏）、无弹层/键盘/定时残留；`user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`。无数据/收藏/设置残留变更。未提交 Git。
 - **遗留/风险/回滚**：①手机 2x 字号下 docked 视口仅约 79px，「开始定时」被裁约一半且常规滚动手势易被 EditText 吞掉难以到达（记录为后续候选优化，不阻断 1x）；②平板 docked 键盘模式未测（设备当前为悬浮键盘）；③播放中弹键盘、竖屏 2x、暗色主题视觉未专项验；④无视觉规范改动；⑤余量判定不区分 docked/悬浮，docked 键盘弹起期间也会多 0.5 视口滚动余量（收起时由 `TimerViewportHeightTracker` 归零）；手机 docked 滚到最底时「开始定时」按钮顶部仍可能被视口上沿裁掉约 30~72px（文字/按钮仍可点）；⑥`TimerViewportHeightTracker` 在分屏/自由窗先缩小≥48dp 再放大≥48dp 时可能误判为 docked 键盘收起（触发余量归零 + 滚回顶部），该路径未测（旋转因布局重建不受影响）；⑦`endOfChapter` 变为 true 移除 customBlock 时输入框 `onFocusChanged` 不保证回调失焦，极端情况下可能残留余量（未真机复现）；⑧审查 P2 未修：`PlayerSheets.kt` 有一个未使用的 `WindowInsets` import。回滚 = revert 上述 5 个 player 源码文件 + `feature/player/build.gradle.kts` 改动、删除新增的 `PlayerSidePaneImeTest.kt` 并 revert `SleepTimerInputTest.kt` 改动即恢复改前键盘遮挡行为。
 
+### [2027-01-01] [L-17 + L-21 UP 主页搜索展开统一单列 + 搜索态资料头碎片消除（同一提交）] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 单测）；android-gate-verifier（门禁）；android-device-tester（真机双机回归）；UI Design Lead（设计裁决：采纳用户拍板选项 A，搜索展开全尺寸统一单列、不新增视觉 Token）；本条由主智能体汇总留痕。L-17 与 L-21 为同一根因（搜索态仍走 Split / 仍组合资料头）且同改 `SpaceScreen.kt`，合并为同一块实施、同一提交，分列两条台账。
+- **文件**：`feature/space/src/main/java/cn/debubu/tingbili/feature/space/SpaceLayoutPolicy.kt`（`resolveSpaceLayout` 新增 `searchOpen: Boolean = false`；新增纯函数 `shouldShowSpaceHeader(searchOpen)`、`spaceSortHeaderIndex(searchOpen)`、`shouldShowSpaceTopBar(compactSearch)`）；`feature/space/src/main/java/cn/debubu/tingbili/feature/space/SpaceScreen.kt`（`compactSearch = compactHeight && searchOpen`；版式改由 `resolveSpaceLayout(searchOpen)` 决定；资料头 item 仅 `shouldShowSpaceHeader` 时组合；删除旧 `LaunchedEffect(compactSearch){ scrollToItem(1) }`，排序/提交/关闭搜索滚动统一用 `spaceSortHeaderIndex`；`topBar` 按 `shouldShowSpaceTopBar(compactSearch)` 条件渲染；`compactSearch` 时内容层 `statusBarsPadding()` 消费状态栏安全区；搜索框/关闭钮保持 48dp 触控高度）；`feature/space/src/test/java/cn/debubu/tingbili/feature/space/SpaceLayoutPolicyTest.kt`（新增 3 例）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-17、L-21 行状态改「已修」）。不改 `core/ui`、其他 feature、数据与导航，无其他文件改动。
+- **改造前**：`SpaceScreen` 仅 `compactHeight && searchOpen` 时走单列（手机 H 生效），平板 L 展开搜索仍走 `SpaceSplitLayout` 保留左资料卡 → 双机形态不一致（台账 L-17，B3b `b3b_tab_up_search.png`/`b3b5_phone_up_search*.png`）；手机 H 单列靠 `scrollToItem(1)` 滚过资料头，资料头 extras（如生日「04-06」）仍可能残留剪切碎片（台账 L-21，B3b 截图）；手机 H + docked 键盘时搜索栏 + 顶栏占满可视高，结果区仅约 7px（结果不可见，需先收键盘）。
+- **方案权衡**：
+  - 方案 A（用户拍板，选）：**搜索展开全尺寸统一单列并隐藏左资料卡/资料头** → 双机形态一致，平板 L 通过 `resolveSpaceLayout(searchOpen)` 返回 Single 自然隐藏左资料卡（未在 Split 分支额外加隐藏逻辑）；L-21 根因处理为搜索态不组合 `SpaceHeader` item（而非滚过/裁剪）；`compactSearch` 仅保留矮窗 UI 细节（隐藏页顶栏 + 内容层 `statusBarsPadding`），版式不再按 compactHeight 分支，避免第三套形态；
+  - 方案 B：仅把 `compactHeight` 放宽到平板 L（仍保留左资料卡）→ 不选：双机仍不一致，用户已拍板统一单列；
+  - 方案 C：保留 Split 但在其左栏加隐藏条件 → 不选：版式策略与展示逻辑分裂，策略层单点返回 Single 更简单可测。
+- **决策与理由**：对齐 M3 Adaptive「List-Detail 在展开态进入搜索等临时模式时切换为单栏专注」及 §3 第 25 页蓝图；纯函数策略集中判定（可单测）而非散落条件；无新增硬编码颜色/字号，无设备/方向硬编码（只按窗口尺寸 + `searchOpen`）；手机 H docked 键盘下结果不可见属可用性问题，一并通过 `compactSearch` 隐藏页顶栏 + `statusBarsPadding` 交由内容层消费解决（结果区由约 7px 增至可见首条约 112px）；平板 L、竖屏 S、非搜索路径零变化。
+- **改动摘要**：
+  - `SpaceLayoutPolicy.kt`：`resolveSpaceLayout(..., searchOpen: Boolean = false)` 搜索展开任意窗口尺寸 / 矮窗 / fontScale 均返回 Single；`shouldShowSpaceHeader(searchOpen)`（搜索展开不渲染资料头）；`spaceSortHeaderIndex(searchOpen)`（搜索展开排序栏索引 0、非搜索 1）；`shouldShowSpaceTopBar(compactSearch)`（矮窗搜索展开隐藏页顶栏，非 compactSearch 恒显示）。
+  - `SpaceScreen.kt`：`compactSearch = compactHeight && searchOpen` 只承载矮窗 UI 细节；版式由 `resolveSpaceLayout(searchOpen)` 决定（搜索态不走 Split 从而隐藏左资料卡）；资料头 item 仅在 `shouldShowSpaceHeader` 时组合；删除旧 `LaunchedEffect(compactSearch){ scrollToItem(1) }`，排序切换 / 提交搜索 / 关闭搜索后的滚动统一用 `spaceSortHeaderIndex`；`topBar` 按 `shouldShowSpaceTopBar(compactSearch)` 条件渲染；`compactSearch` 时内容层 `statusBarsPadding()` 消费状态栏安全区给结果让位；搜索框 / 关闭钮保持 48dp 触控高度。
+  - 测试：`SpaceLayoutPolicyTest.kt` 新增 3 例（①搜索展开 900×407、1280×800 等全尺寸均返回 Single，关闭恢复 Split；②搜索展开隐藏资料头且排序索引 0，非搜索为 1；③`compactSearch` 隐藏顶栏）。
+  - 范围核对：不改 `core/ui` Token/组件，不改视觉规范，无数据改动。
+- **完成效果**：
+  - 平板 L：默认双栏左资料卡（LV6 / 昵称 / 6.5万粉丝 / 43关注 / 629投稿 / 交流群 / 04-22）+ 排序搜索；展开搜索 → 左资料卡节点全部消失、整页单列居中（内容区 `[640,206][2080,1598]`）、顶栏 `返回` + `UP 详情` 保持可见、排序栏可见；搜「华语」5 条结果全含词、悬浮键盘不遮首行；关闭搜索 → 双栏 / 左资料卡 / 排序栏恢复且关键词清空。
+  - 手机 H：展开搜索 → 顶栏隐藏（无 `UP 详情`/`返回`）、搜索框 `[516,120][2520,264]`、`关闭搜索 [2568,168][2616,216]` 可见可点、列表可滚 `[360,120][2712,415]`、资料头全隐藏、**顶部无「04-06」等任何日期碎片**；搜「青山」→ 1 条结果卡片 `[408,303][2664,447]`，键盘 `[0,415][2712,1220]` 弹起时首条可见约 112px、标题 `[816,339][1847,411]` 完整可见（不再 0px）；「有声」4 条可滚；收键盘结果完整；关闭搜索 → 顶栏 / 资料头 / 排序栏恢复、关键词清空（若曾滚动，关闭后保留滚动偏移需滚回顶部见资料头，属既有滚动保留行为）。
+  - 竖屏 S、非搜索路径：版式与内容保持原样（竖屏抽查通过）；搜索态竖屏保持（单列 / 无资料头 / 结果在键盘上方可见）再回横屏保持。
+  - 交互/入口：手机播放页 UP 名不可点，需经「更多→查看 BV 详情→进入 UP 主主页」入口（既有行为未改）。
+- **验证结果**：
+  - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:space:testDebugUnitTest` 16 例全过（`SpaceLayoutPolicyTest` 9、`SpaceViewModelTest` 7）；`:app:testDebugUnitTest` 146 例全过；`:feature:space:lintDebug` 无告警（No issues found）；`:app:lintDebug` 新增 0 / 既有 4。
+  - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。以上「完成效果」各边界/步骤均为双机实测：平板 L 双栏→搜索单列→搜「华语」5 条→关闭恢复；手机 H（临时强制横屏）搜索隐藏顶栏与资料头、无「04-06」碎片、搜「青山」键盘弹起首条约 112px 标题完整、「有声」4 条可滚、收键盘完整、关闭恢复；搜索态竖屏保持再回横屏保持；竖屏 S 抽查通过。
+  - 迭代：首轮即 PASS（无 FAIL 修复轮）。
+- **副作用与设备恢复**：两机终态：播放暂停、坨收起、历史 Tab（平板横屏、手机因物理朝向竖屏）、无弹层/键盘残留；`user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`。搜索关键词已清空，无数据/收藏/设置残留变更。未提交 Git（本条随同一提交落盘后由主智能体回填提交号）。
+- **遗留/风险/回滚**：①手机 2x 字体下搜索态新布局未专项验；②平板仅悬浮键盘路径验过（docked 键盘未测）；③关闭搜索后保留滚动偏移（资料头在上方需回滚到顶部可见），记录为既有滚动保留行为，未改；④播放页 UP 名不可点属既有入口设计，未改；⑤无数据改动、无视觉规范改动。回滚 = revert `SpaceLayoutPolicy.kt`/`SpaceScreen.kt`/`SpaceLayoutPolicyTest.kt` 改动即恢复改前（平板 L 搜索仍双栏、手机 H 顶栏常显 + 资料头滚过）行为。
+
 

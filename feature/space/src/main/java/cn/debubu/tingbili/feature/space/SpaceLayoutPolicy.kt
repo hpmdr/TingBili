@@ -6,7 +6,8 @@ import kotlin.math.floor
 
 /**
  * UP 主主页版式策略（纯函数，可单测；不读方向/设备）：
- * - Single：单列（SpaceHeader + 吸顶排序/搜索 + 视频行），S/M/2x/窄 H/搜索展开；
+ * - Single：单列（SpaceHeader + 吸顶排序/搜索 + 视频行），S/M/2x/窄 H；
+ *   搜索展开时全尺寸统一走单列并隐藏资料头/左资料（L-17/L-21）；
  * - CompactSplit：矮窗紧凑双栏（左资料 240–260dp 可滚 + 右排序/单列作品），容器宽 ≥800dp；
  * - Split：宽窗双栏（左资料 340/360dp 固定 + 右排序/网格作品），容器宽 ≥840dp。
  *
@@ -33,12 +34,17 @@ internal val SPACE_GRID_GAP: Dp = 12.dp
 internal val SPACE_GRID_HORIZONTAL_PADDING: Dp = 16.dp
 internal const val SPACE_GRID_MAX_COLUMNS = 3
 
-/** 按容器宽 / 矮窗 / 字体缩放决定 UP 主主页版式。 */
+/**
+ * 按容器宽 / 矮窗 / 字体缩放 / 搜索展开决定 UP 主主页版式。
+ * 搜索展开（[searchOpen]）在任意尺寸都强制单列：隐藏左资料卡/资料头，避免双机形态不一致。
+ */
 internal fun resolveSpaceLayout(
     containerWidth: Dp,
     compactHeight: Boolean,
     fontScale: Float,
+    searchOpen: Boolean = false,
 ): SpaceLayoutMode {
+    if (searchOpen) return SpaceLayoutMode.Single
     if (fontScale > SPACE_MAX_FONT_SCALE) return SpaceLayoutMode.Single
     return if (compactHeight) {
         if (containerWidth >= SPACE_COMPACT_SPLIT_MIN_WIDTH) {
@@ -50,6 +56,22 @@ internal fun resolveSpaceLayout(
         if (containerWidth >= SPACE_SPLIT_MIN_WIDTH) SpaceLayoutMode.Split else SpaceLayoutMode.Single
     }
 }
+
+/** 单列在搜索展开时不渲染资料头（L-17/L-21）：从根上避免资料头占位与生日等 extras 碎片残留。 */
+internal fun shouldShowSpaceHeader(searchOpen: Boolean): Boolean = !searchOpen
+
+/**
+ * 矮窗搜索展开（[compactSearch]）时隐藏页级顶栏：手机横屏 docked 键盘下顶栏 + 搜索框会吃满视口，
+ * 结果区仅剩几像素不可见；隐藏顶栏把高度让给结果列表，内容层改用 [statusBarsPadding] 避开状态栏。
+ * 平板（非矮窗）与竖屏搜索不满足 compactSearch，顶栏保持显示；关闭搜索后顶栏恢复。
+ */
+internal fun shouldShowSpaceTopBar(compactSearch: Boolean): Boolean = !compactSearch
+
+/**
+ * 单列 LazyColumn 中吸顶排序/搜索栏的索引：搜索展开隐藏资料头后为首项 0，否则在资料头之后为 1。
+ * 用于切换排序/搜索/关闭搜索后把列表滚回排序栏。
+ */
+internal fun spaceSortHeaderIndex(searchOpen: Boolean): Int = if (searchOpen) 0 else 1
 
 /**
  * 左资料栏宽：CompactSplit 为容器 30% 夹在 240–260dp；Split 为 340dp、容器 ≥1200dp 时 360dp；
