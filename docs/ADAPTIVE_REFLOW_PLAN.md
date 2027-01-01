@@ -2554,4 +2554,24 @@
 - **副作用与设备恢复**：两机终态：平板横屏历史 Tab、手机因物理朝向竖屏，播放暂停、坨收起、无弹层/键盘残留；`user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`；平板终态复核干净。无数据/收藏/设置残留变更。未提交 Git。
 - **遗留/风险/回滚**：①平板未滚到绝对终点（已验 44+ 条/第 2 页与多页加载，未与手机同一 UP 比对最终锚点；手机「到 79 投稿末尾」为滚动不再位移的推定，未与后端 count 对齐；**双机均未与 count 对齐**，且无「没有更多」节点）；②页脚 grid loading/error retry 未在采样点触发（代码未改）；③`maxSize` 移除后页面存活期间缓存已加载页元数据（离开页面随 VM 释放）；④未加「没有更多了」页脚（可选后续）；⑤新增测试仅在 Robolectric `w1280dp-h800dp` 跑网格分支 1 例，未覆盖单列/排序切换/错误重试的 UI 回归（门禁全过）；⑥审查 P2：`feature/space/src/test/resources/robolectric.properties` 缺失（其他 Robolectric 模块统一钉 `sdk=36`，当前 `SpaceGridPagingTest` 靠 `@Config(qualifiers=...)` 未钉 sdk）；⑦审查 P2：`feature/space/build.gradle.kts` 新增的 `testImplementation(libs.androidx.test.core)` 当前测试未使用（冗余依赖，暂留）；⑧审查 P2：`SpaceGridPagingTest` 内联自己的 `PagingConfig`，对「移除 maxSize」无自动化覆盖（测试只覆盖网格访问触发分页）；⑨审查 P2：`SpaceScreen.kt` 网格 key 兜底 `"ph-$index"` 依赖 `enablePlaceholders=false` 前提（与既有 Home 写法一致，仅加注）。回滚 = revert `SpaceScreen.kt`/`SpaceViewModel.kt`/`feature/space/build.gradle.kts` 改动并删除 `SpaceGridPagingTest.kt` 即恢复改前（网格用 peek 不触发分页、`maxSize=240`）行为。
 
+### [2027-01-01] [L-20 评论切排序关闭右栏线程（用户拍板选项 A）] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 新增单测）；门禁实跑；android-device-tester（真机 **`STATUS: DEVICE_PASS`**，以平板宽窗结论为准，详见下）；本条由 UI Design Lead 按 §8/§9 汇总留痕（无视觉规范改动）。
+- **文件**：`feature/detail/src/main/java/cn/debubu/tingbili/feature/detail/CommentViewModel.kt`（`setSort` 非相同排序分支先调用 `closeThread()` 再更新 sort 并 `reload()`；`closeThread()` 取消 `threadJob`、`threadGeneration++` 防旧请求回写、`_selectedRoot=null`、`_threadUi=CommentThreadUiState()`；相同排序 early-return 不关线程；不放入 `reload()` 以免左列表错误重试误关右栏）；新增 `feature/detail/src/test/.../CommentViewModelTest.kt`（3 例，Fake BiliApi + 真实 BiliRepository aid=0 只走状态分支）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-20 行状态改「已修」）。本条代码改动限于上述两个代码/测试文件。
+- **改造前**：`CommentViewModel.setSort`（约 `:227-231`）只更新 sort 并 `reload()` 清左列表，不清 `_selectedRoot`/`_threadUi`；`CommentScreen.onSort` 只滚到顶不调 `closeThread`，导致宽窗切排序后右栏仍显示不在新列表可见区的旧线程（台账 L-20，B3b 平板/手机实测）；窄窗无右栏不受影响。
+- **方案权衡**：
+  - 方案 A（用户拍板，选）：**切排序关闭右栏线程**，在 VM `setSort` 非相同排序分支统一先 `closeThread()` 再更新 sort 并 `reload()`；
+  - 方案 B：保留旧线程 + 占位提示 → 不选：实现复杂；
+  - 方案 C：仅 UI 层调用 `closeThread` → 不选：依赖调用顺序不稳，不同调用方下左右栏一致性无保证。
+- **决策与理由**：用户拍板选项 A；关闭逻辑放在 VM `setSort` 统一处理而非只在 UI 层调用，保证任何调用方左右栏一致；`threadGeneration++` 防旧请求晚到回写；相同排序 early-return 不关线程（重复点当前排序保持线程）；不把关闭放入 `reload()`，以免左列表错误重试误关右栏线程。
+- **改动摘要**：
+  - `CommentViewModel.kt`：`setSort` 非相同排序分支先 `closeThread()` 再更新 sort 并 `reload()`；`closeThread()` 取消 `threadJob`、`threadGeneration++`、`_selectedRoot=null`、`_threadUi=CommentThreadUiState()`；相同排序 early-return 不关线程；关闭逻辑不放入 `reload()`。
+  - 测试：新增 `CommentViewModelTest.kt` 3 例（Fake BiliApi + 真实 BiliRepository，aid=0 只走状态分支）：切排序关右栏且重选新评论正常；同排序 no-op 保持线程；`api.view` 挂起旧线程请求切排序后放行不回写。
+  - 无布局/组件/Token/文案改动，无视觉规范改动。
+- **完成效果**：宽窗切到不同排序后左列表重排、右栏回到占位「选择一条评论查看回复」、旧线程消失，可立刻重选新评论正常加载；重复点相同排序时右栏当前线程保持；旧线程请求晚到放行不回写。窄窗无右栏不受影响：切换排序重排正常，「共 7 条回复」展开 7 条、返回收回列表、再切「最新」均正常（真机抽查）。
+- **验证结果**：
+  - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:detail:testDebugUnitTest` 32 例全过（`CommentViewModelTest` 3、`DetailLayoutPolicyTest` 14、`DetailViewModelTest` 5、`CommentLayoutPolicyTest` 5、`BvRefreshFailureTest` 5）；`:app:testDebugUnitTest` 146 例全过；`:feature:detail:lintDebug` 新增 0（既有 1 hint `AutoboxingStateCreation@CommentRepliesViewModel.kt:58`）；`:app:lintDebug` 新增 0 / 既有 4。
+  - 真机（**`STATUS: DEVICE_PASS`**，平板 TB335FC 无线 192.168.66.63:35181，Android 16，vc36 覆盖安装；本次设备组合：红米因路由器重启后无线调试 mDNS 未发现离线，临时联想 XT2091-7 Android 10 USB 备用机因与已装版签名不匹配 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 未装 vc36、未卸载、未测，L-20 以平板宽窗结论为准）：平板横屏 2560×1600 评论页共 445 条，点「渐渐开始躺平」右栏出现评论详情及回复；切「最新」→ 左列表重排、右栏回占位「选择一条评论查看回复」、旧线程消失；立刻点「染月渡」→ 右栏正常加载新线程；重复点「最新」→ 右栏染月渡线程保持；热门下点评论立刻切最新，2.5s 后右栏占位、无旧线程回写。窄窗抽查（平板临时竖屏 1600×2560）：单列无右栏，切「热门」重排正常，点「共 7 条回复」展开相关回复 7 条正常、返回收回列表、切「最新」正确。
+- **副作用与设备恢复**：终态恢复 `user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`；横屏历史 Tab 已暂停、坨收起、无弹层残留。
+- **遗留/风险/回滚**：①联想备用机未测（签名不匹配、未卸载；如需双机补测需匹配签名包或授权处理该机旧装）；②红米原机因离线未测（路由器重启后 mDNS 未发现）；③窄窗仅平板竖屏抽查；④抢切为尽力验证非确定性时序；⑤无视觉规范改动。回滚 = revert `CommentViewModel.kt` 的 `setSort`/`closeThread` 改动并删除新增 `CommentViewModelTest.kt` 即恢复改前切排序保留旧线程行为。
+
 

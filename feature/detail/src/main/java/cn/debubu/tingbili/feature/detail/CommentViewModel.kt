@@ -226,6 +226,9 @@ class CommentViewModel @Inject constructor(
 
     fun setSort(sort: CommentSort) {
         if (_ui.value.sort == sort) return
+        // 切排序会重排/重拉左列表，旧选中线程不再对应新列表可见区（L-20）：
+        // 在 VM 内统一关闭右栏（清 _selectedRoot/_threadUi、取消 threadJob 并推进 threadGeneration 防回写）。
+        closeThread()
         _ui.update { it.copy(sort = sort) }
         reload()
     }
