@@ -74,6 +74,60 @@ class PlayerLayoutPolicyTest {
     }
 
     @Test
+    fun `back action priority closes side subpage then collapses supporting pane then exits`() {
+        // 右栏非歌词子页（L/H 侧栏布局）→ 先回歌词，不退页/不收栏
+        assertEquals(
+            PlayerBackAction.CloseSidePage,
+            resolvePlayerBackAction(PlayerLayoutMode.SUPPORTING_PANE, PlayerSidePaneTab.TIMER, false),
+        )
+        assertEquals(
+            PlayerBackAction.CloseSidePage,
+            resolvePlayerBackAction(PlayerLayoutMode.COMPACT_LANDSCAPE, PlayerSidePaneTab.CHAPTERS, false),
+        )
+        // 宽窗 Supporting 歌词页未收起 → 收右栏，不退页
+        assertEquals(
+            PlayerBackAction.CollapseSidePane,
+            resolvePlayerBackAction(PlayerLayoutMode.SUPPORTING_PANE, PlayerSidePaneTab.LYRICS, false),
+        )
+        // 已收起 → 退页（含收起时 tab 仍停在收起前子页：不可见子页不应再空耗一次返回）
+        assertEquals(
+            PlayerBackAction.Exit,
+            resolvePlayerBackAction(PlayerLayoutMode.SUPPORTING_PANE, PlayerSidePaneTab.LYRICS, true),
+        )
+        assertEquals(
+            PlayerBackAction.Exit,
+            resolvePlayerBackAction(PlayerLayoutMode.SUPPORTING_PANE, PlayerSidePaneTab.TIMER, true),
+        )
+        // 未收起 + 子页 → 仍先回歌词；手机横屏 H 子页同理（无收起态不受影响）
+        assertEquals(
+            PlayerBackAction.CloseSidePage,
+            resolvePlayerBackAction(PlayerLayoutMode.SUPPORTING_PANE, PlayerSidePaneTab.TIMER, false),
+        )
+        assertEquals(
+            PlayerBackAction.CloseSidePage,
+            resolvePlayerBackAction(PlayerLayoutMode.COMPACT_LANDSCAPE, PlayerSidePaneTab.TIMER, false),
+        )
+        // 手机横屏 H 无收起态：歌词页/已收起/子页处理完均一步退页
+        assertEquals(
+            PlayerBackAction.Exit,
+            resolvePlayerBackAction(PlayerLayoutMode.COMPACT_LANDSCAPE, PlayerSidePaneTab.LYRICS, false),
+        )
+        assertEquals(
+            PlayerBackAction.Exit,
+            resolvePlayerBackAction(PlayerLayoutMode.COMPACT_LANDSCAPE, PlayerSidePaneTab.LYRICS, true),
+        )
+        // 单列 / 紧凑窄窗不启用侧栏返回拦截（残留 tab 也不拦），直接退页
+        assertEquals(
+            PlayerBackAction.Exit,
+            resolvePlayerBackAction(PlayerLayoutMode.SINGLE_PANE, PlayerSidePaneTab.TIMER, false),
+        )
+        assertEquals(
+            PlayerBackAction.Exit,
+            resolvePlayerBackAction(PlayerLayoutMode.COMPACT_NARROW, PlayerSidePaneTab.LYRICS, false),
+        )
+    }
+
+    @Test
     fun `side pane reserves collapse header only on wide supporting pane`() {
         // L 宽窗（compact=false）：内容上方预留 48dp 行内放收起键，避免悬浮按钮盖住页头/误触；
         // H 横屏（compact=true）：无收起态，不占高度。

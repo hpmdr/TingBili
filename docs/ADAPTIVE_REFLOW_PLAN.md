@@ -2574,4 +2574,24 @@
 - **副作用与设备恢复**：终态恢复 `user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`；横屏历史 Tab 已暂停、坨收起、无弹层残留。
 - **遗留/风险/回滚**：①本次设备组合：用户临时提供联想 USB（XT2091-7）+ 平板无线（192.168.66.63:35181）替代离线红米继续验证；联想因签名不匹配未装 vc36、未卸载、未测，后续不再使用该备用机；②红米原机因离线未测（路由器重启后 mDNS 未发现），结论以平板单机复验为准，红米恢复后如需双机补测另行安排；③窄窗仅平板竖屏抽查；④抢切为尽力验证非确定性时序；⑤测试覆盖缺口：新增单测第三例实际只验证 `threadJob.cancel()`，`loadMoreThread`（不受 `threadJob` 取消、仅靠 generation 防回写，`CommentViewModel.kt:167-200`）无自动化覆盖；aid=0 使右栏 `Result.Success`/`Result.Error` 回写分支与左列表实际重排未端到端覆盖（本条已注 aid=0 只走状态分支，此处补明）；⑥无视觉规范改动。回滚 = revert `CommentViewModel.kt` 的 `setSort`/`closeThread` 改动并删除新增 `CommentViewModelTest.kt` 即恢复改前切排序保留旧线程行为。
 
+### [2027-01-01] [L-16 播放页返回口径统一：顶栏跟随系统返回层级（用户拍板选项 A）] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 新增单测用例）；门禁实跑；android-device-tester（真机 **`STATUS: DEVICE_PASS`**，以平板结论为准，详见下）；本条由 UI Design Lead 按 §8/§9 汇总留痕（无视觉规范改动）。
+- **文件**：`feature/player/src/main/.../PlayerScreen.kt`（新增 `PlayerBackAction { CloseSidePage, CollapseSidePane, Exit }` 与纯函数 `resolvePlayerBackAction(layoutMode, sidePaneTab, sidePaneCollapsed)`：侧栏布局（`SUPPORTING_PANE`/`COMPACT_LANDSCAPE`）且 tab!=LYRICS → `CloseSidePage`；`SUPPORTING_PANE` 且未收起 → `CollapseSidePane`；其余 `Exit`；`PlayerScreen` 内收敛唯一 `onNavigateBack` lambda 按该函数执行回歌词/收右栏/退页并赋给 `PlayerLayoutActions(onBack=...)`，触发时实时读 `vm.sidePaneTab`/`sidePaneCollapsed`；系统返回两个 `BackHandler` 保持模态优先/拦截时机，但 enabled 与动作复用同一函数）；`feature/player/src/main/.../PlayerLayoutCompactLandscape.kt` 的 `CompactTopBar`（`CompactLandscapeLayout` 与 `CompactNarrowLayout` 共用）、`feature/player/src/main/.../PlayerComponents.kt` 的 `PlayerTopBar`（经 `PlayerLayoutSinglePane` 的 `PlayerMainPane` 与 SupportingPane 左主窗格）均经 `actions.onBack`；`PlayerLayoutPolicyTest.kt` 新增返回优先级用例（子页→收栏→退页，含 `COMPACT_LANDSCAPE` 无收起态一步退、`SINGLE_PANE`/紧凑窄窗直接退）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-16 行状态改「已修」）。不改 L-01 坨 `BackHandler`、模态优先、视觉与尺寸。
+- **改造前**：平板展开态系统 back 两级（先回歌词子页再收右栏），顶栏返回直接 `onBack` 一步退页；手机横屏系统 back/顶栏均一步退回上一页（台账 L-16，B3a 双机实测落点）；根因是顶栏返回不走 `sidePaneCollapsed` 折叠判断。
+- **方案权衡**：
+  - 方案 A（用户拍板，选）：**顶栏跟随系统返回层级**——统一单一 `onNavigateBack`，并让系统 `BackHandler` 复用同一纯函数 `resolvePlayerBackAction` 防分叉；
+  - 不采用改前路径：顶栏直接 `onBack` 一步退页 → 不选：与系统返回两级口径不一致（本次修复对象）；顶栏与系统返回各写一套层级判断 → 不选：易随后续改动分叉。
+- **决策与理由**：用户拍板选项 A；单一入口 + 纯函数判定（可单测）保证顶栏与系统返回层级一致：侧栏子页（tab!=LYRICS）先回歌词、`SUPPORTING_PANE` 未收起再收右栏、其余退页；`COMPACT_LANDSCAPE` 仍无收起态（子页关闭后直接退页）；不改 L-01 坨 `BackHandler` 与模态优先，不改视觉/尺寸，无设备/方向硬编码（只按 `layoutMode`/`sidePaneTab`/`sidePaneCollapsed`）。
+- **改动摘要**：
+  - `PlayerScreen.kt`：新增 `PlayerBackAction` 与 `resolvePlayerBackAction(layoutMode, sidePaneTab, sidePaneCollapsed)`；收敛唯一 `onNavigateBack` lambda，触发时实时读 `vm.sidePaneTab`/`sidePaneCollapsed`，按结果执行回歌词/收右栏/退页，赋给 `PlayerLayoutActions(onBack=...)`；两个系统返回 `BackHandler` 保持模态优先/拦截时机，enabled 与动作复用同一函数。
+  - 顶栏入口统一：`PlayerLayoutCompactLandscape.kt` 的 `CompactTopBar`（`CompactLandscapeLayout` 与 `CompactNarrowLayout` 共用）、`PlayerComponents.kt` 的 `PlayerTopBar`（经 `PlayerLayoutSinglePane` 的 `PlayerMainPane` 与 SupportingPane 左主窗格）均经 `actions.onBack`，不再直达退页。
+  - 测试：`PlayerLayoutPolicyTest.kt` 新增返回优先级用例（子页→收栏→退页，含 `COMPACT_LANDSCAPE` 无收起态一步退、`SINGLE_PANE`/紧凑窄窗直接退）。
+  - 无布局/组件/Token/尺寸改动，无视觉规范改动。
+- **完成效果**：Supporting 右栏子页时，顶栏返回与系统返回第一次都回歌词页不退页；歌词页展开未收起时两者都先收右栏，已收起后两者都退回历史；模态浮层时系统返回先关浮层不退页，坨展开态回退行为（L-01）不回退；竖屏单列顶栏与系统返回都一步退页、无收栏层级。
+- **验证结果**：
+  - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:player:testDebugUnitTest` 84 例全过（`PlayerLayoutPolicyTest` 9）；`:app:testDebugUnitTest` 146 例全过；`:feature:player:lintDebug` 新增 0（既有 1 warning + 2 hints）；`:app:lintDebug` 新增 0 / 既有 4。
+  - 真机（**`STATUS: DEVICE_PASS`**，平板 TB335FC 无线 192.168.66.63:35181，Android 16，vc36 覆盖安装；设备组合同 L-20：红米离线未测、联想 XT2091-7 签名不匹配未装未测未卸载，结论以平板为准）：Supporting 右栏定时子页顶栏返回与系统返回第一次都回歌词页不退页；歌词页展开未收起时两者都先收右栏，已收起后两者都退回历史；更多模态浮层系统返回先关浮层不退页；横屏坨展开态系统返回先收坨留历史 Tab（L-01 未回退）；竖屏单列抽查顶栏与系统返回都一步退页无收栏层级。
+- **副作用与设备恢复**：终态恢复 `user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`，横屏历史 Tab 已暂停、坨收起、无弹层残留，无线仍在线；验证中播放队列前进（006冷战→028是想你的声音啊）已暂停。
+- **遗留/风险/回滚**：①手机横屏 H（`COMPACT_LANDSCAPE` 无收起态）两级返回未在红米真机复验（纯函数单测覆盖 `CloseSidePage`/`Exit`）；②平板竖屏仅单列一步退抽查；③未改视觉规范。回滚 = revert `PlayerScreen.kt` 的 `resolvePlayerBackAction`/`onNavigateBack` 改动与 `PlayerLayoutPolicyTest.kt` 新增返回优先级用例即恢复改前顶栏一步退页行为。
+
 

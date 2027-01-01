@@ -117,6 +117,45 @@ internal fun resolvePlayerLayoutMode(
     }
 }
 
+/** 播放页返回目标（顶栏返回与系统返回共用同一优先级，L-16）。 */
+internal enum class PlayerBackAction {
+    /** 右栏非歌词子页：先回歌词页 */
+    CloseSidePage,
+
+    /** 宽窗 Supporting 右栏未收起：先收右栏 */
+    CollapseSidePane,
+
+    /** 退页 */
+    Exit,
+}
+
+/**
+ * 播放页返回优先级（纯函数，可单测）：
+ * 宽窗 Supporting 已收起 → 退页（收起态下残留的子页 tab 不可见，不应被"回歌词"空耗一次返回）→
+ * 右栏非歌词子页回歌词（L/H 侧栏布局）→ 宽窗 Supporting 未收起时收右栏 → 退页。
+ *
+ * 手机横屏 COMPACT_LANDSCAPE 无收起态（[CollapseSidePane] 仅 SUPPORTING_PANE），
+ * SINGLE_PANE / COMPACT_NARROW 不启用侧栏子页拦截，均直接退页。
+ */
+internal fun resolvePlayerBackAction(
+    layoutMode: PlayerLayoutMode,
+    sidePaneTab: PlayerSidePaneTab,
+    sidePaneCollapsed: Boolean,
+): PlayerBackAction {
+    // 收起态右栏不可见：即使 sidePaneTab 仍停在收起前子页（如点右上角收起键），
+    // 也直接退页，避免"回歌词"看似无反应、要再按一次。
+    if (layoutMode == PlayerLayoutMode.SUPPORTING_PANE && sidePaneCollapsed) {
+        return PlayerBackAction.Exit
+    }
+    val sidePaneLayout = layoutMode == PlayerLayoutMode.SUPPORTING_PANE ||
+        layoutMode == PlayerLayoutMode.COMPACT_LANDSCAPE
+    return when {
+        sidePaneLayout && sidePaneTab != PlayerSidePaneTab.LYRICS -> PlayerBackAction.CloseSidePage
+        layoutMode == PlayerLayoutMode.SUPPORTING_PANE && !sidePaneCollapsed -> PlayerBackAction.CollapseSidePane
+        else -> PlayerBackAction.Exit
+    }
+}
+
 @Composable
 fun PlayerScreen(
     onBack: () -> Unit = {},
@@ -250,8 +289,17 @@ fun PlayerScreen(
                     if (vm.sidePaneTab == target) PlayerSidePaneTab.LYRICS else target,
                 )
             }
+            // 顶栏返回箭头与系统返回共用同一优先级（L-16）：先关右栏子页 → 再收宽窗右栏 → 再退页。
+            // 事件触发时读取最新 sidePaneTab/collapsed，避免闭包捕获旧值。
+            val onNavigateBack: () -> Unit = {
+                when (resolvePlayerBackAction(layoutMode, vm.sidePaneTab, vm.sidePaneCollapsed)) {
+                    PlayerBackAction.CloseSidePage -> vm.sidePaneTab = PlayerSidePaneTab.LYRICS
+                    PlayerBackAction.CollapseSidePane -> vm.sidePaneCollapsed = true
+                    PlayerBackAction.Exit -> onBack()
+                }
+            }
             val actions = PlayerLayoutActions(
-                onBack = onBack,
+                onBack = onNavigateBack,
                 onMoreClick = { vm.showMoreSheet = true },
                 onSwitchSubtitle = { vm.showSubtitleSheet = true },
                 onChapterClick = if (sidePaneLayout) {
@@ -298,15 +346,16 @@ fun PlayerScreen(
                 onExitLyricFullscreen = { vm.lyricFullscreen = false },
                 onCloseSidePage = { vm.sidePaneTab = PlayerSidePaneTab.LYRICS },
             )
-            // 返回键优先级（2026-12-27 用户定）：
-            // 弹层（SheetOverlayHost 后组合优先）→ 右栏非歌词页回歌词 → 退页
-            val sidePaneOnSubPage = sidePaneLayout && vm.sidePaneTab != PlayerSidePaneTab.LYRICS
+            // 返回键优先级（2026-12-27 用户定，L-16 与顶栏返回统一到 resolvePlayerBackAction）：
+            // 弹层（SheetOverlayHost 后组合优先）→ 右栏非歌词页回歌词 → 收宽窗右栏 → 退页
+            val backAction = resolvePlayerBackAction(layoutMode, vm.sidePaneTab, vm.sidePaneCollapsed)
+            val sidePaneOnSubPage = backAction == PlayerBackAction.CloseSidePage
             BackHandler(enabled = sidePaneOnSubPage) {
                 vm.sidePaneTab = PlayerSidePaneTab.LYRICS
             }
             // 收右栏拦截只剩宽窗（L Supporting）：横屏已无收起态，该拦截会吞掉一次返回致退不出去
-            val canCollapseOnBack = layoutMode == PlayerLayoutMode.SUPPORTING_PANE && !vm.sidePaneCollapsed
-            BackHandler(enabled = canCollapseOnBack && !sidePaneOnSubPage) {
+            val canCollapseOnBack = backAction == PlayerBackAction.CollapseSidePane
+            BackHandler(enabled = canCollapseOnBack) {
                 vm.sidePaneCollapsed = true
             }
             when (layoutMode) {
