@@ -647,6 +647,8 @@
 
 ### 25. UP 主主页 `feature/space/SpaceScreen.kt`
 
+> **【2027-01-01 L-17/L-21 修订】**：搜索展开在全尺寸统一单列并隐藏左资料卡/资料头；下文 L/H 双栏（L「资料左 + 作品右」、H「左紧凑资料 + 右 560dp 列表」）仅在**非搜索态**成立；H 矮窗搜索展开（`compactSearch`）隐藏页顶栏（状态栏 inset 由内容层 `statusBarsPadding()` 消费），以给 docked 键盘上方结果让位（非搜索态 H「顶栏 40dp 常驻」不变）；其余描述不改。留痕见 §9 同条目。
+
 **定位**：UP 主资料 + 投稿列表（排序/搜索/分页）。
 
 **现状**：单列 840：顶栏“UP 详情”；SpaceHeader（64 头像 + 名称/认证/统计 FlowRow/签名/扩展信息）→ 吸顶 SortSection（排序 + 搜索开关/输入）→ 视频行列表（分页）；矮窗搜索隐藏排序行并吸顶；IME 已处理。
@@ -1201,6 +1203,8 @@
 
 ### 10.25 UP 主主页 `feature/space/SpaceScreen.kt`
 > **R4 修订**：XL 双栏整体居中封顶 `SPACE_SPLIT_MAX_WIDTH = 1320dp`（原「右 3 列 max 1200 居中」在 3×minCell300+2×spacing12+左右 32 = 968dp 右宽需求下 1200-左360=840 放不下 3 列；改 1320 后右约 959→3 列各约 301dp，符合 §6.1 XL max 1320）；H 紧凑双栏登录/资料左宽按扣除 Rail 后容器宽 824→夹 260dp（域内），搜索展开隐藏左资料走全宽并保留页级滚动状态。
+
+> **【2027-01-01 L-17/L-21 修订】**：搜索展开语义改为**全尺寸统一单列 + 隐藏资料头**（L/H 双栏仅非搜索态成立）+ H 矮窗（`compactSearch`）隐藏页顶栏（状态栏 inset 由内容层 `statusBarsPadding()` 消费），取代旧 compactSearch 语义（原 H 单列仅隐藏左资料、保留顶栏并滚过资料头）。留痕见 §9 同条目。
 - **审计问题**：单列 840（`:146`）；时长角标/标签写死白/黑与 9sp（`:418,616-620,669`）；资料头与作品列表上下堆叠，宽屏无法固定资料同时浏览作品；H 搜索/排序吸顶与资料头占高需压缩；2x 资料统计 FlowRow 需换行。
 - **竖屏 S 优化**：资料头：头像 64dp 圆 + `primaryContainer` 底/描边、名称 `titleLarge`、认证 `labelSmall`、统计 FlowRow `bodySmall onSurfaceVariant`、签名 `bodyMedium` 最多 4 行；吸顶排序/搜索栏高 44/48dp（`background` + 底分隔），排序用 `FilterChip`/分段，搜索图标 48dp；作品行统一：封面 136×72 圆角 12dp、时长角标 `MediaScrimMedium` + `labelSmall`（删除 9sp）、标题 `titleMedium` 2 行、播放/日期 `bodySmall`；分页 footer；`MiniPlayerClearance`。
 - **视觉/Token/组件**：L 宽「左资料 + 右作品」：左 320–360dp 粘性资料卡（`surfaceContainerLow` 20dp，头像 88dp、名称 `titleLarge`、统计竖排/两行、签名完整多行、扩展信息，可卡内滚）；右弹性：吸顶排序/搜索 + 作品**自适应 2 列卡片网格**（min 300dp，16:9 封面 + 时长 + 标题 2 行 + meta，复用统一封面卡视觉）；XL 左 360 + 右 3 列 max 1200 居中；H 左 240–260dp 紧凑资料（头像 56、签名 2 行可滚）+ 右 560dp 单列视频行，**搜索展开时隐藏左资料、搜索栏/结果占满宽**（沿用现有 compactSearch 语义，IME 不被遮）；2x 回退单列。
@@ -2524,6 +2528,6 @@
   - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。以上「完成效果」各边界/步骤均为双机实测：平板 L 双栏→搜索单列→搜「华语」5 条→关闭恢复；手机 H（临时强制横屏）搜索隐藏顶栏与资料头、无「04-06」碎片、搜「青山」键盘弹起首条约 112px 标题完整、「有声」4 条可滚、收键盘完整、关闭恢复；搜索态竖屏保持再回横屏保持；竖屏 S 抽查通过。
   - 迭代：首轮即 PASS（无 FAIL 修复轮）。
 - **副作用与设备恢复**：两机终态：播放暂停、坨收起、历史 Tab（平板横屏、手机因物理朝向竖屏）、无弹层/键盘残留；`user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`。搜索关键词已清空，无数据/收藏/设置残留变更。未提交 Git（本条随同一提交落盘后由主智能体回填提交号）。
-- **遗留/风险/回滚**：①手机 2x 字体下搜索态新布局未专项验；②平板仅悬浮键盘路径验过（docked 键盘未测）；③关闭搜索后保留滚动偏移（资料头在上方需回滚到顶部可见），记录为既有滚动保留行为，未改；④播放页 UP 名不可点属既有入口设计，未改；⑤无数据改动、无视觉规范改动。回滚 = revert `SpaceLayoutPolicy.kt`/`SpaceScreen.kt`/`SpaceLayoutPolicyTest.kt` 改动即恢复改前（平板 L 搜索仍双栏、手机 H 顶栏常显 + 资料头滚过）行为。
+- **遗留/风险/回滚**：①手机 2x 字体下搜索态新布局未专项验；②平板仅悬浮键盘路径验过（docked 键盘未测）；③关闭搜索回滚归因订正：非单纯既有滚动保留，而是既有滚动保留叠加 `onCloseSearch` 主动 `animateScrollToItem(1)` 把排序栏顶到视口（资料头在上方需滚回顶），可后续改 `animateScrollToItem(0)` 优化（本次未改）；④播放页 UP 名不可点属既有入口设计，未改；⑤无数据改动、无视觉规范改动；⑥手机搜索态无 `BackHandler`：`compactSearch` 隐藏顶栏后按系统返回会退出页面而非关闭搜索（审查 P2 未补，可选后续统一返回口径）；⑦`SpaceSplitLayout` 内搜索相关参数/分支在 `searchOpen` 恒 Single 后成不可达死代码（后续可清理）；⑧`feature:space` 测试依赖未含 `compose.ui.test`，本次仅策略纯函数测试（9 例），顶栏条件渲染 / `statusBarsPadding` / 资料头条件 / 吸顶索引等装配级无 UI 回归保护；⑨代码注释陈旧：`SpaceScreen.kt:569` 仍写「单列资料头（S/M/2x/窄 H/搜索展开）」未去除「/搜索展开」（审查 P2 未改）。回滚 = revert `SpaceLayoutPolicy.kt`/`SpaceScreen.kt`/`SpaceLayoutPolicyTest.kt` 改动即恢复改前（平板 L 搜索仍双栏、手机 H 顶栏常显 + 资料头滚过）行为。
 
 
