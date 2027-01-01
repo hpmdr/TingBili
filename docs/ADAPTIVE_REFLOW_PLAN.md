@@ -2462,7 +2462,7 @@
 - **决策与理由**：对齐全站 destructive 确认口径（同页「全部清空」「缓存上限」与 L-02 一致）；所有清理入口（宽/窄/嵌入/横竖屏）共用同一逻辑，不改视觉/尺寸/位置/Token；无新增硬编码颜色/字号；仅前端状态与弹层，清理动作仍只调既有 `vm.clearAudioCache()/clearImageCache()/clearSubtitleCache()`，取消只清状态、零副作用。
 - **改动摘要**：
   - `StorageSettingsScreen.kt`：新增 `pendingClearName` `rememberSaveable` 与 `CacheClearKind` 枚举、`CacheClearConfirmSpec`、`cacheClearConfirmCopy(kind, stats)`；`StorageClearSection` 三个 `onClearX` 改为 `onRequestClear(CacheClearKind)`；`CacheClearRow` 参数 `onClear`→`onRequestClear`；页面根新增 `Box(fillMaxSize)` 承载 `TingBiliConfirmDialog(destructive = true, confirmLabel = "确认清理")`，确认后仅调对应 `vm.clearAudioCache()`/`clearImageCache()`/`clearSubtitleCache()` 一次，取消只清状态。
-  - 测试：新增 `StorageSettingsScreenTest.kt` 5 例：①点清理只弹确认不调 VM、取消无副作用；②确认音频仅调音频缓存一次；③确认图片仅调图片缓存一次；④确认字幕仅调字幕缓存一次（三个分别只调对应缓存）；`StateRestorationTester` 保存态恢复；`w960dp-h800dp` 宽分支同流程。
+  - 测试：新增 `StorageSettingsScreenTest.kt` 5 个测试方法：`requesting audio clear only opens confirm and cancel has no side effect`（点清理只弹确认不调 VM、取消无副作用）；`confirming audio clear calls only audio clear once`（确认音频仅调音频缓存一次）；`image and subtitle clears each confirm then call only their own cache`（图片与字幕合并一例，各自弹确认后分别只调对应缓存一次）；`pending clear survives saved state restore and confirms once`（`StateRestorationTester` 保存态恢复后确认一次）；`wide layout uses same single clear confirmation flow`（`w960dp-h800dp` 宽分支同流程）。
   - 范围核对：不改 `core/data`/`core/media`/`data:bilibili`，无其他文件改动。
 - **完成效果**：存储与缓存页宽/窄/嵌入/横竖屏所有单项「清理」入口（音频/图片/字幕）均先弹对应确认框（标题如「清理音频缓存？」，正文如「将删除约 25.3MB 本地音频缓存，不影响账号与收藏；下次播放会重新缓存。」，按钮「取消」「确认清理」）；取消不改变缓存大小；确认后仅清对应一项缓存并刷新显示；保存态恢复后待确认弹层/状态正常；与同页「全部清空」「缓存上限」弹层口径一致。
 - **验证结果**：
@@ -2470,6 +2470,6 @@
   - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。平板（宽/嵌入分支）基线总 38.2MB（音频 25.3MB / 图片 12.8MB / 字幕 113KB 约 29 集）：音频/图片/字幕单项「清理」分别弹对应确认框（如「清理音频缓存？」「将删除约 25.3MB 本地音频缓存，不影响账号与收藏；下次播放会重新缓存。」取消/确认清理），取消后大小不变；确认真实清理字幕→字幕 0MB（约 0 集）、总 38.2→38.1MB、音频/图片不变；「全部清空」「共用上限」弹层正常弹出并可取消。手机（紧凑分支）基线总 218.3MB（音频 214.2MB / 图片 3.5MB / 字幕 639KB 约 7 集）：音频/图片/字幕弹确认并取消不变；确认清理字幕→提示「已清理字幕缓存约 7 集」、字幕 0MB（约 0 集）、总 218.3→217.7MB、音频/图片不变；「全部清空」「缓存上限」正常取消；手机 2x 字号（`font_scale=2.0`）确认弹层标题/说明/两按钮可见可点、取消生效后恢复 1.0；手机竖屏（1220×2712）单项清弹确认、取消不清理后恢复横屏。
   - 迭代：首轮即 PASS（无 FAIL 修复轮）。
 - **副作用与设备恢复**：两部手机/平板字幕缓存真机已清空（可再生，已授权）；测试期间手机曾误触搜索页/竖屏无残留；两机终值 `user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`，均横屏/历史 Tab（手机设置项已恢复 1/1/1.0，实际布局随物理朝向自动旋转）、播放暂停、坨收起；缓存终值：手机 217.7MB（音频 214.2MB / 图片 3.5MB / 字幕 0MB 约 0 集）、平板 38.1MB（音频 25.3MB / 图片 12.8MB / 字幕 0MB 约 0 集）。未提交 Git。
-- **遗留/风险/回滚**：①平板 2x 字号与平板竖屏单项确认未专项验（2x 仅手机覆盖、竖屏仅手机抽查）；②两部字幕缓存真机已清空（可再生，已授权）；③无视觉规范改动（复用既有 `TingBiliConfirmDialog`）。回滚 = revert `StorageSettingsScreen.kt`/`build.gradle.kts` 改动并删除 `StorageSettingsScreenTest.kt` 即恢复改前直接清理行为。
+- **遗留/风险/回滚**：①平板 2x 字号与平板竖屏单项确认未专项验（2x 仅手机覆盖、竖屏仅手机抽查）；②两部字幕缓存真机已清空（可再生，已授权）；③`pendingClear` 弹层挂在页面 `rememberSaveable`（与同页 VM 中 `showLimitSheet`/`showClearAll` 状态归属不同），带确认弹层跨 600dp/转屏/进程重建恢复未真机专项验（仅 `StateRestorationTester` 同 VM 覆盖）；④无视觉规范改动（复用既有 `TingBiliConfirmDialog`）。回滚 = revert `StorageSettingsScreen.kt`/`build.gradle.kts` 改动并删除 `StorageSettingsScreenTest.kt` 即恢复改前直接清理行为。
 
 
