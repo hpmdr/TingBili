@@ -326,9 +326,9 @@
   - 居中对齐的装饰性空态图标 `contentDescription = null`，标题文字承担语义。
 - **对比度**：正文/标题 `onSurface` on `surface`/`surfaceContainer*` ≥4.5:1；次要文字 `onSurfaceVariant` ≥4.5:1；禁用 0.38 不要求但不得更淡；`SettingAccent` tint on background 图标 ≥3:1、小字 ≥4.5:1（加单测）；深色/AMOLED/动态色/自定义 seed（含高亮黄、深蓝）都要可读——由 `contentColor()` 自动黑/白 + 主题角色保证。
 - **2x 字体**：禁止固定高度容器装文字；用 `heightIn(min=...)`、行数省略、`FlowRow` 换行；标题 2 行省略，设置值 2 行省略；H 文本双栏按 `fontScale≤1.3` 门控，≥1.5 单列；播放/详情 H 保持双栏但左栏封面等比缩小、隐藏次要行，播控键 48dp 不缩小（**视频详情内容宽不足 600–640dp 两栏最小宽时回退单列，见 §6.3**）；底部/按钮不被裁切、不重叠。TalkBack/2x 均不得丢行动。
-- **安全区与 cutout**：全 App edge-to-edge；顶栏处理 status bar + `displayCutout` 水平方向（现有）；壳层内容区接收系统栏/挖孔/底部安全区；横屏 rotation1/3 挖孔 120px 不遮返回/标题/内容/mini；H 非播放页状态栏显示，播放页沉浸（进入隐藏、退出恢复原行为，保存原 `WindowInsetsControllerCompat` 行为）；弹层在独立 Dialog 窗口时用 `TingBiliBottomSheet`/`applyWindowInsets` 同窗处理，不闪状态栏。
+- **安全区与 cutout**：全 App edge-to-edge；顶栏处理 status bar + `displayCutout` 水平方向（现有）；壳层内容区接收系统栏/挖孔/底部安全区；横屏 rotation1/3 挖孔 120px 不遮返回/标题/内容/mini；H（矮窗）非播放页状态栏显示；播放页沉浸**仅限 H 矮窗横屏的 `COMPACT_LANDSCAPE` 布局**（进入隐藏、退出恢复原行为，保存原 `WindowInsetsControllerCompat` 行为），宽屏 `SUPPORTING_PANE`（含平板横屏，L/XL）播放页**保留系统状态栏、不隐藏**；状态栏显隐判定按布局模式单点（`COMPACT_LANDSCAPE` 的 DisposableEffect）决定，不按设备类型/朝向硬编码（2027-01-01 用户拍板选项 B，关单 L-15/L-11）；弹层在独立 Dialog 窗口时用 `TingBiliBottomSheet`/`applyWindowInsets` 同窗处理，不闪状态栏。
 - **IME**：搜索/推荐词/登录/UP 搜索/新建收藏夹等输入页 `imePadding`/`adjustResize`，聚焦输入框与主按钮滚入键盘上方；H 登录/UP 搜索在 IME 时收起左栏（见页面蓝图）；弹层内输入同样处理。
-- **mini 条避让**：`LocalMiniPlayerClearance` 动态高度（含 fontScale ≥1 与宽屏 16dp）已下发；新双栏/网格页所有滚动容器底部必须消费；悬浮定位按钮 `bottom = MiniPlayerClearance + 12dp`。
+- **mini 条避让**：`LocalMiniPlayerClearance` 动态高度（含 fontScale ≥1 与宽屏 16dp）已下发；新双栏/网格页所有滚动容器底部必须消费；悬浮定位按钮 `bottom = MiniPlayerClearance + 16dp`（`TingBiliDimens.space4`，另叠加未消费底部安全区，见 §9 L-24）。
 
 ---
 

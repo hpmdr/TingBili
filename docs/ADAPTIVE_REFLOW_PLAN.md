@@ -2662,4 +2662,20 @@
 - **副作用与设备恢复**：收尾横屏历史 Tab 已暂停、坨收起，settings 恢复 `user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`，无残留。
 - **遗留/风险/回滚**：①consumed 扣减覆盖口径（代码审查 P2 订正，原「靠逻辑+单测」表述高估）：`TingBiliLocateCurrentButtonTest` 只测 `resolve`/`effective` 两个纯函数，未覆盖 `onConsumedWindowInsetsChanged` 接线与祖先 `windowInsetsPadding` 实际消费换算，相关结论为纯函数单测 + 代码复核、UI 装配未自动化，手机竖屏/横屏未真机双倍悬空复验；后续可选补一条 Compose 测试（祖先 `windowInsetsPadding(navigationBars)` 下浮层底部 padding 不叠加）；②B站收藏 D2 定位钮因当前项不在列表未触发覆盖（代码共用同一浮层）；③稍后再看空数据未覆盖；④红米/联想未测；⑤已知轻微行为（代码审查 P2 登记）：`consumedBottomInset` 初值 `0.dp`，首次回调前在有底部安全区的页面可能按 raw 全量上移一帧后跳回（低概率、一帧量级），本轮接受不改，登记备忘；⑥无其他视觉规范改动（仅底边留白 12→16dp）。回滚 = revert `TingBiliLocateCurrentButton.kt` 的安全区叠加与 `space4` 底边距改动及 `TingBiliLocateCurrentButtonTest` 更新即恢复改前 12dp 贴底行为。
 
+### [2027-01-01] [L-15/L-11 播放页状态栏口径关单：仅矮窗沉浸、宽屏保留状态栏（用户拍板选项 B，设计关单）] UI Design Lead（设计决策）/ 汇总
+- **执行**：UI Design Lead（设计关单与规范订正）；本条仅 docs 留痕，无业务代码改动。
+- **文件**：`docs/design/UI_DESIGN_SYSTEM.md` §7「安全区与 cutout」（:329 明确状态栏口径；顺带最小订正 :331 悬浮定位钮底边 12dp→16dp 与 L-24 一致）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-11、L-15 行状态改「不修（判设计…）」）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加本条）。不改 `feature`/`app`/`core` 代码与测试。
+- **改造前**：台账 L-15「平板播放器状态栏持续残留 vs 手机已隐藏、双机不一致」列 P2 待修，L-11「平板播放页收起态状态栏可见、与横屏隐藏预期不符」待复核；规范旧表述「H 非播放页状态栏显示，播放页沉浸」未区分布局模式，易误读为所有横屏播放页均应隐藏。
+- **方案权衡**：
+  - 方案 A：全部横屏播放页统一沉浸隐藏状态栏 → 不选：与现行实现分工冲突（仅 `COMPACT_LANDSCAPE` 有 DisposableEffect hide、平板 `SUPPORTING_PANE` 无 hide 调用），且规范 H 档本指矮窗而非一切横屏；
+  - 方案 B（用户拍板，选）：**仅 H 矮窗 `COMPACT_LANDSCAPE` 沉浸，宽屏 `SUPPORTING_PANE`（含平板横屏）保留状态栏**，保留现行实现、仅订正规范口径并关单，不改代码。
+- **决策与理由**：用户拍板选项 B；判定按布局模式单点（`COMPACT_LANDSCAPE` DisposableEffect），不按设备类型/朝向硬编码；双机差异属 H 矮窗沉浸 vs L 宽屏保留的布局模式差异、非缺陷，L-15/L-11 判设计不修关单。
+- **改动摘要**：仅 docs——规范 §7「安全区与 cutout」明确上述口径（进入隐藏、退出恢复原行为保存原 `WindowInsetsControllerCompat` 行为）；审计矩阵 L-11/L-15 改「不修（判设计：仅矮窗沉浸，宽屏保留状态栏；2027-01-01 用户拍板；规范见 docs/design/UI_DESIGN_SYSTEM.md）」；本条 §9 留痕。无布局/组件/Token/视觉变更。
+- **完成效果**：口径定版代码之外的预期——H 矮窗 `COMPACT_LANDSCAPE` 播放页进入隐藏状态栏、退出恢复；L 宽屏 `SUPPORTING_PANE` 播放页（含平板横屏）保留系统状态栏、不隐藏；与现行代码行为一致，无需实现跟进。
+- **验证结果**：
+  - 门禁：本次无代码改动，未跑门禁。
+  - 真机/模拟：本次无代码改动，未真机；验证口径为代码复核（非真机改动验证）——核对 `COMPACT_LANDSCAPE` DisposableEffect 现状、平板 `SUPPORTING_PANE` 无 hide 调用及设计规范 H 指矮窗，与拍板 B 一致。
+- **副作用与设备恢复**：无设备/数据副作用，未操作真机。
+- **遗留/风险/回滚**：无遗留代码项；若未来决定宽屏播放页也沉浸，须另行拍板并在 `SUPPORTING_PANE` 单点补 hide 与真机回归。回滚 = revert 本条三处 docs 改动即恢复改前待修/待复核状态与旧规范表述。
+
 
