@@ -2452,4 +2452,24 @@
 - **副作用与设备恢复**：测试数据真实删除 2 条（手机 13→12、平板 8→7，用户已授权）；双机终值横屏历史 Tab、无弹层、播放暂停、坨收起，`user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`；无其他数据/设置残留。未提交 Git。
 - **遗留/风险/回滚**：①带确认弹层真机转屏/进程重建（新 VM 首帧空列表路径）、平板竖屏、2x 字体下确认框均未专项验（保存态恢复仅由 `StateRestorationTester` 在同 VM 下覆盖）；②竖屏仅手机抽查（平板竖屏未覆盖）；③测试数据已真实删除 2 条不可恢复；④无视觉规范改动（复用既有组件）。回滚 = revert `HistoryScreen.kt`/`HistoryPolicy.kt`/`build.gradle.kts` 改动并删除 `HistoryScreenTest.kt`、还原 `HistoryViewModelTest.kt` Fake 字段即恢复改前直接删除行为。
 
+### [2027-01-01] [L-03 存储与缓存页单项清理二次确认] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 单测）；android-gate-verifier（门禁）；android-device-tester（真机双机回归）；本条由主智能体汇总留痕（无新增视觉规范/Token，UI Design Lead 一致性审校：复用同页 `TingBiliConfirmDialog` destructive 口径）。
+- **文件**：`feature/mine/src/main/java/cn/debubu/tingbili/feature/mine/StorageSettingsScreen.kt`；`feature/mine/build.gradle.kts`（补 `compose.ui.test.junit4`/`compose.ui.test.manifest` 测试依赖，沿用 `libs.versions.toml` 版本）；新增 `feature/mine/src/test/java/cn/debubu/tingbili/feature/mine/StorageSettingsScreenTest.kt`（5 例）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-03 行状态改「已修」）。不改 `core/data`、`core/media`、`data:bilibili`，无其他文件改动。
+- **改造前**：`StorageSettingsScreen.kt` 宽版 `:144-146`、窄版 `:189-191` 的 `onClearAudio = { vm.clearAudioCache() }` 等三个单项清理入口直接清缓存、无确认；同页「全部清空」「缓存上限」已有确认弹层，口径不一致（台账 L-03，B2a 平板实测音频 306.5MB→11.4MB，检查期历史记录，缓存已清不可恢复）。
+- **方案权衡**：
+  - 方案 A：新增平行确认弹层/自定义底栏 → 不选：与同页「全部清空」既有确认弹层割裂，违背统一复用约定；
+  - 方案 B（选）：与同页「全部清空」统一复用 `TingBiliConfirmDialog`（`destructive = true`，`confirmLabel = "确认清理"`），页面根 `Box(fillMaxSize)` 承载确认浮层；待清项用 `pendingClearName: String?`（`rememberSaveable` 仅存 `CacheClearKind` 枚举名，不存复杂对象，配置变化不崩）；新增 `CacheClearKind { Audio, Image, Subtitle }`、`CacheClearConfirmSpec`、纯函数 `cacheClearConfirmCopy(kind, stats)`（大小格式复用 `formatCacheSize`，字幕含集数，文案说明不影响账号与收藏、下次重新缓存），纯函数文案可单测。
+- **决策与理由**：对齐全站 destructive 确认口径（同页「全部清空」「缓存上限」与 L-02 一致）；所有清理入口（宽/窄/嵌入/横竖屏）共用同一逻辑，不改视觉/尺寸/位置/Token；无新增硬编码颜色/字号；仅前端状态与弹层，清理动作仍只调既有 `vm.clearAudioCache()/clearImageCache()/clearSubtitleCache()`，取消只清状态、零副作用。
+- **改动摘要**：
+  - `StorageSettingsScreen.kt`：新增 `pendingClearName` `rememberSaveable` 与 `CacheClearKind` 枚举、`CacheClearConfirmSpec`、`cacheClearConfirmCopy(kind, stats)`；`StorageClearSection` 三个 `onClearX` 改为 `onRequestClear(CacheClearKind)`；`CacheClearRow` 参数 `onClear`→`onRequestClear`；页面根新增 `Box(fillMaxSize)` 承载 `TingBiliConfirmDialog(destructive = true, confirmLabel = "确认清理")`，确认后仅调对应 `vm.clearAudioCache()`/`clearImageCache()`/`clearSubtitleCache()` 一次，取消只清状态。
+  - 测试：新增 `StorageSettingsScreenTest.kt` 5 例：①点清理只弹确认不调 VM、取消无副作用；②确认音频仅调音频缓存一次；③确认图片仅调图片缓存一次；④确认字幕仅调字幕缓存一次（三个分别只调对应缓存）；`StateRestorationTester` 保存态恢复；`w960dp-h800dp` 宽分支同流程。
+  - 范围核对：不改 `core/data`/`core/media`/`data:bilibili`，无其他文件改动。
+- **完成效果**：存储与缓存页宽/窄/嵌入/横竖屏所有单项「清理」入口（音频/图片/字幕）均先弹对应确认框（标题如「清理音频缓存？」，正文如「将删除约 25.3MB 本地音频缓存，不影响账号与收藏；下次播放会重新缓存。」，按钮「取消」「确认清理」）；取消不改变缓存大小；确认后仅清对应一项缓存并刷新显示；保存态恢复后待确认弹层/状态正常；与同页「全部清空」「缓存上限」弹层口径一致。
+- **验证结果**：
+  - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:mine:testDebugUnitTest` 95 例全过（含新 5 例）；`:app:testDebugUnitTest` 146 例全过；`:feature:mine:lintDebug` 新增 0 / 既有 4（另 1 hint，均既有）；`:app:lintDebug` 新增 0 / 既有 4。
+  - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。平板（宽/嵌入分支）基线总 38.2MB（音频 25.3MB / 图片 12.8MB / 字幕 113KB 约 29 集）：音频/图片/字幕单项「清理」分别弹对应确认框（如「清理音频缓存？」「将删除约 25.3MB 本地音频缓存，不影响账号与收藏；下次播放会重新缓存。」取消/确认清理），取消后大小不变；确认真实清理字幕→字幕 0MB（约 0 集）、总 38.2→38.1MB、音频/图片不变；「全部清空」「共用上限」弹层正常弹出并可取消。手机（紧凑分支）基线总 218.3MB（音频 214.2MB / 图片 3.5MB / 字幕 639KB 约 7 集）：音频/图片/字幕弹确认并取消不变；确认清理字幕→提示「已清理字幕缓存约 7 集」、字幕 0MB（约 0 集）、总 218.3→217.7MB、音频/图片不变；「全部清空」「缓存上限」正常取消；手机 2x 字号（`font_scale=2.0`）确认弹层标题/说明/两按钮可见可点、取消生效后恢复 1.0；手机竖屏（1220×2712）单项清弹确认、取消不清理后恢复横屏。
+  - 迭代：首轮即 PASS（无 FAIL 修复轮）。
+- **副作用与设备恢复**：两部手机/平板字幕缓存真机已清空（可再生，已授权）；测试期间手机曾误触搜索页/竖屏无残留；两机终值 `user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`，均横屏/历史 Tab（手机设置项已恢复 1/1/1.0，实际布局随物理朝向自动旋转）、播放暂停、坨收起；缓存终值：手机 217.7MB（音频 214.2MB / 图片 3.5MB / 字幕 0MB 约 0 集）、平板 38.1MB（音频 25.3MB / 图片 12.8MB / 字幕 0MB 约 0 集）。未提交 Git。
+- **遗留/风险/回滚**：①平板 2x 字号与平板竖屏单项确认未专项验（2x 仅手机覆盖、竖屏仅手机抽查）；②两部字幕缓存真机已清空（可再生，已授权）；③无视觉规范改动（复用既有 `TingBiliConfirmDialog`）。回滚 = revert `StorageSettingsScreen.kt`/`build.gradle.kts` 改动并删除 `StorageSettingsScreenTest.kt` 即恢复改前直接清理行为。
+
 

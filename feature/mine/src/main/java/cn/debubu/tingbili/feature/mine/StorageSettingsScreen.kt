@@ -34,6 +34,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +78,12 @@ fun StorageSettingsScreen(
     val notice by vm.notice.collectAsStateWithLifecycle()
     val showClearAll = vm.showClearAll
     val showLimitSheet = vm.showLimitSheet
+    // 单项清理先记类型（保存枚举名，旋转/保存态恢复不丢），确认后才调对应 VM 清理
+    var pendingClearName by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingClear = pendingClearName?.let { name ->
+        CacheClearKind.entries.firstOrNull { it.name == name }
+    }
+    val onRequestClear: (CacheClearKind) -> Unit = { pendingClearName = it.name }
 
     LaunchedEffect(Unit) { vm.refreshCacheStats() }
     // 一次性提示走全局总线：发消息即可，显示位置/队列由壳层唯一宿主负责
@@ -87,157 +96,199 @@ fun StorageSettingsScreen(
 
     val pageScrollState = rememberScrollState()
     val previewScrollState = rememberScrollState()
-    SettingsSubpageScaffold(
-        currentSection = SettingsSection.STORAGE,
-        onBack = onBack,
-        onOpenSection = onOpenSection,
-    ) { innerPadding ->
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            val wide = isWideSettingsContent(maxWidth, allowsSettingsTextSplit())
-            val onRefresh: () -> Unit = { vm.refreshCacheStats() }
-            if (wide) {
-                // 总览 + 操作（容器 ≥720dp）：左 38% 粘性用量总览卡，右 62% 清理/上限/危险区滚动。
-                val contentWidth = maxWidth.coerceAtMost(SettingsWideContentMaxWidth)
-                val widths = resolvePreviewControlWidths(contentWidth, previewFraction = 0.38f)
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .centeredContentWidth(SettingsWideContentMaxWidth)
-                        .padding(
-                            horizontal = SettingsContentHorizontalPadding,
-                            vertical = 16.dp,
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(SettingsTwoColumnGap),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
+    // 页内确认/选择浮层须与页面内容同根 Box（否则弹层被遮/不显示，与历史页同一约束）
+    Box(modifier = Modifier.fillMaxSize()) {
+        SettingsSubpageScaffold(
+            currentSection = SettingsSection.STORAGE,
+            onBack = onBack,
+            onOpenSection = onOpenSection,
+        ) { innerPadding ->
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                val wide = isWideSettingsContent(maxWidth, allowsSettingsTextSplit())
+                val onRefresh: () -> Unit = { vm.refreshCacheStats() }
+                if (wide) {
+                    // 总览 + 操作（容器 ≥720dp）：左 38% 粘性用量总览卡，右 62% 清理/上限/危险区滚动。
+                    val contentWidth = maxWidth.coerceAtMost(SettingsWideContentMaxWidth)
+                    val widths = resolvePreviewControlWidths(contentWidth, previewFraction = 0.38f)
+                    Row(
                         modifier = Modifier
-                            .width(widths.previewWidth)
-                            .fillMaxHeight()
-                            .verticalScroll(previewScrollState)
-                            .padding(bottom = MiniPlayerClearance),
+                            .fillMaxSize()
+                            .centeredContentWidth(SettingsWideContentMaxWidth)
+                            .padding(
+                                horizontal = SettingsContentHorizontalPadding,
+                                vertical = 16.dp,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(SettingsTwoColumnGap),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        StorageUsageCard(
-                            audioBytes = stats.audioBytes,
-                            imageBytes = stats.imageBytes,
-                            subtitleBytes = stats.subtitleBytes,
-                            cacheMaxMb = cacheMaxMb,
-                            onRefresh = onRefresh,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Column(
+                            modifier = Modifier
+                                .width(widths.previewWidth)
+                                .fillMaxHeight()
+                                .verticalScroll(previewScrollState)
+                                .padding(bottom = MiniPlayerClearance),
+                        ) {
+                            StorageUsageCard(
+                                audioBytes = stats.audioBytes,
+                                imageBytes = stats.imageBytes,
+                                subtitleBytes = stats.subtitleBytes,
+                                cacheMaxMb = cacheMaxMb,
+                                onRefresh = onRefresh,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .width(widths.controlsWidth)
+                                .fillMaxHeight()
+                                .verticalScroll(pageScrollState)
+                                .padding(bottom = MiniPlayerClearance),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            StorageClearSection(
+                                stats = stats,
+                                cacheMaxMb = cacheMaxMb,
+                                onRequestClear = onRequestClear,
+                            )
+                            StorageLimitSection(
+                                cacheMaxMb = cacheMaxMb,
+                                onOpenLimit = { vm.showLimitSheet = true },
+                            )
+                            StorageDangerSection(
+                                onRequestClearAll = { vm.showClearAll = true },
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Text(
+                                text = "清理只删除本地缓存，不影响收藏、历史与账号；缓存上限在重启后生效。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
                     }
+                } else {
                     Column(
                         modifier = Modifier
-                            .width(widths.controlsWidth)
-                            .fillMaxHeight()
+                            .fillMaxSize()
+                            .centeredContentWidth(TingBiliDimens.readingMaxWidth)
                             .verticalScroll(pageScrollState)
-                            .padding(bottom = MiniPlayerClearance),
+                            .padding(bottom = MiniPlayerClearance)
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        Column {
+                            SettingSectionLabel("用量")
+                            StorageUsageCard(
+                                audioBytes = stats.audioBytes,
+                                imageBytes = stats.imageBytes,
+                                subtitleBytes = stats.subtitleBytes,
+                                cacheMaxMb = cacheMaxMb,
+                                onRefresh = onRefresh,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+
                         StorageClearSection(
                             stats = stats,
                             cacheMaxMb = cacheMaxMb,
-                            onClearAudio = { vm.clearAudioCache() },
-                            onClearImage = { vm.clearImageCache() },
-                            onClearSubtitle = { vm.clearSubtitleCache() },
+                            onRequestClear = onRequestClear,
                         )
+
                         StorageLimitSection(
                             cacheMaxMb = cacheMaxMb,
                             onOpenLimit = { vm.showLimitSheet = true },
                         )
+
                         StorageDangerSection(
                             onRequestClearAll = { vm.showClearAll = true },
                             modifier = Modifier.padding(top = 8.dp),
                         )
-                        Text(
-                            text = "清理只删除本地缓存，不影响收藏、历史与账号；缓存上限在重启后生效。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        )
                     }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .centeredContentWidth(TingBiliDimens.readingMaxWidth)
-                        .verticalScroll(pageScrollState)
-                        .padding(bottom = MiniPlayerClearance)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column {
-                        SettingSectionLabel("用量")
-                        StorageUsageCard(
-                            audioBytes = stats.audioBytes,
-                            imageBytes = stats.imageBytes,
-                            subtitleBytes = stats.subtitleBytes,
-                            cacheMaxMb = cacheMaxMb,
-                            onRefresh = onRefresh,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    StorageClearSection(
-                        stats = stats,
-                        cacheMaxMb = cacheMaxMb,
-                        onClearAudio = { vm.clearAudioCache() },
-                        onClearImage = { vm.clearImageCache() },
-                        onClearSubtitle = { vm.clearSubtitleCache() },
-                    )
-
-                    StorageLimitSection(
-                        cacheMaxMb = cacheMaxMb,
-                        onOpenLimit = { vm.showLimitSheet = true },
-                    )
-
-                    StorageDangerSection(
-                        onRequestClearAll = { vm.showClearAll = true },
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
                 }
             }
         }
-    }
 
-    if (showLimitSheet) {
-        CacheLimitSheet(
-            currentMb = cacheMaxMb,
-            onApply = {
-                vm.setCacheMaxMb(it)
-                vm.showLimitSheet = false
-            },
-            onDismiss = { vm.showLimitSheet = false },
-        )
-    }
+        if (showLimitSheet) {
+            CacheLimitSheet(
+                currentMb = cacheMaxMb,
+                onApply = {
+                    vm.setCacheMaxMb(it)
+                    vm.showLimitSheet = false
+                },
+                onDismiss = { vm.showLimitSheet = false },
+            )
+        }
 
-    if (showClearAll) {
-        TingBiliConfirmDialog(
-            title = "全部清空？",
-            text = "将清除音频 + 图片 + 字幕全部缓存，该操作不可撤销。",
-            confirmLabel = "确认清空",
-            destructive = true,
-            onConfirm = {
-                vm.showClearAll = false
-                vm.clearAllCaches()
-            },
-            onDismiss = { vm.showClearAll = false },
-        )
+        if (showClearAll) {
+            TingBiliConfirmDialog(
+                title = "全部清空？",
+                text = "将清除音频 + 图片 + 字幕全部缓存，该操作不可撤销。",
+                confirmLabel = "确认清空",
+                destructive = true,
+                onConfirm = {
+                    vm.showClearAll = false
+                    vm.clearAllCaches()
+                },
+                onDismiss = { vm.showClearAll = false },
+            )
+        }
+
+        if (pendingClear != null) {
+            val copy = cacheClearConfirmCopy(pendingClear, stats)
+            TingBiliConfirmDialog(
+                title = copy.title,
+                text = copy.text,
+                confirmLabel = copy.confirmLabel,
+                destructive = true,
+                onConfirm = {
+                    pendingClearName = null
+                    when (pendingClear) {
+                        CacheClearKind.Audio -> vm.clearAudioCache()
+                        CacheClearKind.Image -> vm.clearImageCache()
+                        CacheClearKind.Subtitle -> vm.clearSubtitleCache()
+                    }
+                },
+                onDismiss = { pendingClearName = null },
+            )
+        }
     }
 }
+
+/** 单项清理的缓存类型（待确认状态按枚举名经 rememberSaveable 保存，转屏/重建可恢复）。 */
+internal enum class CacheClearKind { Audio, Image, Subtitle }
+
+/** 单项清理确认框文案（纯函数，口径与页面现有大小格式一致；确认框统一复用 TingBiliConfirmDialog）。 */
+internal data class CacheClearConfirmSpec(
+    val title: String,
+    val text: String,
+    val confirmLabel: String = "确认清理",
+)
+
+internal fun cacheClearConfirmCopy(kind: CacheClearKind, stats: CacheStats): CacheClearConfirmSpec =
+    when (kind) {
+        CacheClearKind.Audio -> CacheClearConfirmSpec(
+            title = "清理音频缓存？",
+            text = "将删除约 ${formatCacheSize(stats.audioBytes)} 本地音频缓存，不影响账号与收藏；下次播放会重新缓存。",
+        )
+        CacheClearKind.Image -> CacheClearConfirmSpec(
+            title = "清理图片缓存？",
+            text = "将删除约 ${formatCacheSize(stats.imageBytes)} 本地图片缓存，不影响账号与收藏；下次查看会重新缓存。",
+        )
+        CacheClearKind.Subtitle -> CacheClearConfirmSpec(
+            title = "清理字幕缓存？",
+            text = "将删除约 ${formatCacheSize(stats.subtitleBytes)} 本地字幕缓存（约 ${stats.subtitleCount} 集），不影响账号与收藏；下次查看会重新缓存。",
+        )
+    }
 
 @Composable
 private fun StorageClearSection(
     stats: CacheStats,
     cacheMaxMb: Int,
-    onClearAudio: () -> Unit,
-    onClearImage: () -> Unit,
-    onClearSubtitle: () -> Unit,
+    onRequestClear: (CacheClearKind) -> Unit,
 ) {
     Column {
         SettingSectionLabel("分别清理")
@@ -246,21 +297,21 @@ private fun StorageClearSection(
                 title = "音频缓存",
                 desc = "上次播放的音频本地缓存，二次播放秒开且省流量",
                 value = "${formatCacheSize(stats.audioBytes)} / ${cacheMaxMb}MB",
-                onClear = onClearAudio,
+                onRequestClear = { onRequestClear(CacheClearKind.Audio) },
             )
             SettingDivider()
             CacheClearRow(
                 title = "图片缓存",
                 desc = "看过的内容封面都在本地，离线秒显且省流量",
                 value = formatCacheSize(stats.imageBytes),
-                onClear = onClearImage,
+                onRequestClear = { onRequestClear(CacheClearKind.Image) },
             )
             SettingDivider()
             CacheClearRow(
                 title = "字幕缓存",
                 desc = "只留最近 50 集，看过的字幕秒显",
                 value = "${formatCacheSize(stats.subtitleBytes)}（约 ${stats.subtitleCount} 集）",
-                onClear = onClearSubtitle,
+                onRequestClear = { onRequestClear(CacheClearKind.Subtitle) },
             )
         }
     }
@@ -515,7 +566,8 @@ private fun CacheClearRow(
     title: String,
     desc: String,
     value: String,
-    onClear: () -> Unit,
+    /** 点击「清理」只请求确认（不直接清），由页面根部确认弹层落 VM。 */
+    onRequestClear: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -542,7 +594,7 @@ private fun CacheClearRow(
             modifier = Modifier.widthIn(max = 120.dp),
         )
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onClear) { Text("清理") }
+        TextButton(onClick = onRequestClear) { Text("清理") }
     }
 }
 
