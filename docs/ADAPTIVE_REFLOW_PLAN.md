@@ -2640,4 +2640,25 @@
 - **副作用与设备恢复**：终态横屏历史 Tab 已暂停、坨收起，settings 恢复 `user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`。
 - **遗留/风险/回滚**：①稍后再看嵌入页为空数据未测（代码同 BiliHistory 同款 VM 持有 `gridState`+`ensureLoaded`，靠单测覆盖）；②切换账号真机未测（不改登录态；代码已清列表/游标、`gridState.requestScrollToItem(0)` 回顶，并取消/丢弃旧账号在途翻页，单测覆盖）；③切顶层 Tab 再回「我的」时右栏回占位「选择左侧的分类、收藏或登录，内容将在这里显示」、嵌入页未保留（既有行为，单列 P2，不在 L-23 核心范围）；④红米/联想未测；⑤返回后位置可能略上移一行（仍在锚点附近）；⑥无视觉规范改动。回滚 = revert 第一轮 `ensureLoaded()` 门控与页面 `LaunchedEffect(session?.uid)`、第二轮 VM 持有状态/可选 `state` 参数及新增测试即恢复改前返回重拉且回顶行为。
 
+### [2027-01-01] [L-24 B站历史嵌入「定位当前」钮底边被裁：系统安全区叠加 + 默认底边距 12→16dp（两轮修复）] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 更新单测）；门禁实跑（两轮均实跑，以第二轮为准）；android-device-tester（真机第一轮 **`STATUS: DEVICE_FAIL`** → 第二轮复验 **`STATUS: DEVICE_PASS`**，以平板结论为准，详见下）；本条由 UI Design Lead 按 §8/§9 汇总留痕（仅底边留白 12→16dp，无其他视觉规范改动）。
+- **文件**：`core/ui/.../TingBiliLocateCurrentButton.kt`（第一轮：浮层读取 `WindowInsets.navigationBars∪displayCutout` 底部，纯函数 `resolveLocateCurrentBottomPadding`（默认 clearance+12dp+安全区、显式 `bottomPadding` 覆盖默认但仍叠加安全区）与 `effectiveLocateBottomInset`（raw-consumed 下限 0），`BoxWithConstraints` 经 `onConsumedWindowInsetsChanged` 跟踪已消费量；第二轮：`LOCATE_CURRENT_DEFAULT_BOTTOM_MARGIN` 12dp 改为 `TingBiliDimens.space4`（16dp，与 endMargin 同 token、对称留白），`endMargin` 默认值改用同一 token（值不变 16dp），公式变为 `(bottomPadding ?: (MiniPlayerClearance+16dp)) + effectiveSystemBottomInset`）；`TingBiliLocateCurrentButtonTest` 更新为 5 例；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-24 行状态改「已修」）。尺寸/图标/点击/水平位置不变；不补壳 padding（避免与 shellInsets 双倍）。
+- **改造前**：`TingBiliLocateCurrentButton.kt` 浮层默认 bottom = MiniPlayerClearance + 12dp；嵌入壳 `LocalMiniPlayerClearance=0` 时仅剩 12dp；平板实测 bounds [2340,1479][2528,1575] 距屏底 25px 贴底、截图底边似裁（台账 L-24，B4b 平板截图 `b4b-tab-history.png`/`b4b2-tab-hist-locate.png`；功能有效点击可跳当前行）。
+  - 第一轮真机 FAIL 后只读核查：无底部导航/手势条窗口、应用窗口 [0,0][2560,1600]，横屏 bottom inset 实测为 0；代码复核 `MainTabsScaffold.kt:237` 内容 Box 已 `windowInsetsPadding(shellInsets)` 把底部 inset 转实际 padding，NavigationSuiteScaffold 在 NavigationBar 模式消费底部、Rail/Drawer 只消费 Start，故第一轮 consumed 扣减逻辑正确（手机竖屏 effective=0 不双倍）；本机 raw/consumed 均为 0 时第一轮数学上必然不动——根因只剩默认 12dp 过低。
+- **方案权衡**：
+  - 方案 A（第一轮，已证不足）：仅读系统底部安全区并扣减已消费量（`resolveLocateCurrentBottomPadding`+`effectiveLocateBottomInset`）→ 门禁 PASS 但平板真机 bounds 与旧值完全相同未上移（本机 inset=0），不作为最终方案（逻辑保留）；
+  - 方案 B（选，第二轮）：在保留安全区叠加公式上把默认底边距 12dp 提到 `TingBiliDimens.space4` 16dp 与 endMargin 同 token 对称留白 → 平板 inset=0 时 effective=0、底边距 16dp 独立生效；不补壳 padding → 避免与 `shellInsets` 已转实际 padding 双倍叠加。
+- **决策与理由**：安全区口径与壳层一致（内容 Box 已消费的底部 inset 不重复加，未消费部分才叠加）；底边距与右缘同 token 对称（`space4`），不再用孤立 12dp 魔法数；尺寸/图标/点击/水平位置不变，仅底边留白 12→16dp。
+- **改动摘要**：
+  - 第一轮（保留）：`TingBiliLocateCurrentButton.kt` 浮层读 `WindowInsets.navigationBars∪displayCutout` 底部，经 `onConsumedWindowInsetsChanged` 跟踪已消费量，纯函数算 `effectiveLocateBottomInset = max(raw-consumed, 0)`，`resolveLocateCurrentBottomPadding` 默认 clearance+安全区、显式 `bottomPadding` 覆盖默认但仍叠加安全区。
+  - 第二轮：`LOCATE_CURRENT_DEFAULT_BOTTOM_MARGIN` 12dp 改 `TingBiliDimens.space4`（16dp），`endMargin` 默认改同一 token（值仍 16dp）；公式 `(bottomPadding ?: (MiniPlayerClearance+16dp)) + effectiveSystemBottomInset`；不补壳 padding。
+  - 测试：`TingBiliLocateCurrentButtonTest` 更新为 5 例（inset=0 时 16dp 下限与 clearance 叠加、clearance+16+inset、显式覆盖仍叠加 inset、consumed 扣减不为负、负值归零）。
+- **完成效果**：B站历史嵌入首屏定位钮 bounds [2340,1471][2528,1567]，底边严格小于旧 1575、距底 33px（约 16dp）、右缘 2528 不变，截图胶囊完整、底边留白清晰不再贴边裁切；点「定位当前」跳回当前行「Vibe知识大赏｜同一段旋律…」（暂停中）、定位钮消失，功能正常。
+- **验证结果**：
+  - 门禁（已实跑，最终以第二轮为准）：`:app:assembleDebug` PASS（vc36）；`:core:ui:testDebugUnitTest` 67 例（`TingBiliLocateCurrentButtonTest` 5）、`:core:bili-ui:testDebugUnitTest` 8 例、`:feature:favorites:testDebugUnitTest` 33 例、`:app:testDebugUnitTest` 146 例，合计 254 例全过；`core:ui`/`app` lint 新增 0（均为既有）。
+  - 真机：第一轮 **`STATUS: DEVICE_FAIL`**（bounds unchanged，底边仍 1575 未上移）；第二轮 **`STATUS: DEVICE_PASS`**（平板 TB335FC 无线 192.168.66.63:35181，Android 16，vc36 覆盖安装；设备组合沿 L-14/L-16/L-20/L-23：红米离线未测、联想 XT2091-7 签名不匹配未装未测未卸载，结论以平板为准）：B站历史首屏定位钮 [2340,1471][2528,1567]，中段两次 dump 一致，截图胶囊完整底边留白清晰；点定位当前跳回当前行「Vibe知识大赏｜同一段旋律…」暂停中、定位钮消失，功能正常。
+  - 迭代：第一轮门禁 PASS 但真机 FAIL（bounds 不变）→ 只读核查确认本机 raw/consumed inset 均为 0、壳层已消费底部 → 根因收敛为默认 12dp 过低 → 第二轮改 `space4` 16dp → 真机复验 PASS（底边 1575→1567）。
+- **副作用与设备恢复**：收尾横屏历史 Tab 已暂停、坨收起，settings 恢复 `user_rotation=1`/`accelerometer_rotation=1`/`font_scale=1.0`，无残留。
+- **遗留/风险/回滚**：①手机竖屏/横屏未真机双倍悬空复验（靠 consumed 扣减逻辑+单测）；②B站收藏 D2 定位钮因当前项不在列表未触发覆盖（代码共用同一浮层）；③稍后再看空数据未覆盖；④红米/联想未测；⑤无其他视觉规范改动（仅底边留白 12→16dp）。回滚 = revert `TingBiliLocateCurrentButton.kt` 的安全区叠加与 `space4` 底边距改动及 `TingBiliLocateCurrentButtonTest` 更新即恢复改前 12dp 贴底行为。
+
 
