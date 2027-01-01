@@ -74,6 +74,9 @@ internal fun PlayerSupportingPaneLayout(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
+                    // 右栏自身消费 IME（PlayerSidePane 内 playerSidePaneImePadding）：定时自定义弹键盘时
+                    // 右栏停在键盘上方，输入框与「开始定时」可滚可达；左主窗格（含底部辅助栏）不消费 IME、
+                    // 保持原尺寸不缩放（见 playerSafeInsetsPadding）。
                     PlayerSidePane(
                         vm = vm,
                         trackUi = trackUi,

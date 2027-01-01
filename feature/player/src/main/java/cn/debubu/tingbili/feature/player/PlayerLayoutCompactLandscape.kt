@@ -195,7 +195,10 @@ internal fun PlayerCompactLandscapeLayout(
                 Spacer(Modifier.width(gap))
                 // 右栏：单页切换区（歌词/章节/定时/倍速/音质/信息，点底部对应按钮显示哪一页）+ 底部 5 个辅助按钮。
                 // 无收起态（收起=封面展开空页，用户明确不要）。
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                // 右栏整列消费 IME（L-13）：键盘弹起时侧栏（定时自定义输入/「开始定时」）与底部辅助栏
+                // 一起停在键盘上方不被遮挡/顶出；左栏不消费 IME、保持原尺寸不缩放（见 playerSafeInsetsPadding）。
+                // 侧栏容器内层的同一 IME 消费在外层已消费后归零，不会二次叠加。
+                Column(modifier = Modifier.weight(1f).fillMaxHeight().playerSidePaneImePadding()) {
                     PlayerSidePane(
                         vm = vm,
                         trackUi = trackUi,

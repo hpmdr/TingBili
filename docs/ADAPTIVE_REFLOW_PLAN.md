@@ -2472,4 +2472,32 @@
 - **副作用与设备恢复**：两部手机/平板字幕缓存真机已清空（可再生，已授权）；测试期间手机曾误触搜索页/竖屏无残留；两机终值 `user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`，均横屏/历史 Tab（手机设置项已恢复 1/1/1.0，实际布局随物理朝向自动旋转）、播放暂停、坨收起；缓存终值：手机 217.7MB（音频 214.2MB / 图片 3.5MB / 字幕 0MB 约 0 集）、平板 38.1MB（音频 25.3MB / 图片 12.8MB / 字幕 0MB 约 0 集）。未提交 Git。
 - **遗留/风险/回滚**：①平板 2x 字号与平板竖屏单项确认未专项验（2x 仅手机覆盖、竖屏仅手机抽查）；②两部字幕缓存真机已清空（可再生，已授权）；③`pendingClear` 弹层挂在页面 `rememberSaveable`（与同页 VM 中 `showLimitSheet`/`showClearAll` 状态归属不同），带确认弹层跨 600dp/转屏/进程重建恢复未真机专项验（仅 `StateRestorationTester` 同 VM 覆盖）；④无视觉规范改动（复用既有 `TingBiliConfirmDialog`）。回滚 = revert `StorageSettingsScreen.kt`/`build.gradle.kts` 改动并删除 `StorageSettingsScreenTest.kt` 即恢复改前直接清理行为。
 
+### [2027-01-01] [L-13 横屏播放页定时自定义键盘遮挡：侧栏范围消费 IME + 悬浮键盘兜底] compose-ui-dev（实现+留痕）/ 汇总
+- **执行**：compose-ui-dev（实现 + 单测）；android-gate-verifier（门禁）；android-device-tester（真机双机回归）；本条由主智能体汇总留痕（无新增颜色/字号/视觉 Token，UI Design Lead 一致性审校：采纳「侧栏范围消费 IME」方案、左栏不缩放、竖屏弹层不变）。
+- **文件**：`feature/player/src/main/java/cn/debubu/tingbili/feature/player/PlayerComponents.kt`（`playerSafeInsetsPadding` 注释说明不含 IME 及由谁消费 `:107-115`；新增 `playerSidePaneImePadding` 侧栏 IME 单点消费 `:117-132`，`imeInsets` 仅单测注入）、`PlayerSidePane.kt`（抽 `PlayerSidePaneContainer` `:127` 作为侧栏根单点消费 IME；`PlayerSidePaneTimer` 加 `BoxWithConstraints` 取视口高 + `verticalScroll` 滚动容器；新增纯函数 `sleepTimerImeReserveHeight`（视口高 0.5 余量）`:178`、`shouldReserveSleepTimerIme`（仅 inline+customOpen+customFocused+未收起标记）`:194`、`TimerViewportHeightTracker`（视口先缩≥48dp 再升≥48dp 判 docked 键盘收起，重置）`:221`、常量 `DOCKED_VIEWPORT_DELTA_THRESHOLD` `:206`）、`PlayerLayoutCompactLandscape.kt`（H 右栏整列消费 IME `:201`，底部辅助栏随列停在键盘上方）、`PlayerLayoutSupportingPane.kt`（注释说明右栏自身消费 `:77`）、`PlayerSheets.kt`（`SleepTimerSheet` 新增 `inlineImeReserve` / `viewportHeight` / `onDockedKeyboardHide` 参数 `:577-583`；`customFocused` 焦点跟踪、pre-IME Back 只观察置 `dismissedByKeyboardHide`、`pointerInput` 点击清标记、重新聚焦/自定义 chip/关闭自定义清标记；docked 视口回升触发收起标记并滚回顶部 `:595-750`；底部余量 Spacer `:888-889`；移除所有 `WindowInsets.isImeVisible`/ime inset 门控）、`feature/player/build.gradle.kts`（测试依赖）；新增测试 `feature/player/src/test/.../PlayerSidePaneImeTest.kt`（6 例）、`SleepTimerInputTest.kt`（10 例）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-13 行状态改「已修」）。不改 `core/ui`/`core/media`/`core/data`，无其他文件改动。
+- **改造前**：横屏 `CompactLandscape`（H）与 `SupportingPane`（L）布局只用 `playerSafeInsetsPadding()`（只含 systemBars ∪ displayCutout，**不含 IME**），`PlayerSidePane` 无 `imePadding`，仅 S 居中弹层根有 `imePadding`；定时→自定义弹键盘后键盘直接盖住右栏下半，「开始定时」按钮/输入区被遮、面板未上移，双机均不可达（台账 L-13 证据 B3a 双机一致；手机 H 2712×1220、平板 L 2560×1600）。
+- **方案权衡**：
+  - 方案 A1：仅给定时页滚动容器加避让 → 不选：H 档底部辅助栏在同列，仍被键盘盖住，问题未闭环；
+  - 方案 A2：播放页根整页 `imePadding` → 不选：左栏封面/播控随键盘缩放位移，违背「左栏不缩放」的播放页横屏设计口径；
+  - 方案 B：横屏定时改回居中弹层 → 不选：违背 2026-12-27 用户决议「横屏不弹窗、右栏单页切换」；
+  - 方案 A3（选）：**侧栏范围消费 IME**——H 右栏整列（含底部辅助栏）消费、L 右栏自身消费（辅助栏在左主窗格），根不消费、S 弹层不变；左栏完全不受影响。
+  - 悬浮键盘补强：平板搜狗悬浮键盘不报可靠 ime inset / `isImeVisible`，无法靠 `imePadding` 避让 → 采用「自定义输入聚焦即底部留 0.5 视口余量（`sleepTimerImeReserveHeight`）」+「pre-IME Back 只观察置 `dismissedByKeyboardHide` 收起标记，再点/再聚焦恢复」；docked 键盘（手机 H）靠 `imePadding` 收缩视口，另用 `TimerViewportHeightTracker` 视口先缩≥48dp 后回升≥48dp 检测键盘收起 → 余量归零并把滚动滚回顶部，避免收键盘后残留空白。
+- **决策与理由**：不按设备/方向硬编码（只用窗口布局分支 + `BoxWithConstraints` 容器约束 + 视口高度变化信号）；侧栏 IME 单点消费（`playerSidePaneImePadding` + `PlayerSidePaneContainer`）避免内层 `PlayerSidePane` 二次叠加；纯函数（余量比例、是否预留、视口追踪器）可单测；未新增颜色/字号/圆角，不改视觉规范；4 类 `dismissedByKeyboardHide` 重置入口保证「收键盘后再输入」可恢复余量。
+- **改动摘要**：
+  - 页面结构（不改信息架构）：H 右栏整列加 `playerSidePaneImePadding()`；L 右栏 `PlayerSidePaneContainer` 内部消费；`playerSafeInsetsPadding` 明确只管系统栏/cutout，注释写清三档（L/H 侧栏、S 弹层）各自由谁消费 IME。
+  - 定时页：`PlayerSidePaneTimer` 由固定布局改为 `BoxWithConstraints` 取视口高 + `verticalScroll` 滚动容器，内容可随键盘缩高滚动；悬浮键盘模式按视口 0.5 追加底部 Spacer 余量。
+  - 状态：`SleepTimerSheet` 新增 `customFocused` 焦点跟踪、`dismissedByKeyboardHide` 收起标记（pre-IME Back 只观察置位；点击/重新聚焦/切自定义 chip/关闭自定义清位）；移除旧的 `isImeVisible`/ime inset 门控；`onDockedKeyboardHide` 由侧栏回传触发滚动回顶。
+  - 竖屏 S：不经过侧栏，仍在居中弹层（`SheetOverlayHost` 根 `imePadding`），无改动、无多余底部空白（真机抽查确认）。
+  - 未新增颜色/字号/圆角/组件 Token。
+- **完成效果**：手机 H docked 键盘弹起后右栏（含滚动容器）被压缩到键盘上方，「开始定时」滚到底完整可见可点；收键盘后右栏恢复全高、内容自动回顶（无空白无裁切），再点输入框键盘重现余量恢复。平板 L 悬浮键盘：聚焦后出现滚动容器，滚动使「开始定时」停在键盘上方可点；按返回收键盘（pre-IME Back 生效）布局精确回正无额外跳顶；再点输入框恢复可滚；左栏 bounds 不变、左栏辅助栏未被遮；点预设关闭自定义无多余空白。
+- **验证结果**：
+  - 门禁（已实跑）：`:app:assembleDebug` PASS（vc36）；`:feature:player:testDebugUnitTest` 83 例全过（含 `PlayerSidePaneImeTest` 6、`SleepTimerInputTest` 10）；`:app:testDebugUnitTest` 146 例全过；`:feature:player:lintDebug` 新增 0（既有 1 warning `ModifierParameter` `PlayerComponents.kt:850` + 2 hints）；`:app:lintDebug` 新增 0 / 既有 4。
+  - 真机（双机 **`STATUS: DEVICE_PASS`**，vc36 覆盖安装）：红米 duchamp（无线 2712×1220）+ 平板 TB335FC（USB 2560×1600）。
+    - 手机 H（docked）1x：IME `[0,415][2712,1220]`，右栏 ScrollView `[1361,144][2664,271]`，滚到底「开始定时（120 分钟）」`[1800,144][2226,199]` 完整可见可点 → 定时 119:48 → 取消无残留；按返回收键盘后右栏恢复全高 `[1361,144][2664,1076]`、内容自动回顶（睡眠定时/30 分钟可见、无空白无裁切），再点 EditText 键盘重现余量恢复。
+    - 竖屏 S 弹层抽查（1220×2712）：自定义键盘按钮完整、无多余底部空白。
+    - 平板 L（搜狗悬浮键盘 `[1520,828][2560,1452]`）：聚焦后出现 ScrollView，滚 302px 后「开始定时」`[1628,674][2520,770]` 在键盘上方可点 → 定时 119:49 → 取消无残留；按返回收键盘（pre-IME Back 生效）布局精确回正无额外跳顶；再点 EditText 恢复可滚；左栏 bounds 不变、左栏辅助栏未被遮；点预设关闭自定义无多余空白。
+  - 迭代：首轮即 PASS（无 FAIL 修复轮）。
+- **副作用与设备恢复**：两机终态：播放暂停、坨收起、历史 Tab（平板横屏、手机因物理朝向竖屏）、无弹层/键盘/定时残留；`user_rotation=1`、`accelerometer_rotation=1`、`font_scale=1.0`。无数据/收藏/设置残留变更。未提交 Git。
+- **遗留/风险/回滚**：①手机 2x 字号下 docked 视口仅约 79px，「开始定时」被裁约一半且常规滚动手势易被 EditText 吞掉难以到达（记录为后续候选优化，不阻断 1x）；②平板 docked 键盘模式未测（设备当前为悬浮键盘）；③播放中弹键盘、竖屏 2x、暗色主题视觉未专项验；④无视觉规范改动。回滚 = revert 上述 5 个 player 源码文件 + `feature/player/build.gradle.kts` 改动并删除 `PlayerSidePaneImeTest.kt`/`SleepTimerInputTest.kt` 即恢复改前键盘遮挡行为。
+
 

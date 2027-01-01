@@ -2,6 +2,7 @@ package cn.debubu.tingbili.feature.player
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -95,6 +96,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,12 +106,30 @@ import cn.debubu.tingbili.core.ui.theme.TingBiliShapes
 
 /**
  * 播放页统一安全区：系统栏（状态栏/导航栏）+ 横屏挖孔/刘海；不含 IME。
- * 播放页本身无文本输入，键盘由页内弹层根节点自行 imePadding 消费，
- * 避免定时器键盘弹起时底层播放页跟着缩放。
+ * 播放页本身无文本输入，键盘由真正含输入的容器自行消费：侧栏布局（L/H）走
+ * [playerSidePaneImePadding]，S/窄横屏的页内浮层走 SheetOverlayHost 根部 imePadding，
+ * 避免定时器键盘弹起时底层播放页（尤其左栏封面/播控）跟着缩放。
  */
 @Composable
 internal fun Modifier.playerSafeInsetsPadding(): Modifier =
     windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+
+/**
+ * 播放页侧栏 / 右栏 IME 避让（L/H 共用单点）：把键盘 inset 消费在侧栏范围内，
+ * 让含文本输入的侧栏页（「定时 → 自定义」）随键盘缩到键盘上方，输入框与「开始定时」可滚可达
+ * （侧栏页自带 `verticalScroll`，拿到缩小后的可用高即生效）。
+ *
+ * - L Supporting：右栏 [PlayerSidePane] 自身消费（辅助栏在左主窗格，左栏不缩放）；
+ * - H CompactLandscape：右栏整列消费（底部辅助栏与侧栏同列，随列一起停在键盘上方不被遮挡/顶出），
+ *   [PlayerSidePane] 内层同一消费在 inset 已被外层消费后归零，不二次叠加；
+ * - S / 窄横屏：不经过侧栏，输入只在居中浮层，由 SheetOverlayHost 根部 imePadding 消费。
+ *
+ * [imeInsets] 仅用于单测注入（默认系统 IME inset），生产调用不传参。
+ */
+@Composable
+internal fun Modifier.playerSidePaneImePadding(
+    imeInsets: WindowInsets = WindowInsets.ime,
+): Modifier = windowInsetsPadding(imeInsets)
 
 @Composable
 internal fun SkipIcon(
@@ -538,6 +558,12 @@ internal fun SleepTimerSheetSection(
     onDismiss: () -> Unit,
     /** 内嵌右栏页时去掉自带纵向滚动（外层页容器已滚动，避免嵌套） */
     inline: Boolean = false,
+    /** 内嵌右栏页时悬浮 IME 兜底：自定义输入聚焦后内容底部预留的滚动余量（S 弹层默认 0） */
+    inlineImeReserve: Dp = 0.dp,
+    /** 内嵌右栏页滚动视口高度（用于检测 docked 键盘收起；S 弹层不传） */
+    viewportHeight: Dp? = null,
+    /** docked 键盘由视口回升判定为收起时的回调（用于把滚动位置滚回顶部） */
+    onDockedKeyboardHide: () -> Unit = {},
 ) {
     val progUi by vm.progressUi.collectAsStateWithLifecycle()
     SleepTimerSheet(
@@ -552,6 +578,9 @@ internal fun SleepTimerSheetSection(
         onCancel = { vm.cancelSleepTimer() },
         onDismiss = onDismiss,
         inline = inline,
+        inlineImeReserve = inlineImeReserve,
+        viewportHeight = viewportHeight,
+        onDockedKeyboardHide = onDockedKeyboardHide,
     )
 }
 

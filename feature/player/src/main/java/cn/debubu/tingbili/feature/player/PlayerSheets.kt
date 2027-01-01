@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -61,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,7 +73,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
@@ -81,6 +92,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 import cn.debubu.tingbili.core.ui.component.TingBiliMessageBus
@@ -560,6 +572,15 @@ internal fun SleepTimerSheet(
     onDismiss: () -> Unit,
     /** 内嵌右栏页时去掉自带纵向滚动与高度上限（外层页容器负责滚动） */
     inline: Boolean = false,
+    /**
+     * 内嵌右栏页时的悬浮 IME 兜底：自定义输入聚焦后内容底部预留的滚动余量
+     * （见 [sleepTimerImeReserveHeight]）；弹层（S）传默认 0，不占位。
+     */
+    inlineImeReserve: Dp = 0.dp,
+    /** 内嵌右栏页滚动视口高度（null = 不追踪；S 弹层不传）：用于检测 docked 键盘收起 */
+    viewportHeight: Dp? = null,
+    /** docked 键盘由视口回升判定为收起时的回调（用于把滚动位置滚回顶部） */
+    onDockedKeyboardHide: () -> Unit = {},
 ) {
     val running = remainSec != null || endOfChapter
     // 自定义初值：运行中沿用本次设定，否则上次所选、无记忆则 60；钳制到 30~600，不再贴 30 分钟格（45 也能原样回来）
@@ -567,13 +588,47 @@ internal fun SleepTimerSheet(
     val initialMin = (totalMin ?: lastMin).coerceIn(SLEEP_MIN_MIN, SLEEP_MAX_MIN)
     var customText by remember(totalMin, lastMin) { mutableStateOf(initialMin.toString()) }
     var customOpen by remember(totalMin, lastMin) { mutableStateOf(initialMin !in SLEEP_PRESETS) }
+    var customFocused by remember { mutableStateOf(false) }
+    // 键盘已被用户按返回收起（焦点可能仍在输入框）：靠此标记把余量归零；
+    // 再次点击输入框、重新聚焦或关闭/重开自定义后清标记。
+    // 不读取 WindowInsets.ime / isImeVisible 来开关余量：搜狗悬浮键盘下这些信号不可靠。
+    var dismissedByKeyboardHide by remember { mutableStateOf(false) }
+    // 点「自定义」聚焦输入框：用计数触发 LaunchedEffect，保证输入框（FocusRequester）已组合后再请求焦点，
+    // 避免旧写法 scope.launch 抢在重组前导致「FocusRequester is not initialized」而聚焦失败。
+    var focusRequests by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
     var finish by remember(remainSec != null, endOfChapter, finishDefault) {
         mutableStateOf(if (remainSec != null) finishChapter else finishDefault)
     }
     val customError = sleepCustomError(customText)
     val validMin = customText.toIntOrNull()?.takeIf { customError == null }
+    LaunchedEffect(focusRequests) {
+        if (focusRequests > 0) focusRequester.requestFocus()
+    }
+    LaunchedEffect(inline, customOpen) {
+        if (!inline || !customOpen) dismissedByKeyboardHide = false
+    }
+    // docked 键盘收起兜底：手机 H 上 pre-IME Back 收不到，改看滚动视口高度轨迹——
+    // 键盘弹起时 imePadding 压缩视口（显著变小），收起后显著回升 → 置收起标记并滚回顶部。
+    // 悬浮键盘不报 IME inset、视口不变，不会触发；首次取值只记基线也不误触发。
+    val viewportTracker = remember { TimerViewportHeightTracker() }
+    LaunchedEffect(inline, customOpen, viewportHeight) {
+        val height = viewportHeight
+        if (!inline || !customOpen || height == null) {
+            viewportTracker.reset()
+            return@LaunchedEffect
+        }
+        if (viewportTracker.onViewportHeight(height)) {
+            dismissedByKeyboardHide = true
+            onDockedKeyboardHide()
+        }
+    }
+    val reserveActive = shouldReserveSleepTimerIme(
+        inline = inline,
+        customOpen = customOpen,
+        customFocused = customFocused,
+        dismissedByKeyboardHide = dismissedByKeyboardHide,
+    )
     // 页内浮层正文：外壳由 SheetOverlayHost 提供
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             // 宽窗分两栏（同一批组件按宽换高）：左=数字读数+预设，右=自定义+开关+确认；窄窗单列到底
@@ -622,7 +677,8 @@ internal fun SleepTimerSheet(
                                         selected = customActive,
                                         onClick = {
                                             customOpen = true
-                                            scope.launch { focusRequester.requestFocus() }
+                                            dismissedByKeyboardHide = false
+                                            focusRequests++
                                         },
                                         label = {
                                             Text(
@@ -669,7 +725,34 @@ internal fun SleepTimerSheet(
                             onValueChange = { customText = it.filter(Char::isDigit).take(4) },
                             modifier = Modifier
                                 .weight(1f)
-                                .focusRequester(focusRequester),
+                                .focusRequester(focusRequester)
+                                .onFocusChanged {
+                                    customFocused = it.isFocused
+                                    if (it.isFocused) dismissedByKeyboardHide = false
+                                }
+                                // 悬浮键盘不上报 inset：BACK 在 IME 消费前经过 pre-IME 阶段，
+                                // 只做观察不消费，让系统照常收键盘；命中即标记收起，余量立刻归零。
+                                .onPreInterceptKeyBeforeSoftKeyboard { event ->
+                                    if (inline && customOpen && customFocused &&
+                                        event.type == KeyEventType.KeyDown && event.key == Key.Back
+                                    ) {
+                                        dismissedByKeyboardHide = true
+                                    }
+                                    false
+                                }
+                                // 键盘收起后焦点仍在输入框（back 收键盘不清焦点）：再点输入框时清收起标记，
+                                // 让悬浮键盘再次弹出时能恢复兜底余量（只观察按下不消费，不影响文本交互）
+                                .pointerInput(inline) {
+                                    if (!inline) return@pointerInput
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            if (event.type == PointerEventType.Press) {
+                                                dismissedByKeyboardHide = false
+                                            }
+                                        }
+                                    }
+                                },
                             singleLine = true,
                             isError = customError != null,
                             supportingText = {
@@ -798,6 +881,12 @@ internal fun SleepTimerSheet(
                         finishBlock()
                         confirmBlock()
                     }
+                }
+                // 悬浮 IME（如平板搜狗悬浮键盘）不报 WindowInsets.ime，imePadding 拿不到键盘高度：
+                // 键盘确实覆盖时在内容底部预留滚动余量，让输入框与「开始定时」能滚到覆盖式键盘上方；
+                // 收起键盘（系统报不可见 / 按返回收起 / 失焦 / 关闭自定义）立刻归零，不留长期空白。
+                if (reserveActive && inlineImeReserve > 0.dp) {
+                    Spacer(Modifier.height(inlineImeReserve))
                 }
             }
         }
