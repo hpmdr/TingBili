@@ -1,6 +1,7 @@
 ---
 description: 排查内存泄漏、CPU/耗电、掉帧、冷启动、ANR 或 Compose 重组性能时使用；允许真机只读采样与安装/启动测试包，不做 UI 点击；连续采样对比基线，只报指标、瓶颈和最小证据，不改仓库。
 mode: subagent
+model: magpie/opencode-go/muse-ember-1.1
 color: "#00bcd4"
 steps: 40
 permissions:

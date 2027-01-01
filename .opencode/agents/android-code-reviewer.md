@@ -1,6 +1,7 @@
 ---
 description: 提交前或审查 diff/指定模块时使用；按 TingBili 项目约定输出带文件行号的 P0/P1/P2 发现（含 UI 设计规范/留痕检查），只读不改文件，不操作真机。
 mode: subagent
+model: magpie/opencode-go-2/deepseek-v4.1-flash
 color: "#9c27b0"
 steps: 40
 permissions:

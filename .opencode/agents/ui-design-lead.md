@@ -1,6 +1,7 @@
 ---
 description: 全站 UI 设计负责人（Design Lead）：统一 28 页视觉与 Material 3 / Adaptive 设计规范、逐页设计蓝图、设计决策留痕与实现后设计审查；只读源码、只写 docs，不改业务代码。需要新页面/改版设计、整体 UI 审计、设计规范或视觉验收时使用。
 mode: subagent
+model: magpie/opencode-go/muse-ember-1.1
 color: "#e91e63"
 steps: 50
 permissions:

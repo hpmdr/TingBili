@@ -1,6 +1,7 @@
 ---
 description: 实现或修改 Room/DataStore、播放服务、BiliRepository/鉴权/字幕等数据与播放逻辑时使用；只改对应模块并补单测，不改 UI 与设计规范文档。
 mode: subagent
+model: magpie/opencode-go/muse-ember-1.1
 color: "#2196f3"
 steps: 60
 permissions:

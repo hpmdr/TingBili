@@ -1,6 +1,7 @@
 ---
 description: 实现或修改 Compose UI、自适应布局、Edge-to-Edge、主题与无障碍时使用；在 ui-design-lead 设计规范下执行实现，只改 app 壳、core:ui、core:bili-ui、feature UI 和必要文档，不碰数据/播放/网络层与设计规范文档。
 mode: subagent
+model: magpie/opencode-go/muse-ember-1.1
 color: "#4caf50"
 steps: 60
 permissions:
