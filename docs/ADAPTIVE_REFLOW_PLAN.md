@@ -2745,5 +2745,23 @@
 - **副作用与设备恢复**：纯文档，无设备/数据写入。
 - **遗留/风险/回滚**：无遗留代码风险；如产品后续改判选项 B，须同步改 `closeSearch` 语义与上述单测预期。回滚 = revert 本条两处 docs 改动即恢复 L-18「P2 待裁决」状态，无代码回滚。
 
+### [2027-01-02] [L-27 B站收藏 3 级逐级返回判设计关单（用户拍板选项 A，纯文档，无代码改动）] UI Design Lead（汇总留痕）
+- **执行**：UI Design Lead（纯文档关单）；依据为代码复核，本条不冒充门禁结论、亦不冒充真机结论（本次未跑门禁、未真机；手机离线未复验，本次为口径定稿）。
+- **文件**：`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-27 状态由「P2 待核对」改「不修（判设计：3级逐级返回为定稿口径，2027-01-02 用户拍板；留痕见 docs/ADAPTIVE_REFLOW_PLAN.md §9）」）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加本条）。无业务代码/资源/Gradle/测试改动，未碰 `.opencode/agents/orchestrator.md`。
+- **改造前**：L-27「手机 B站收藏 D1→详情 back 链深度 3 级才回 D0（详情→列表→D1→D0），与两级预期多 1 级」待核对（B5 手机实测落点，截图 `b5_phone_back1_list.png`、`b5_phone_back2_d0.png`，台账证据列保留）。
+- **方案权衡**：
+  - 选项 A（选，保持现状）：保持 3 级逐级返回（D0→D1 `BiliFavorites`→D2 收藏夹列表→`VideoDetail`，back 逐级回：视频详情→列表→D1→D0），不改路由与栈形；
+  - 选项 B（不选）：`VideoDetail` back 跳过 D2 直回 D1 —— `VideoDetailRoute` 为共享路由、多入口共用，改其返回落点影响面大，不采用；
+  - 选项 C（不选，本项不处理）：与 L-25 统一嵌入模型一并讨论（独立入口/嵌入分流口径），另行定夺，不属本项关单范围。
+- **决策与理由**：2027-01-02 用户拍板选项 A。逐级弹出为设计内行为：`app/.../navigation/AppNavHost.kt:320` `onFolderClick` 以普通 `navigate(BiliFavDetailRoute)` 压栈、`:346` D2 的 `onVideoClick` 以普通 `navigate(VideoDetailRoute)` 压栈，三层均为普通压栈；`openLeftDestinationEmbedded`（`:572-602`，`popUpTo` 在 `:590`）仅在左栏主级目的地替换时收敛栈形，子级详情不合并栈，故 back 逐级弹出是既有导航模型必然结果，不作缺陷处理。
+- **改动摘要**：仅 docs——台账 L-27 状态按上口径关单，本条 §9 留痕；无布局/组件/Token/状态/导航变更，竖屏无改动。
+- **完成效果**：台账 L-27 改「不修（判设计…）」，3 级逐级返回成为定稿口径，后续同链多 1 级返回不再按缺陷处理。
+- **验证结果**：
+  - 门禁/真机：本次无代码改动，未跑全量门禁（`assembleDebug`/`lintDebug`/`perfDebug` 未跑）、未做真机验证（手机离线未复验），不以此冒充门禁或 DEVICE 结论；本次为口径定稿，依据为上述代码复核。
+  - 静态复核：`AppNavHost.kt:320`（D1→D2 普通压栈）、`:346`（D2→`VideoDetail` 普通压栈）、`:572-602`（`openLeftDestinationEmbedded` 仅主级替换 `popUpTo` 收敛，子级详情不合并栈），与逐级返回口径一致。
+  - 迭代：无代码迭代。
+- **副作用与设备恢复**：纯文档，无设备/数据写入。
+- **遗留/风险/回滚**：如后续改判选项 B 或 C，须同步路由测试（`NavigationTest`）与返回层级验证（逐级落点控件树确认），并重新评估共享 `VideoDetailRoute` 多入口影响面；C 与 L-25 统一嵌入模型另行讨论。回滚 = revert 本条两处 docs 改动即恢复 L-27「P2 待核对」状态，无代码回滚。
+
 
 

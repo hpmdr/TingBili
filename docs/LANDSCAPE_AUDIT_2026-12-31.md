@@ -41,7 +41,7 @@
 | L-24 | B站历史嵌入首屏右下「定位当前」钮底边部分被裁切（bounds [2340,1479][2528,1575] 靠底边），功能有效点击可跳当前行 | B4b平板截图 `b4b-tab-history.png`/`b4b2-tab-hist-locate.png` | 已修（2027-01-01；平板单机复验，红米离线未测；留痕见 docs/ADAPTIVE_REFLOW_PLAN.md §9） |
 | L-25 | 独立入口不可达（限定结论）：双机「收藏」Tab卡片与「我的」四宫格均只落「我的」域嵌入D1/D2，未见 BiliFavorites/BiliHistory/BiliToview 独立 List-Detail/网格直达；源码有独立分支（AppNavHost.kt:293/316） | B4a/B4b双机实测入口落点 | 待定性（入口设计vs死分支） |
 | L-26 | 已登录态无登录表单入口（双机）：账号头点按无反应复现（见 L-04）、左栏无独立「登录」行、其他设置→备份与恢复页仅备份文件导出/导入无表单；扫码/短信/密码/Cookie/极验均未覆盖，需授权登出或未登录设备另测 | B5 双机证据链：手机 `b5_phone_*.png`、平板 `b5_tab_*.png`；全程未登出未输入 | 待定性（入口设计）/未覆盖 |
-| L-27 | 手机 B站收藏 D1→详情 back 链深度 3 级才回 D0（详情→列表→D1→D0），与两级预期多 1 级 | B5 手机实测落点，截图 `b5_phone_back1_list.png`、`b5_phone_back2_d0.png` | P2 待核对 |
+| L-27 | 手机 B站收藏 D1→详情 back 链深度 3 级才回 D0（详情→列表→D1→D0），与两级预期多 1 级 | B5 手机实测落点，截图 `b5_phone_back1_list.png`、`b5_phone_back2_d0.png` | 不修（判设计：3级逐级返回为定稿口径，2027-01-02 用户拍板；留痕见 docs/ADAPTIVE_REFLOW_PLAN.md §9） |
 
 ### 待裁决（行为与蓝图字面不符，先记录不判 FAIL）
 
