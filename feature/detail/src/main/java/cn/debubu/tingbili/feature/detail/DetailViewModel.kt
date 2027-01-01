@@ -27,6 +27,7 @@ import cn.debubu.tingbili.data.bilibili.dto.toTracks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -116,6 +117,9 @@ class DetailViewModel @Inject constructor(
         private set
     var showCommentsMenu by mutableStateOf(false)
     var showCancelFavorite by mutableStateOf(false)
+
+    /** 未收藏时短点「收藏BV」的确认弹层（L-14：确认前不落库，取消不改状态） */
+    var showFavoriteConfirm by mutableStateOf(false)
     var pickerSelectedTrackKeys by mutableStateOf<Set<String>>(emptySet())
     var pickerSelectedFolderIds by mutableStateOf<Set<Long>>(emptySet())
     var pickerShowCreate by mutableStateOf(false)
@@ -263,6 +267,7 @@ class DetailViewModel @Inject constructor(
      * 再强制联网刷新替换成完整数据；未收藏走原来的在线加载。
      */
     fun load() {
+        resetFavoriteDialogs()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val cached = favoritesRepository.observeBvFavorite(bvid).first()
@@ -283,8 +288,15 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    /** 收藏确认/取消确认弹层状态在重新加载/刷新时统一收口，避免旧弹框跨状态复现。 */
+    private fun resetFavoriteDialogs() {
+        showFavoriteConfirm = false
+        showCancelFavorite = false
+    }
+
     /** 菜单「刷新」/横幅重试：已有内容不整页转圈，只顶部进度 + 失败横幅 */
     fun refresh() {
+        resetFavoriteDialogs()
         if (_refreshing.value) return
         if (_state.value !is DetailUiState.Success) {
             load()
@@ -319,12 +331,17 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    /** 菜单/收藏按钮确认后取消收藏：删缓存行与分P，成功回调（由 UI 返回上一页） */
-    fun removeFavorite(onDone: () -> Unit) {
+    /** 菜单/收藏按钮确认后取消收藏：删缓存行与分P，就地更新为未收藏态，不退出详情页（L-14） */
+    fun removeFavorite() {
         viewModelScope.launch {
-            runCatching { favoritesRepository.removeBvFavorite(bvid) }
-                .onSuccess { onDone() }
-                .onFailure { _message.value = it.message ?: "取消收藏失败" }
+            try {
+                favoritesRepository.removeBvFavorite(bvid)
+                _message.value = "已取消 BV 收藏"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _message.value = "取消收藏失败"
+            }
         }
     }
 
@@ -389,19 +406,29 @@ class DetailViewModel @Inject constructor(
         _message.value = null
     }
 
-    fun toggleFavorite() {
+    /**
+     * 短点「收藏BV」（L-14）：未收藏只弹确认弹层、确认后才落库；已收藏仍弹取消确认（确认后移除不退页）。
+     */
+    fun onFavoriteShortPress() {
+        if (_isFavorited.value) showCancelFavorite = true else showFavoriteConfirm = true
+    }
+
+    /** 收藏确认弹层点「收藏」：落库整本 BV 一次（取消弹层只关状态、不调用本方法）。 */
+    fun confirmFavorite() {
+        showFavoriteConfirm = false
+        val current = state.value as? DetailUiState.Success ?: run {
+            _message.value = "视频信息尚未加载"
+            return
+        }
         viewModelScope.launch {
-            if (_isFavorited.value) {
-                favoritesRepository.removeBvFavorite(bvid)
-                _message.value = "已取消 BV 收藏"
-                return@launch
+            try {
+                favoritesRepository.addBvFavorite(current.video.toFavoriteSnapshot())
+                _message.value = "已收藏整本 BV"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _message.value = "收藏失败"
             }
-            val current = state.value as? DetailUiState.Success ?: run {
-                _message.value = "视频信息尚未加载"
-                return@launch
-            }
-            favoritesRepository.addBvFavorite(current.video.toFavoriteSnapshot())
-            _message.value = "已收藏整本 BV"
         }
     }
 

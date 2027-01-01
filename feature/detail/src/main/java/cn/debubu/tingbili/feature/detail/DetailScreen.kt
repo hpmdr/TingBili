@@ -73,6 +73,7 @@ fun DetailScreen(
     val showFolderPicker = viewModel.showFolderPicker
     val showCommentsMenu = viewModel.showCommentsMenu
     val showCancelFavorite = viewModel.showCancelFavorite
+    val showFavoriteConfirm = viewModel.showFavoriteConfirm
     val context = LocalContext.current
 
     // 窗口/容器尺寸单点由壳层 LocalWindowLayout 下发：视频详情按 §7-3 始终可双栏（H 2x 也保留，
@@ -240,10 +241,8 @@ fun DetailScreen(
                             onPlayNavigate()
                         },
                         onRetryRefresh = { viewModel.refresh() },
-                        // 已收藏时收藏按钮也走确认取消，避免误触直接删整本缓存
-                        onToggleFavorite = {
-                            if (isFavorited) viewModel.showCancelFavorite = true else viewModel.toggleFavorite()
-                        },
+                        // 短点（未收藏）先弹确认、确认后才落库；已收藏仍走确认取消，避免误触删整本缓存
+                        onToggleFavorite = { viewModel.onFavoriteShortPress() },
                         onLongPressFavorite = { viewModel.openFolderPicker(s.tracks) },
                         onPlayPage = { idx -> viewModel.play(s.tracks, idx); onPlayNavigate() },
                         onLocateCurrent = { scrollFocusIntoView() },
@@ -254,6 +253,16 @@ fun DetailScreen(
     }
 
     val current = state as? DetailUiState.Success
+    if (showFavoriteConfirm && current != null) {
+        TingBiliConfirmDialog(
+            title = "收藏整本 BV？",
+            text = "将「${current.video.title}」全部 ${current.tracks.size} 个 P 收藏到收藏页；" +
+                "按分P加入收藏夹请长按按钮。",
+            confirmLabel = "收藏",
+            onConfirm = { viewModel.confirmFavorite() },
+            onDismiss = { viewModel.showFavoriteConfirm = false },
+        )
+    }
     if (showCancelFavorite) {
         TingBiliConfirmDialog(
             title = "取消 BV 收藏？",
@@ -262,7 +271,8 @@ fun DetailScreen(
             destructive = true,
             onConfirm = {
                 viewModel.showCancelFavorite = false
-                viewModel.removeFavorite(onBack)
+                // 确认后仅移除收藏并就地更新状态，不再退页（L-14）
+                viewModel.removeFavorite()
             },
             onDismiss = { viewModel.showCancelFavorite = false },
         )

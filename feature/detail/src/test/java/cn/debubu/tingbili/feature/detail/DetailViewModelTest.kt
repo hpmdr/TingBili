@@ -41,6 +41,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,6 +134,16 @@ class DetailViewModelTest {
         class FakeFavoritesRepository : cn.debubu.tingbili.core.data.repository.FavoritesRepository {
             val folders = mutableMapOf<Long, cn.debubu.tingbili.core.data.db.FavoriteFolderEntity>()
             val tracks = mutableMapOf<Long, List<cn.debubu.tingbili.core.data.db.FavoriteTrackEntity>>()
+            private val favoritedBvids = MutableStateFlow<Set<String>>(emptySet())
+            var addBvCalls = 0
+            var removeBvCalls = 0
+            var addBvFailure: Throwable? = null
+            var removeBvFailure: Throwable? = null
+            var lastAddedSnapshot: cn.debubu.tingbili.core.data.model.BvFavoriteSnapshot? = null
+
+            fun markFavorited(bvid: String) {
+                favoritedBvids.value = favoritedBvids.value + bvid
+            }
     
             override fun observeFolderSummaries(): Flow<List<cn.debubu.tingbili.core.data.db.FavoriteFolderSummary>> = flowOf(emptyList())
             override fun observeFolders(): Flow<List<cn.debubu.tingbili.core.data.db.FavoriteFolderEntity>> = flowOf(folders.values.toList())
@@ -145,7 +156,8 @@ class DetailViewModelTest {
             override fun observeBvPages(bvid: String): Flow<List<cn.debubu.tingbili.core.data.db.BvFavoritePageEntity>> = flowOf(emptyList())
             override fun observeFolderIdsContaining(bvid: String, cid: Long): Flow<Set<Long>> = flowOf(emptySet())
             override fun observeTrackInFolder(folderId: Long, bvid: String, cid: Long): Flow<Boolean> = flowOf(false)
-            override fun observeIsBvFavorited(bvid: String): Flow<Boolean> = flowOf(false)
+            override fun observeIsBvFavorited(bvid: String): Flow<Boolean> =
+                favoritedBvids.map { bvid in it }
             override suspend fun ensureDefaultFolder(): Long = 1L
             override suspend fun createFolder(name: String): Long = 2L
             override suspend fun renameFolder(id: Long, name: String) {}
@@ -160,8 +172,17 @@ class DetailViewModelTest {
             override suspend fun removeTrack(folderId: Long, bvid: String, cid: Long) {}
             override suspend fun toggleDefaultTrack(track: Track): Boolean = true
             override suspend fun toggleTrackInFolder(folderId: Long, track: Track): Boolean = true
-            override suspend fun addBvFavorite(snapshot: cn.debubu.tingbili.core.data.model.BvFavoriteSnapshot) {}
-            override suspend fun removeBvFavorite(bvid: String) {}
+            override suspend fun addBvFavorite(snapshot: cn.debubu.tingbili.core.data.model.BvFavoriteSnapshot) {
+                addBvCalls++
+                addBvFailure?.let { throw it }
+                lastAddedSnapshot = snapshot
+                favoritedBvids.value = favoritedBvids.value + snapshot.bvid
+            }
+            override suspend fun removeBvFavorite(bvid: String) {
+                removeBvCalls++
+                removeBvFailure?.let { throw it }
+                favoritedBvids.value = favoritedBvids.value - bvid
+            }
             override suspend fun refreshBvFavorite(snapshot: cn.debubu.tingbili.core.data.model.BvFavoriteSnapshot) {}
             override suspend fun hasAnyFavorite(): Boolean = false
         }
@@ -409,6 +430,144 @@ class DetailViewModelTest {
         assertEquals(1, vm.historyPoint.value?.index)
         assertEquals(2_000L, vm.historyPoint.value?.positionMs)
         collectJob.cancel()
+    }
+
+    // ---- L-14：收藏BV 短点确认 / 取消收藏不退页 ----
+
+    @Test
+    fun `short press on unfavorited only opens confirm and cancel does not add`() = runTest(dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
+
+        vm.onFavoriteShortPress()
+        assertTrue(vm.showFavoriteConfirm)
+        assertFalse(vm.showCancelFavorite)
+        assertEquals(0, fakeFavorites.addBvCalls)
+        assertEquals(0, fakeFavorites.removeBvCalls)
+        assertFalse(vm.isFavorited.value)
+
+        // 取消弹层：只关确认状态，不改已收藏状态、不落库
+        vm.showFavoriteConfirm = false
+        advanceUntilIdle()
+        assertEquals(0, fakeFavorites.addBvCalls)
+        assertFalse(vm.isFavorited.value)
+    }
+
+    @Test
+    fun `confirming favorite adds BV once and updates favorited state`() = runTest(dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
+
+        vm.onFavoriteShortPress()
+        assertEquals(0, fakeFavorites.addBvCalls)
+        vm.confirmFavorite()
+        advanceUntilIdle()
+
+        assertEquals(1, fakeFavorites.addBvCalls)
+        assertEquals("BV1", fakeFavorites.lastAddedSnapshot?.bvid)
+        assertFalse(vm.showFavoriteConfirm)
+        assertTrue(vm.isFavorited.value)
+        assertEquals("已收藏整本 BV", vm.message.value)
+    }
+
+    @Test
+    fun `short press on favorited only opens cancel and confirm removes once without exit`() = runTest(dispatcher) {
+        fakeFavorites.markFavorited("BV1")
+        val vm = vm()
+        advanceUntilIdle()
+        assertTrue(vm.isFavorited.value)
+
+        // 已收藏短点：仍先弹取消确认，不直接移除
+        vm.onFavoriteShortPress()
+        assertTrue(vm.showCancelFavorite)
+        assertFalse(vm.showFavoriteConfirm)
+        assertEquals(0, fakeFavorites.removeBvCalls)
+
+        // 取消确认：不改状态
+        vm.showCancelFavorite = false
+        advanceUntilIdle()
+        assertEquals(0, fakeFavorites.removeBvCalls)
+        assertTrue(vm.isFavorited.value)
+
+        // 确认取消：移除恰好一次；removeFavorite 无退页回调（不触发 onBack），状态就地变未收藏
+        vm.onFavoriteShortPress()
+        vm.showCancelFavorite = false
+        vm.removeFavorite()
+        advanceUntilIdle()
+        assertEquals(1, fakeFavorites.removeBvCalls)
+        assertFalse(vm.isFavorited.value)
+        assertEquals("已取消 BV 收藏", vm.message.value)
+    }
+
+    @Test
+    fun `confirm favorite failure keeps unfavorited and shows fixed message`() = runTest(dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
+        fakeFavorites.addBvFailure = IllegalStateException("SQLiteException: disk full")
+
+        vm.onFavoriteShortPress()
+        vm.confirmFavorite()
+        advanceUntilIdle()
+
+        assertFalse(vm.isFavorited.value)
+        assertEquals("收藏失败", vm.message.value)
+    }
+
+    @Test
+    fun `remove favorite failure keeps favorited and shows fixed message`() = runTest(dispatcher) {
+        fakeFavorites.markFavorited("BV1")
+        val vm = vm()
+        advanceUntilIdle()
+        fakeFavorites.removeBvFailure = IllegalStateException("SQLiteException: database locked")
+
+        vm.removeFavorite()
+        advanceUntilIdle()
+
+        assertEquals(1, fakeFavorites.removeBvCalls)
+        assertTrue(vm.isFavorited.value)
+        assertEquals("取消收藏失败", vm.message.value)
+    }
+
+    @Test
+    fun `cancellation from favorite writes is rethrown without failure message`() = runTest(dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
+
+        vm.onFavoriteShortPress()
+        fakeFavorites.addBvFailure = kotlinx.coroutines.CancellationException("cancelled")
+        vm.confirmFavorite()
+        advanceUntilIdle()
+        assertNull(vm.message.value)
+        assertFalse(vm.isFavorited.value)
+
+        fakeFavorites.markFavorited("BV1")
+        advanceUntilIdle()
+        assertTrue(vm.isFavorited.value)
+        fakeFavorites.removeBvFailure = kotlinx.coroutines.CancellationException("cancelled")
+        vm.removeFavorite()
+        advanceUntilIdle()
+        assertNull(vm.message.value)
+        assertTrue(vm.isFavorited.value)
+    }
+
+    @Test
+    fun `load and refresh clear favorite dialog flags`() = runTest(dispatcher) {
+        val vm = vm()
+        advanceUntilIdle()
+
+        vm.showFavoriteConfirm = true
+        vm.showCancelFavorite = true
+        vm.load()
+        assertFalse(vm.showFavoriteConfirm)
+        assertFalse(vm.showCancelFavorite)
+        advanceUntilIdle()
+
+        vm.showFavoriteConfirm = true
+        vm.showCancelFavorite = true
+        vm.refresh()
+        assertFalse(vm.showFavoriteConfirm)
+        assertFalse(vm.showCancelFavorite)
+        advanceUntilIdle()
     }
 
     private fun successTracksCount(s: DetailUiState.Success): Int = s.tracks.size
