@@ -2763,5 +2763,22 @@
 - **副作用与设备恢复**：纯文档，无设备/数据写入。
 - **遗留/风险/回滚**：如后续改判选项 B 或 C，须同步路由测试（`NavigationTest`）与返回层级验证（逐级落点控件树确认），并重新评估共享 `VideoDetailRoute` 多入口影响面；C 与 L-25 统一嵌入模型另行讨论。回滚 = revert 本条两处 docs 改动即恢复 L-27「P2 待核对」状态，无代码回滚。
 
+### [2027-01-02] [L-19 评论计数不一致：右栏改用预览同源计数（用户拍板选项 A）] compose-ui-dev（实现）/ gate-verifier（门禁）/ android-device-tester（真机）/ UI Design Lead（汇总留痕）
+- **执行**：compose-ui-dev（实现，含提交前审查小修 + 新增单测）；门禁实跑（最终版重跑）；android-device-tester 真机初版复验 + 最终版复验均 **`STATUS: DEVICE_PASS`**（结论以平板最终版为准，详见下）；本条由 UI Design Lead 按 §8/§9 汇总留痕（无视觉规范改动）。
+- **文件**：`feature/detail/.../CommentPanes.kt:274-284`（新增纯函数 `resolveThreadHeaderCount(root,pageTotal)`，最终版取大兜底 `max(rootCount,pageTotal)`；提交前审查小修去掉冗余 `?.`，KDoc 注明同源优先但不小于实际可加载数）、`:317/:360-361`（楼中楼头部改用 `headerCount`）；新增 `CommentThreadHeaderCountTest` 3 例；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-19 行状态改「已修」）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加本条）。DTO、预览盒、`CommentViewModel`/`CommentRepliesViewModel` 的 `replies`/`total`/`isEnd` 分页语义均未动，不为计数额外发请求。
+- **改造前**：台账 L-19「预览 264 vs 右栏 247；短线预览 12 vs 右栏 11」P2 待核对口径（B3b 双机/双线程实测，证据列保留）。取证（平板 List-Detail 同一视频热门 446 条）：预览 X vs 右栏 Y 为 7/7、1/1、4/3、54/44、30/26，恒 X≥Y、无 Y>X，差值随量变大。根因是两接口口径不同：预览取主列表根评论 count/rcount（`ReplyDto.replyCount`），右栏取回复接口 `page.total`/`count`，只计实际可拉回复。
+- **方案权衡**：
+  - 方案 A（不选，保持现状口径）：右栏继续用回复接口 `page.total`/`count` 显示计数 → 与预览根计数恒不一致且随量差值变大，不解决 L-19；
+  - 方案 B（用户拍板选项 A，选，最终版小修订正）：右栏改用预览同源方向计数，最终公式为取大兜底 `max(rootCount,pageTotal)`（root 为 0/null 仍取 `pageTotal`、双 0 为 0；KDoc 注明同源优先但不小于实际可加载数）→ 头部计数不小于实际可加载数且向预览同源取值，且不改分页语义、不额外发请求。
+- **决策与理由**：2027-01-02 用户拍板选项 A，最终版按提交前审查小修订正为取大兜底口径。公式 `max(rootCount,pageTotal)`：预览同源计数为优先取值方向，但结果不小于实际可加载数；root 为 0/null 时仍取 `pageTotal`，避免根计数 0 无法区分真 0 与详情 root 未带字段导致的丢数，双 0 为 0。宽窗右栏/楼中楼/窄窗单列楼中楼页共用 `CommentThreadContent` 同口径，故一处接线三处一致。
+- **改动摘要**：`resolveThreadHeaderCount(root,pageTotal)`（`:274-284`，最终版公式 `max(rootCount,pageTotal)`，KDoc 注明同源优先但不小于实际可加载数；提交前审查小修去掉冗余 `?.`）+ 楼中楼头部改用 `headerCount`（`:317/:360-361`）；`CommentThreadHeaderCountTest` 3 例（含 54/44 取 54、反向用例 root30/page44→44、0/null 取 `pageTotal`、双 0 为 0；删除原自证式「分页不回退」例，类注释说明分页不回退由纯函数不写回参保证，VM 赋值经既有夹具低成本不可达）。无布局/组件/Token/视觉规范变更，仅头部计数取值口径变化。
+- **完成效果**：平板复验预览/右栏一致——夕阳微醺了夏风 4/4（旧 3）、是小怡吖0410 54/54（旧 44）、蜃南思 30/30（旧 26）、渐渐开始躺平 1/1；54 条右栏上拉到「没有更多评论了」无加载失败；竖屏 1600×2560 抽查蜃南思详情头 30 条一致（截图 `l19_portrait_30.png`）。
+- **验证结果**：
+  - 门禁（实跑，最终版重跑）：`assembleDebug` PASS（vc36）；`feature:detail` 42 例（含新 3 例）、`app` 146 例，合计 188 全过；`feature:detail` lint 新增 0（既有 1 hint）、`app` 既有 4。
+  - 真机：**`STATUS: DEVICE_PASS`**（平板 TB335FC 无线 192.168.66.63:35181，Android 16，vc36 覆盖安装；红米离线未测，结论以平板为准）：上述四条预览/右栏计数一致，54 条上拉至「没有更多评论了」无加载失败，竖屏抽查一致。最终版（取大兜底）平板复验 **`STATUS: DEVICE_PASS`**：54/54、4/4 一致、加载到底无失败、收尾 `1/1/1.0`，进度推进副作用已登记（见副作用项）。
+  - 迭代：提交前审查小修——计数口径由「root 优先」改为取大兜底 `max(rootCount,pageTotal)`（KDoc 注明同源优先但不小于实际可加载数；去掉冗余 `?.`）；测试新增反向用例（root30/page44→44 等）并删除原自证式不回退例（类注释说明见改动摘要）→ 重跑门禁 detail 42 + app 146 = 188、lint 新增 0 → 平板最终版复验 DEVICE_PASS。
+- **副作用与设备恢复**：收尾横屏历史 Tab 已暂停、坨收起，settings 恢复 `1/1/1.0`。副作用如实登记：进详情使该 BV 进度推进至 P14 1:33（已暂停）；一次自底部上拉触发桌面（非崩溃），已重开验完。
+- **遗留/风险/回滚**：①个别评论详情 root count/rcount 与主列表若仍不一致（本次按 detail root 同口径实现），需再议是否在宽窗保留选中根计数传递；②红米未测；③无视觉规范改动。回滚 = revert `CommentPanes.kt` 的 `resolveThreadHeaderCount`/`headerCount` 接线及 `CommentThreadHeaderCountTest` 即恢复右栏按 `page.total`/`count` 显示的旧口径（分页语义未动，无需回滚 VM）。
+
 
 

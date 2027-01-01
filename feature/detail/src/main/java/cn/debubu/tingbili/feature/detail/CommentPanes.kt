@@ -271,6 +271,22 @@ internal fun CommentThreadContent(
     }
 }
 
+/**
+ * 楼中楼头部「相关回复共 X 条」的计数口径（L-19）：取大值兜底。
+ * 根评论 [BiliComment.replyCount] 与主列表预览盒「共 X 条回复」同源
+ * （主列表根评论 count/rcount 口径），故同源优先、使左右一致；
+ * 但若详情 root 的 count/rcount 陈旧或偏小而 [pageTotal]（回复接口 `page.count`，
+ * 即 VM 的 `total`）更大，头部不能小于实际可加载条数，故返回两者最大值；
+ * 根计数为 0/缺失（root 为 null 或未带 count/rcount）视为无、自然落到 pageTotal，
+ * 两者皆无时返回 0，头部沿用既有「相关回复」无数字文案。
+ * 本函数只派生显示值，不回写 VM 的 page 数据：回复列表与 `end` 仍由接口 page 驱动。
+ */
+internal fun resolveThreadHeaderCount(root: BiliComment?, pageTotal: Int): Int {
+    val rootCount = if (root == null) 0 else root.replyCount.takeIf { it > 0 } ?: 0
+    val safePageTotal = pageTotal.takeIf { it > 0 } ?: 0
+    return maxOf(rootCount, safePageTotal)
+}
+
 @Composable
 private fun CommentThreadList(
     root: BiliComment,
@@ -301,6 +317,8 @@ private fun CommentThreadList(
     } else {
         Modifier.fillMaxSize()
     }
+    // 头部计数与预览同源取 root.replyCount，偏小时以 pageTotal 取大兜底（L-19）；分页仍走 VM 的 page 数据
+    val headerCount = resolveThreadHeaderCount(root, total)
     LazyColumn(
         state = listState,
         modifier = listModifier,
@@ -335,7 +353,7 @@ private fun CommentThreadList(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
             )
         }
-        // 相关回复计数（对 PiliPlus _sortWidget；排序切换先不抄）
+        // 相关回复计数（对 PiliPlus _sortWidget；排序切换先不抄；计数口径见 resolveThreadHeaderCount，L-19）
         item(key = "replies-count") {
             Row(
                 modifier = Modifier
@@ -343,8 +361,8 @@ private fun CommentThreadList(
                     .padding(vertical = TingBiliDimens.space2),
             ) {
                 Text(
-                    text = if (total > 0) {
-                        "相关回复共 ${formatCommentCount(total.toLong())} 条"
+                    text = if (headerCount > 0) {
+                        "相关回复共 ${formatCommentCount(headerCount.toLong())} 条"
                     } else {
                         "相关回复"
                     },
