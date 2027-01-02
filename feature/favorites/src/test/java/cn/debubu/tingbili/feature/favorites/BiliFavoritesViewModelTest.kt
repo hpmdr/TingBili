@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
  * BiliFavoritesViewModel 目录加载生命周期回归：
  * - ensureLoaded 首次加载（不被初始 loading=true 跳过）、重建再次调用不重复请求/不重置 loading；
  * - 失败也标记已加载避免自动死循环，手动 load() 强制重试；
- * - 在途去重；重建后 retained loaded/folders/选中仍能解析折叠自动进详情目标。
+ * - 在途去重；重建后 retained loaded/folders 保持。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -212,15 +212,12 @@ class BiliFavoritesViewModelTest {
             runCurrent()
             assertEquals(1, callsA)
             assertEquals(listOf(11L, 12L), vm.folders.value.map { it.id })
-            vm.selectFolder(12L)
-            assertEquals(12L, vm.selectedFolderId)
 
-            // A → B：B 加载起始即清空 A 的目录/错误/loaded/选中，加载期间不展示旧账号目录
+            // A → B：B 加载起始即清空 A 的目录/错误/loaded，加载期间不展示旧账号目录
             env.auth.save(sessionB)
             vm.ensureLoaded()
             assertTrue(vm.folders.value.isEmpty())
             assertNull(vm.error.value)
-            assertNull(vm.selectedFolderId)
             assertFalse(vm.loaded.value)
             assertTrue(vm.loading.value)
             runCurrent()
@@ -246,7 +243,7 @@ class BiliFavoritesViewModelTest {
         }
 
     @Test
-    fun `ensureLoaded deduplicates in-flight request and retained state resolves collapse target`() =
+    fun `ensureLoaded deduplicates in-flight request and retains loaded folders`() =
         runTest(dispatcher) {
             var calls = 0
             val gate = CompletableDeferred<FavFolderDto>()
@@ -271,20 +268,6 @@ class BiliFavoritesViewModelTest {
             runCurrent()
             assertTrue(vm.loaded.value)
             assertFalse(vm.loading.value)
-
-            // 转屏重建后 VM 存活：选中收藏夹仍有效，折叠自动进详情目标可解析（loading=false）
-            vm.selectFolder(20L)
-            val selected = resolveBiliSelectedFolderId(vm.selectedFolderId, vm.folders.value)
-            assertEquals(20L, selected)
-            assertEquals(
-                20L,
-                biliAutoOpenTarget(
-                    split = false,
-                    loggedIn = true,
-                    loading = vm.loading.value,
-                    selectedId = selected,
-                    folders = vm.folders.value,
-                ),
-            )
+            assertEquals(listOf(10L, 20L), vm.folders.value.map { it.id })
         }
 }

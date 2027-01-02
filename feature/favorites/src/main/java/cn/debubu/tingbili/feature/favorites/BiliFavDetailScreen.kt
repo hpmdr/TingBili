@@ -5,17 +5,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -80,7 +73,7 @@ class BiliFavDetailViewModel @Inject constructor(
     private val _hasMore = MutableStateFlow(false)
     val hasMore: StateFlow<Boolean> = _hasMore.asStateFlow()
     private val _title = MutableStateFlow("")
-    /** 当前绑定收藏夹标题（宽窗切夹后同步更新，转窄窗单列标题不残留路由旧夹名）。 */
+    /** 当前绑定收藏夹标题（bind 时同步更新，页面标题优先取此值）。 */
     val boundTitle: StateFlow<String> = _title.asStateFlow()
     private var pn = 1
     private var mediaId = 0L
@@ -166,12 +159,10 @@ class BiliFavDetailViewModel @Inject constructor(
 }
 
 /**
- * B 站收藏夹详情页（`BiliFavDetailRoute(mediaId, title)`）：
- * - 窄窗 / 2x：保留「收藏夹标题 + 返回」单列 [BiliVideoList]（宽度限 readingMaxWidth 居中）；
- * - 宽窗 L/H：List-Detail —— 页级顶栏「B站收藏 + 返回 + 刷新（目录 + 当前右栏 + 回顶）」，左栏
- *   [BiliFavDirectoryPane]（高亮当前 folderId，来自 [BiliFavoritesViewModel]），右栏
- *   [BiliFavDetailPane]（标题/数量 + 列表 + 定位当前；刷新统一在页级顶栏，右栏不再重复）；
- *   点左栏收藏夹只更新选中并 `bind(newId)`，不 push 路由；初始标题取自路由参数。
+ * B 站收藏夹详情页（`BiliFavDetailRoute(mediaId, title)`）：单列 [BiliVideoList]
+ * （宽度限 readingMaxWidth 居中），列表绑定以路由参数 [mediaId] 为准。
+ * 嵌入三区右面板（D2）走 PaneHeader 返回箭头回列表，单栏走全幅顶栏（带返回箭头）；
+ * 页内不再自建独立 List-Detail（L-25/D-01：该分支在现行壳层下恒不可达，已删除）。
  */
 @Composable
 fun BiliFavDetailScreen(
@@ -180,9 +171,7 @@ fun BiliFavDetailScreen(
     onBack: () -> Unit,
     onVideoClick: (String) -> Unit,
     onLogin: () -> Unit,
-    onToviewClick: () -> Unit = {},
     vm: BiliFavDetailViewModel = hiltViewModel(),
-    favoritesVm: BiliFavoritesViewModel = hiltViewModel(),
 ) {
     val session by vm.session.collectAsStateWithLifecycle()
     if (session == null) {
@@ -194,112 +183,20 @@ fun BiliFavDetailScreen(
         )
         return
     }
-    val window = LocalWindowLayout.current
-    // Q5/T4 嵌入三区右面板（D2）：不再自建收藏 List-Detail，强制单列详情 + PaneHeader 返回箭头回列表（#4）。
-    val embedded = cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current
-    val split = resolveBiliFavoritesWorkspaceSplit(window) && !embedded
-    val selectedFolderId = favoritesVm.selectedFolderId
-    val activeFolderId = selectedFolderId ?: mediaId
-    // 跨断点保持选中夹：宽窗切夹后转窄窗以 favoritesVm.selectedFolderId 为准，不重置回路由旧夹；
-    // 仅窄窗且尚无选中（首次进入）时用路由参数初始化。宽窗由 Workspace 负责 bind(选中 + 标题)。
-    LaunchedEffect(split, activeFolderId, mediaId, title) {
-        if (!split) {
-            vm.bind(
-                mediaId = activeFolderId,
-                title = if (selectedFolderId == null) title else null,
-            )
-        }
+    LaunchedEffect(mediaId, title) {
+        vm.bind(mediaId = mediaId, title = title)
     }
-    if (split) {
-        BiliFavDetailSplitScreen(
-            mediaId = mediaId,
-            title = title,
-            onBack = onBack,
-            onToviewClick = onToviewClick,
-            onVideoClick = onVideoClick,
-            detailVm = vm,
-            favoritesVm = favoritesVm,
-        )
-    } else {
-        BiliFavDetailSingleScreen(
-            title = title,
-            fallbackTitle = if (selectedFolderId == null) title else "",
-            onBack = onBack,
-            onVideoClick = onVideoClick,
-            vm = vm,
-        )
-    }
-}
-
-@Composable
-private fun BiliFavDetailSplitScreen(
-    mediaId: Long,
-    title: String,
-    onBack: () -> Unit,
-    onToviewClick: () -> Unit,
-    onVideoClick: (String) -> Unit,
-    detailVm: BiliFavDetailViewModel,
-    favoritesVm: BiliFavoritesViewModel,
-) {
-    // 首次进入/转屏重建都只补一次目录：VM 已加载则跳过，避免重建强制 loading 闪烁/禁用刷新
-    LaunchedEffect(Unit) { favoritesVm.ensureLoaded() }
-    // 进入详情时高亮当前收藏夹（路由参数 mediaId）；旋转后 VM 已保留选中，不覆盖用户后续切换
-    LaunchedEffect(mediaId) {
-        if (favoritesVm.selectedFolderId == null) favoritesVm.selectFolder(mediaId)
-    }
-    val folders by favoritesVm.folders.collectAsStateWithLifecycle()
-    val selectedRaw = favoritesVm.selectedFolderId
-    val selectedId = resolveBiliSelectedFolderId(selectedRaw, folders)
-    LaunchedEffect(folders, selectedId) {
-        if (folders.isNotEmpty() && selectedRaw != selectedId) {
-            favoritesVm.selectFolder(selectedId)
-        }
-    }
-    val foldersLoading by favoritesVm.loading.collectAsStateWithLifecycle()
-    val detailLoading by detailVm.loading.collectAsStateWithLifecycle()
-    var refreshToken by remember { mutableIntStateOf(0) }
-
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "B站收藏",
-                navigationIcon = { BackNavIcon(onBack = onBack) },
-                compactScrollAway = false,
-                actions = {
-                    IconButton(
-                        onClick = {
-                            favoritesVm.load()
-                            detailVm.load()
-                            refreshToken += 1
-                        },
-                        enabled = !foldersLoading && !detailLoading,
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            BiliFavoritesWorkspace(
-                window = LocalWindowLayout.current,
-                favoritesVm = favoritesVm,
-                detailVm = detailVm,
-                selectedFolderId = selectedId,
-                refreshToken = refreshToken,
-                fallbackTitle = title.ifBlank { "收藏详情" },
-                onSelectFolder = { favoritesVm.selectFolder(it.id) },
-                onToviewClick = onToviewClick,
-                onVideoClick = onVideoClick,
-            )
-        }
-    }
+    BiliFavDetailSingleScreen(
+        title = title,
+        onBack = onBack,
+        onVideoClick = onVideoClick,
+        vm = vm,
+    )
 }
 
 @Composable
 private fun BiliFavDetailSingleScreen(
     title: String,
-    fallbackTitle: String = title,
     onBack: () -> Unit,
     onVideoClick: (String) -> Unit,
     vm: BiliFavDetailViewModel,
@@ -312,7 +209,7 @@ private fun BiliFavDetailSingleScreen(
     val currentBvid by vm.currentBvid.collectAsStateWithLifecycle()
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
     val boundTitle by vm.boundTitle.collectAsStateWithLifecycle()
-    val displayTitle = boundTitle.ifBlank { fallbackTitle.ifBlank { title } }.ifBlank { "收藏详情" }
+    val displayTitle = boundTitle.ifBlank { title }.ifBlank { "收藏详情" }
     val body: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
         Box(
             modifier = Modifier

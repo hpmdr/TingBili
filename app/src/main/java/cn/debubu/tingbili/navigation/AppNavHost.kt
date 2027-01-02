@@ -376,7 +376,6 @@ fun AppRootNavHost(
                         }
                     },
                     onLogin = onLoginGuarded,
-                    onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                 )
             }
         }
@@ -394,13 +393,6 @@ fun AppRootNavHost(
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                     onLogin = onLoginGuarded,
-                    onToviewClick = {
-                        if (embeddedSplit) {
-                            onOpenLeftDestinationGuarded(MineLeftDestination.BiliToview)
-                        } else {
-                            navController.navigate(BiliToviewRoute)
-                        }
-                    },
                 )
             }
         }

@@ -516,6 +516,8 @@
 **验证要点**
 - L 切换不同收藏夹右栏正确加载、分页/加载更多正常；**宽窗页级顶栏唯一刷新入口（刷新目录+当前右栏并回顶）**；H 列表可滚、定位按钮不被 mini 遮；深链/独立打开返回正常；2x H 单列；不产生收藏数据变更。
 
+> **订正注记（2027-01-02，L-25/D-01 方案A+Q3，见 §9 同名条目）**：上文页 17/18 的页内 List-Detail、`selectedFolderId` 与跨断点自动进详情目标表述**已过时**——该页内独立 List-Detail 实现经定性为生产不可达后已删除，现行形态为「三区嵌入 D1/D2 + 右栏单列」（收藏 Tab「B站收藏」卡与「我的」四宫格均进我的域三区，详情在右栏单列），不做页内双栏与跨断点自动进详情。本注记只订正口径，不改写上文历史蓝图原文。
+
 ---
 
 ### 19. B 站历史 `feature/mine/BiliHistoryScreen.kt`
@@ -2861,6 +2863,24 @@
   - 迭代：据派发依据本轮复验通过，无后续修复轮登记。
 - **副作用与设备恢复**：vc36 覆盖安装、数据保留；未新建/删除收藏夹，未改分组/排序/同步类数据；临时竖屏为验证文案所用。除上述覆盖安装外无其他设备/数据副作用登记。
 - **遗留/风险/回滚**：未覆盖（如实保留）：紧凑高（<480dp compactMeta 单行分支）未真机、2x 字体、播放中、未登录、窄屏手机、深色主题、红米离线未测。回滚 = revert `FavoritesWorkspacePolicy.kt:60-72` 新增纯函数、`FavoritesScreen.kt:77-78` 与 `FavoritesWorkspace.kt:105,122` 的调用改动、`FavoritesWorkspacePolicyTest.kt:283-309` 新增 2 例即恢复旧文案「N 个收藏夹 · M 个 BV」与原计数拼接（计数来源未改，无数据/导航回滚）。
+
+### [2027-01-02] [L-25/D-01 方案A+Q3：删页内不可达 split、维持三区嵌入 D1/D2 并判设计关单（用户 2027-01-02 拍板）] compose-ui-dev（实现）/ gate-verifier（门禁）/ android-device-tester（真机，平板单机）/ UI Design Lead（收口留痕）
+- **执行**：compose-ui-dev（实现，已完成）；gate-verifier（门禁，见验证结果）；android-device-tester（平板 TB335FC 单机真机，红米离线未测）；本条由 UI Design Lead 按 §8 模板收口留痕，如实登记已验与未覆盖项，不夸大。本条仅追加本文档 §9，并同步台账 L-25/D-01 状态与两处过期蓝图注记（见下「文件」），不改代码/测试。
+- **文件**：实现删改 8 文件（删 1318 / 增 42，另含后续 2 处注释订正）：`BiliFavoritesWorkspace.kt` 691→61 行（删约630行），只剩单列在用 `BiliFolderCover`（KDoc 已订正）；B站收藏/详情两页删 `SplitScreen` + split 判据 + `CollapseAutoOpenEffect`；`FavoritesWorkspacePolicy` 删 `resolve…Split`/`LeftWidth`/`SelectedFolderId`/`advanceCollapseAutoOpen`/`biliAutoOpenTarget`/`CollapseAutoOpenTransition`/`FAVORITES_SPLIT_MAX_FONT_SCALE`/`FAVORITES_WORKSPACE_MAX_WIDTH`；ViewModel `selectFolder`/`selectedFolderId` 删，详情绑定简化为路由 `mediaId`/`title`；`AppNavHost` 仅删两处参数实参，`navigate`/`pop`/`openLeftDestinationEmbedded` 零改动；`CollapseAutoOpenEffect.kt` 为仅包声明 + 一句话说明的 tombstone（shell 白名单不含 `rm`，后续确认可直接删文件）。测试删：`FavoritesWorkspacePolicyTest` split/leftWidth/选中/collapse 9 例 + 横幅 2 断言、`BiliFavoritesViewModelTest` 选中/collapse 段。docs 同步（本收口）：本文档 §9 本条、§3 页 17/18 订正注记（只加注记、不改历史原文）；`docs/design/UI_DESIGN_SYSTEM.md` §6.2 B 行订正注记（只加注记）；`docs/LANDSCAPE_AUDIT_2026-12-31.md` L-25/D-01 两行状态改关单。
+- **改造前**：台账 L-25 待定性（双机「收藏」Tab 卡片与「我的」四宫格均只落「我的」域嵌入 D1/D2，未见 BiliFavorites/BiliHistory/BiliToview 独立 List-Detail/网格直达，源码有独立分支 `AppNavHost.kt:293/316`）；D-01 待裁决（收藏左栏点「B站收藏」跳「我的」页右栏子页而非右栏切片）。定性审计结论：两判据恒等——原 `resolveBiliFavoritesWorkspaceSplit` = `panePolicy≠Single ∧ fontScale≤1.3`，与壳层 `resolveSettingsWorkspaceSplit` = `panePolicy≠Single ∧ allowsTextSplit` 同值；且 `embedded=showLeftPane` 在该路由恒真（`shellVisible` 恒真、`MainTabs` 为 startDestination 无 inclusive 弹出、无 VIEW 深链 ⇒ `tabsEntry` 生产恒非 null）⇒ 页内 split 恒假，`CollapseAutoOpenEffect` 的 pending 永不置真。路由不死（四个 composable 是全部入口落地页），死的是页内独立 List-Detail 实现。
+- **方案权衡**：
+  - 方案 A（用户拍板，含 Q3，选）：维持三区嵌入 D1/D2 现行形态（收藏 Tab「B站收藏」卡进我的域三区 D1、「我的」四宫格维持嵌入 D1），并删除不可达的页内 split 实现 → 与 `FAVORITES_LANDSCAPE_GRID_REDESIGN.md` Q2（2026-12-30）定稿「进三区为已接受行为」一致，清掉恒假分支与无生产路径的自动进详情状态机；
+  - 方案 B（不选）：复活/另做独立 List-Detail 或右栏切片，使独立入口直达 → 需复议 Q2 定稿，且制造来源依赖的返回链（同一目的地按来源分流返回），故不选，D-01 据此判设计关单；
+  - 方案 C（不选）：保留不可达 split 代码作未来兜底 → 当前无使 `MainTabs` 不在栈的 VIEW 深链，该分支无生产路径，保留只增加维护面；前提登记在案（见遗留），将来引入此类深链须重新评估，不能默认旧兜底仍在。
+- **决策与理由**：用户 2027-01-02 拍板 Q1 收藏 Tab「B站收藏」卡维持我的域三区 D1、Q2「我的」四宫格维持嵌入 D1、Q3 删除不可达 split 实现。D-01 现行落点与 `FAVORITES_LANDSCAPE_GRID_REDESIGN.md` Q2（2026-12-30）定稿「进三区为已接受行为」一致，切片需复议 Q2 且制造来源依赖返回链，故判设计关单（台账 L-25/D-01 均改「不修（判设计…）」，留痕见本条）。
+- **改动摘要**：删页内独立 List-Detail 实现（文件清单见「文件」），不改路由语义。明确保留：路由对象与四落地页、单列分支、嵌入头（D1 无箭头 / D2 `PaneHeader` / 全幅箭头）、History/Toview 换头、`resolveSettingsWorkspaceSplit`/`SettingsSplitPolicy`/`FAVORITES_DETAIL_MAX_WIDTH`、D-03 meta 三函数及两例测试、`DirectorySelectionRow` 文件；`AppNavHost` 仅删两处参数实参，`navigate`/`pop`/`openLeftDestinationEmbedded` 零改动。
+- **完成效果**：现行形态为三区嵌入 D1/D2 + 右栏单列，不再有页内双栏与跨断点自动进详情。真机路径（见验证结果）：收藏卡进三区 D1（轨「我的」亮、左面板为我的域、右栏无箭头）返回回收藏网格；四宫格「B站收藏」进嵌入 D1 返回落我的域右栏；D1→文件夹「ai」D2→视频详情→返回依次 D2→D1（L-27 链不变）；竖屏全幅单列带箭头、旋转恢复列表一致；副标题「自建收藏夹 0 · 2 个 BV」未回退。
+- **验证结果**：
+  - 门禁：`:feature:favorites` 26 例 + `:app` 150 例通过，lint 分项：`:feature:favorites:lintDebug` 新增0/既有1（`FavoriteDirectoryPane.kt:125 ModifierFactoryExtensionFunction`，未改文件）、`:app:lintDebug` 新增0/既有4（AndroidGradlePluginVersion×1、ModifierParameter×2、ObsoleteSdkInt×1），合计既有5、新增0，vc36；删测见「文件」（`FavoritesWorkspacePolicyTest` 9 例 + 横幅 2 断言、`BiliFavoritesViewModelTest` 选中/collapse 段），不以删测后旧总数作通过数夸大。
+  - 真机（平板 TB335FC 192.168.66.63:33631，vc36）：收藏卡进三区 D1（轨「我的」亮、左面板我的域、右栏无箭头）返回回收藏网格；四宫格「B站收藏」进嵌入 D1 返回落我的域右栏；D1→文件夹「ai」D2→视频详情→返回依次 D2→D1（L-27 链不变）；竖屏全幅单列带箭头、旋转恢复列表一致；副标题「自建收藏夹 0 · 2 个 BV」未回退。红米离线未测，结论以平板为准。
+  - 迭代：定性审计（两判据恒等 ∧ `embedded` 恒真 ⇒ 页内 split 恒假）→ 按 Q3 删除 → 后续 2 处注释订正 → 门禁与平板真机通过；无后续修复轮登记。
+- **副作用与设备恢复**：本条 docs 收口无真机/数据副作用；终态确认时平板横屏 vc36，收尾回历史 Tab、迷你条已暂停（069. 一样的月光 - 徐佳莹）、坨收起、无弹层/键盘残留，settings 实测 user_rotation=1/accelerometer_rotation=1/font_scale=1.0，临时旋转设置已逐项恢复。
+- **遗留/风险/回滚**：未覆盖（如实保留）：四宫格另三格（B站历史/稍后再看/本地缓存）未实点；播放态、未登录、2x 字体、红米离线未测。若将来引入使 `MainTabs` 不在栈的深链，宽屏将退化单列（旧页内双栏兜底已删）——该前提登记在案，引入时须重新评估。`CollapseAutoOpenEffect.kt` tombstone 空文件待后续物理删（后续确认可直接删文件）。回滚 = revert 本次 8 文件删改（含测试删段与两处注释订正）即恢复页内 split 实现；docs 注记与台账状态随代码回滚一并 revert，不得只回代码留「已删」注记。
 
 
 

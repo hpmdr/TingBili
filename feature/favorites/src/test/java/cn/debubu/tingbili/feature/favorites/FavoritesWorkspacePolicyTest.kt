@@ -6,20 +6,18 @@ import cn.debubu.tingbili.core.data.db.FavoriteFolderEntity
 import cn.debubu.tingbili.core.data.db.FavoriteFolderSummary
 import cn.debubu.tingbili.core.data.repository.FavoriteEntryKey
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
-import cn.debubu.tingbili.core.ui.adaptive.PanePolicy
 import cn.debubu.tingbili.core.ui.adaptive.WindowWidthClass
 import cn.debubu.tingbili.core.ui.adaptive.resolvePanePolicy
 import cn.debubu.tingbili.core.ui.component.resolveAdaptiveGridColumns
-import cn.debubu.tingbili.data.bilibili.dto.BiliFavFolder
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 收藏工作区（收藏 / 收藏夹详情 / B 站收藏）List-Detail 策略纯函数回归：
- * 覆盖 412×904、720×1280、1280×800 1.0/1.3/2.0、904×407 1.0/1.3/1.5、824×367 与选中回退逻辑。
+ * 收藏域策略纯函数回归（网格样式/列宽/计数副标题/来源定位/拖拽/横幅）：
+ * B 站收藏页内 List-Detail 的 split/左宽/跨断点自动进详情策略已于 L-25/D-01
+ * 删除（现行壳层下恒不可达），其 panePolicy 本身由 core/ui 与设置工作区测试覆盖。
  */
 class FavoritesWorkspacePolicyTest {
 
@@ -43,9 +41,6 @@ class FavoritesWorkspacePolicyTest {
         )
     }
 
-    private fun rightRemaining(window: AppWindowLayout): Float =
-        (window.widthDp - resolveFavoritesLeftWidth(window) - 1.dp).value
-
     private fun summary(id: Long, isDefault: Boolean = false) = FavoriteFolderSummary(
         folder = FavoriteFolderEntity(id = id, name = "夹$id", isDefault = isDefault),
         trackCount = 0,
@@ -54,192 +49,6 @@ class FavoritesWorkspacePolicyTest {
         lastPlayedPageIndex = null,
         lastPlayedPositionMs = null,
     )
-
-    private fun biliFolder(id: Long, isDefault: Boolean = false) = BiliFavFolder(
-        id = id,
-        title = "夹$id",
-        cover = "",
-        count = 0,
-        isDefault = isDefault,
-    )
-
-    @Test
-    fun `phone portrait and tablet portrait stay single column`() {
-        val phone = window(412, 904)
-        assertEquals(PanePolicy.Single, phone.panePolicy)
-        assertFalse(resolveFavoritesWorkspaceSplit(phone))
-        assertFalse(resolveBiliFavoritesWorkspaceSplit(phone))
-
-        val tabletPortrait = window(720, 1280)
-        assertEquals(PanePolicy.Single, tabletPortrait.panePolicy)
-        assertFalse(resolveFavoritesWorkspaceSplit(tabletPortrait))
-        assertFalse(resolveBiliFavoritesWorkspaceSplit(tabletPortrait))
-    }
-
-    @Test
-    fun `large window splits up to 1_3x and falls back at 2x`() {
-        for (fontScale in listOf(1.0f, 1.3f)) {
-            val layout = window(1280, 800, fontScale)
-            assertEquals(PanePolicy.Split, layout.panePolicy)
-            assertTrue("1280x800 @$fontScale", resolveFavoritesWorkspaceSplit(layout))
-            assertTrue(resolveBiliFavoritesWorkspaceSplit(layout))
-            assertEquals(360.dp, resolveFavoritesLeftWidth(layout))
-            assertTrue(rightRemaining(layout) >= 320f)
-        }
-        val x2 = window(1280, 800, 2.0f)
-        // L1 字号门控上提后 panePolicy 本身回退 Single；收藏域 resolve 结果仍为 false（功能等价）
-        assertEquals(PanePolicy.Single, x2.panePolicy)
-        assertFalse(resolveFavoritesWorkspaceSplit(x2))
-        assertFalse(resolveBiliFavoritesWorkspaceSplit(x2))
-        // 1.5x 同样超过 1.3 门控
-        assertFalse(resolveFavoritesWorkspaceSplit(window(1280, 800, 1.5f)))
-
-        val largeNotXl = window(1000, 800, 1.0f)
-        assertTrue(resolveFavoritesWorkspaceSplit(largeNotXl))
-        assertEquals(340.dp, resolveFavoritesLeftWidth(largeNotXl))
-        assertTrue(rightRemaining(largeNotXl) >= 320f)
-    }
-
-    @Test
-    fun `compact height landscape follows pane policy and font gate`() {
-        for (fontScale in listOf(1.0f, 1.3f)) {
-            val landscape = window(904, 407, fontScale)
-            assertEquals(PanePolicy.CompactSplit, landscape.panePolicy)
-            assertTrue("904x407 @$fontScale", resolveFavoritesWorkspaceSplit(landscape))
-            assertTrue("904x407 @$fontScale bili", resolveBiliFavoritesWorkspaceSplit(landscape))
-            assertEquals(300.dp, resolveFavoritesLeftWidth(landscape))
-            assertTrue(rightRemaining(landscape) >= 320f)
-
-            val contentWidth = window(824, 367, fontScale)
-            assertEquals(PanePolicy.CompactSplit, contentWidth.panePolicy)
-            assertTrue("824x367 @$fontScale", resolveFavoritesWorkspaceSplit(contentWidth))
-            assertEquals(300.dp, resolveFavoritesLeftWidth(contentWidth))
-            assertTrue(rightRemaining(contentWidth) >= 320f)
-        }
-        val x15 = window(904, 407, 1.5f)
-        assertEquals(PanePolicy.Single, x15.panePolicy)
-        assertFalse(resolveFavoritesWorkspaceSplit(x15))
-        assertFalse(resolveBiliFavoritesWorkspaceSplit(x15))
-
-        val x2 = window(824, 367, 2.0f)
-        assertEquals(PanePolicy.Single, x2.panePolicy)
-        assertFalse(resolveFavoritesWorkspaceSplit(x2))
-    }
-
-    @Test
-    fun `left width is 300 for H 340 for L and 360 for XL`() {
-        assertEquals(300.dp, resolveFavoritesLeftWidth(window(904, 407)))
-        assertEquals(300.dp, resolveFavoritesLeftWidth(window(824, 367)))
-        assertEquals(340.dp, resolveFavoritesLeftWidth(window(1000, 800)))
-        assertEquals(360.dp, resolveFavoritesLeftWidth(window(1280, 800)))
-        assertEquals(360.dp, resolveFavoritesLeftWidth(window(1600, 1000)))
-        // 非分栏窗口也返回确定值（不被消费）
-        assertEquals(340.dp, resolveFavoritesLeftWidth(window(412, 904)))
-        // B 站同口径
-        assertEquals(300.dp, resolveBiliFavoritesLeftWidth(window(904, 407)))
-        assertEquals(360.dp, resolveBiliFavoritesLeftWidth(window(1280, 800)))
-    }
-
-    @Test
-    fun `bili selection prefers default then first created`() {
-        val folders = listOf(biliFolder(10), biliFolder(20, isDefault = true), biliFolder(30))
-        assertEquals(30L, resolveBiliSelectedFolderId(30L, folders))
-        assertEquals(20L, resolveBiliSelectedFolderId(null, folders))
-        assertEquals(20L, resolveBiliSelectedFolderId(99L, folders))
-        // 无默认收藏夹 → 第一项
-        val noDefault = listOf(biliFolder(10), biliFolder(30))
-        assertEquals(10L, resolveBiliSelectedFolderId(null, noDefault))
-        assertEquals(7L, resolveBiliSelectedFolderId(7L, emptyList()))
-        assertEquals(null, resolveBiliSelectedFolderId(null, emptyList()))
-    }
-
-    @Test
-    fun `collapse auto open state machine triggers once after active resumed split seen`() {
-        // 冷启动/首帧单列：pending=false 不触发
-        var state = advanceCollapseAutoOpen(
-            pending = false,
-            split = false,
-            active = true,
-            resumed = true,
-        )
-        assertFalse(state.pending)
-        assertFalse(state.shouldTrigger)
-
-        // 在活跃+RESUMED 见过 L/H 双栏 → 记 pending
-        state = advanceCollapseAutoOpen(state.pending, split = true, active = true, resumed = true)
-        assertTrue(state.pending)
-        assertFalse(state.shouldTrigger)
-
-        // 折叠成单栏 → 触发一次并清 pending
-        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
-        assertFalse(state.pending)
-        assertTrue(state.shouldTrigger)
-
-        // 后续重组/同帧再跑：不重复触发
-        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
-        assertFalse(state.pending)
-        assertFalse(state.shouldTrigger)
-
-        // 再次 S→L 记 pending，之后 L→S 是新一次折叠
-        state = advanceCollapseAutoOpen(false, split = true, active = true, resumed = true)
-        assertTrue(state.pending)
-        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
-        assertFalse(state.pending)
-        assertTrue(state.shouldTrigger)
-    }
-
-    @Test
-    fun `collapse auto open keeps pending across non-resumed transition frames`() {
-        // 重建/回前台/分屏 resize 过渡态 RESUMED=false：保留 pending、不消费、不丢正常触发
-        var state = advanceCollapseAutoOpen(
-            pending = true,
-            split = false,
-            active = true,
-            resumed = false,
-        )
-        assertTrue(state.pending)
-        assertFalse(state.shouldTrigger)
-
-        // 恢复 RESUMED 仍为单栏 → 正常触发一次
-        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
-        assertFalse(state.pending)
-        assertTrue(state.shouldTrigger)
-
-        // 未 RESUMED 时不观察双栏、不设 pending（等 RESUMED 后同帧再判定）
-        state = advanceCollapseAutoOpen(pending = false, split = true, active = true, resumed = false)
-        assertFalse(state.pending)
-        assertFalse(state.shouldTrigger)
-        state = advanceCollapseAutoOpen(state.pending, split = true, active = true, resumed = true)
-        assertTrue(state.pending)
-    }
-
-    @Test
-    fun `collapse auto open clears pending on inactive page and does not trigger on return`() {
-        // 离屏 Tab 预组合页旋转 L→S：active=false 直接清 pending，不触发
-        var state = advanceCollapseAutoOpen(
-            pending = true,
-            split = false,
-            active = false,
-            resumed = true,
-        )
-        assertFalse(state.pending)
-        assertFalse(state.shouldTrigger)
-
-        // 离屏时即使仍双栏也不记 pending
-        state = advanceCollapseAutoOpen(pending = true, split = true, active = false, resumed = true)
-        assertFalse(state.pending)
-        assertFalse(state.shouldTrigger)
-
-        // 之后切回单栏 Tab：pending 已清，不补触发
-        state = advanceCollapseAutoOpen(state.pending, split = false, active = true, resumed = true)
-        assertFalse(state.pending)
-        assertFalse(state.shouldTrigger)
-
-        // 被详情页覆盖期间 UI 层清 pending（模拟 clear 后返回单栏）→ 不补推
-        state = advanceCollapseAutoOpen(pending = false, split = false, active = true, resumed = true)
-        assertFalse(state.pending)
-        assertFalse(state.shouldTrigger)
-    }
 
     private fun entryFolder(id: Long, sortOrder: Int = 0) = UnifiedFavorite(
         key = "folder_$id",
@@ -334,36 +143,12 @@ class FavoritesWorkspacePolicyTest {
     }
 
     @Test
-    fun `bili auto open target requires single login loaded valid folder`() {
-        val folders = listOf(biliFolder(10), biliFolder(20, isDefault = true))
-        assertEquals(
-            20L,
-            biliAutoOpenTarget(
-                split = false,
-                loggedIn = true,
-                loading = false,
-                selectedId = 20L,
-                folders = folders,
-            ),
-        )
-        // 双栏/未登录/加载中/无选中/选中不存在/目录为空均不触发
-        assertNull(biliAutoOpenTarget(true, true, false, 20L, folders))
-        assertNull(biliAutoOpenTarget(false, false, false, 20L, folders))
-        assertNull(biliAutoOpenTarget(false, true, true, 20L, folders))
-        assertNull(biliAutoOpenTarget(false, true, false, null, folders))
-        assertNull(biliAutoOpenTarget(false, true, false, 99L, folders))
-        assertNull(biliAutoOpenTarget(false, true, false, 20L, emptyList()))
-    }
-
-    @Test
     fun `folder banner stays S 240 M 200 and tightens in compact height 2x`() {
         assertEquals(240.dp, resolveFavoriteFolderBannerHeight(window(412, 904)))
         assertEquals(200.dp, resolveFavoriteFolderBannerHeight(window(720, 1280, 2.0f)))
         // H 904×407 / 824×367 在 fontScale≥1.5 回退单列：横幅收紧且不占半屏
         val h15 = window(904, 407, 1.5f)
-        assertFalse(resolveFavoritesWorkspaceSplit(h15))
         val h2x = window(904, 407, 2.0f)
-        assertFalse(resolveFavoritesWorkspaceSplit(h2x))
         assertEquals(120.dp, resolveFavoriteFolderBannerHeight(h15))
         assertEquals(120.dp, resolveFavoriteFolderBannerHeight(h2x))
         assertTrue(resolveFavoriteFolderBannerHeight(h2x) < 407.dp / 2)

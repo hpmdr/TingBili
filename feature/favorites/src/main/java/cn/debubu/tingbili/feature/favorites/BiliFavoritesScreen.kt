@@ -32,10 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +46,6 @@ import cn.debubu.tingbili.core.biliui.BiliErrorBox
 import cn.debubu.tingbili.core.biliui.BiliNoAuthGate
 import cn.debubu.tingbili.core.data.Result
 import cn.debubu.tingbili.core.ui.MiniPlayerClearance
-import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.component.BackNavIcon
 import cn.debubu.tingbili.core.ui.component.TingBiliScaffold
@@ -96,19 +91,8 @@ class BiliFavoritesViewModel @Inject constructor(
     private var loadingUid: Long? = null
 
     /**
-     * 宽窗 List-Detail 当前选中的收藏夹 id（窄窗不消费）。
-     * 存 VM：旋转/跨断点保持；null 表示未选，由页面解析为默认收藏夹 / 第一项。
-     */
-    var selectedFolderId: Long? by mutableStateOf(null)
-        private set
-
-    fun selectFolder(folderId: Long?) {
-        selectedFolderId = folderId
-    }
-
-    /**
      * 组合进入/重建时调用：已为当前会话加载过则不再重跑，避免转屏重建把 _loading 重新置 true
-     * 导致折叠自动进详情判定拿不到已加载目录；同会话在途请求也不重复发。
+     * 导致目录列表闪烁/回退加载态；同会话在途请求也不重复发。
      * 注意新建 VM 时 _loading 初始为 true 不代表已有请求，首次仍必须加载（不看 _loading 判断）。
      */
     fun ensureLoaded() {
@@ -129,14 +113,13 @@ class BiliFavoritesViewModel @Inject constructor(
         val uid = auth.sessionFlow.value?.uid ?: return
         val gen = ++loadGeneration
         if (stateUid != uid) {
-            // 切账号：立即清空旧账号缓存，避免新账号加载期间短暂展示上一账号目录/错误/选中夹；
-            // 同 uid 的转屏/重组/强制刷新不清，保留已有目录与选中。
+            // 切账号：立即清空旧账号缓存，避免新账号加载期间短暂展示上一账号目录/错误；
+            // 同 uid 的转屏/重组/强制刷新不清，保留已有目录。
             stateUid = uid
             _folders.value = emptyList()
             _error.value = null
             _loaded.value = false
             loadedUid = null
-            selectedFolderId = null
         }
         loadJob?.cancel()
         loadingUid = uid
@@ -166,12 +149,11 @@ class BiliFavoritesViewModel @Inject constructor(
 }
 
 /**
- * B 站收藏页：
- * - S/M（或 2x 回退）：沿用单列路由列表，点击收藏夹 `onFolderClick(id, title)` 进详情路由；
- * - L/H（panePolicy 双栏且 fontScale ≤1.3）：List-Detail —— 左栏 [BiliFavDirectoryPane]（稍后再看 +
- *   默认收藏夹 + 我创建的收藏夹），右栏 [BiliFavDetailPane]（视频列表 + 定位/分页，刷新仅在页级顶栏），
- *   顶栏「B站收藏 + 返回 + 刷新」：刷新目录并重载当前右栏；点收藏夹只切右栏不 push；
- *   未登录门禁保持 [BiliNoAuthGate]（居中限宽 420）。
+ * B 站收藏页（单列清单，含宽屏三区嵌入右栏形态）：
+ * - 点击收藏夹 `onFolderClick(id, title)` 进详情路由（栈形态由调用方决定）；
+ * - 嵌入态走 [cn.debubu.tingbili.core.ui.component.EmbeddedPaneScaffold]（D1 无返回箭头），
+ *   单栏走全幅顶栏（带返回箭头）；未登录门禁保持 [BiliNoAuthGate]（居中限宽 420）。
+ * 页内不再自建独立 List-Detail（L-25/D-01：该分支在现行壳层下恒不可达，已删除）。
  */
 @Composable
 fun BiliFavoritesScreen(
@@ -179,9 +161,7 @@ fun BiliFavoritesScreen(
     onFolderClick: (Long, String) -> Unit,
     onToviewClick: () -> Unit,
     onLogin: () -> Unit,
-    onVideoClick: (String) -> Unit = {},
     vm: BiliFavoritesViewModel = hiltViewModel(),
-    detailVm: BiliFavDetailViewModel = hiltViewModel(),
 ) {
     val session by vm.session.collectAsStateWithLifecycle()
     if (session == null) {
@@ -190,127 +170,15 @@ fun BiliFavoritesScreen(
     }
 
     LaunchedEffect(session?.uid) { vm.ensureLoaded() }
-    val window = LocalWindowLayout.current
-    // 宽屏三区嵌入（Q5/T4）：右面板已是「我的」域详情窗，页内不再自建收藏 List-Detail，
-    // 强制单列清单（点收藏夹走 onFolderClick 压 D2 详情）；单栏/域外维持原双栏判据不变。
-    val embedded = cn.debubu.tingbili.core.ui.component.LocalSettingsEmbedded.current
-    val split = resolveBiliFavoritesWorkspaceSplit(window) && !embedded
-    val folders by vm.folders.collectAsStateWithLifecycle()
-    val loading by vm.loading.collectAsStateWithLifecycle()
-    val resolvedSelectedId = resolveBiliSelectedFolderId(vm.selectedFolderId, folders)
-
-    // 跨断点裁决：只有曾在该路由活跃+RESUMED 见过 L/H 双栏，折叠到单栏时才自动进详情一次；
-    // 被详情页覆盖期间旋转返回不补推，未登录/加载中/无有效选中不跳转，重组不重复 push。
-    CollapseAutoOpenEffect(
-        split = split,
-        active = true,
-        onCollapsed = {
-            val targetId = biliAutoOpenTarget(
-                split = split,
-                loggedIn = session != null,
-                loading = loading,
-                selectedId = resolvedSelectedId,
-                folders = folders,
-            )
-            if (targetId != null) {
-                val title = folders.firstOrNull { it.id == targetId }?.title.orEmpty()
-                onFolderClick(targetId, title)
-            }
-        },
+    BiliFavoritesSingleScreen(
+        onBack = onBack,
+        onFolderClick = onFolderClick,
+        onToviewClick = onToviewClick,
+        vm = vm,
     )
-
-    if (split) {
-        BiliFavoritesSplitScreen(
-            window = window,
-            onBack = onBack,
-            onToviewClick = onToviewClick,
-            onVideoClick = onVideoClick,
-            vm = vm,
-            detailVm = detailVm,
-        )
-    } else {
-        BiliFavoritesSingleScreen(
-            onBack = onBack,
-            onFolderClick = onFolderClick,
-            onToviewClick = onToviewClick,
-            vm = vm,
-        )
-    }
 }
 
-@Composable
-private fun BiliFavoritesSplitScreen(
-    window: AppWindowLayout,
-    onBack: () -> Unit,
-    onToviewClick: () -> Unit,
-    onVideoClick: (String) -> Unit,
-    vm: BiliFavoritesViewModel,
-    detailVm: BiliFavDetailViewModel,
-) {
-    val loading by vm.loading.collectAsStateWithLifecycle()
-    val error by vm.error.collectAsStateWithLifecycle()
-    val folders by vm.folders.collectAsStateWithLifecycle()
-    val resolvedSelectedId = resolveBiliSelectedFolderId(vm.selectedFolderId, folders)
-
-    // 默认选中默认收藏夹，没有则第一项；选中项被删后同样回退（只写 VM 状态，旋转保持）
-    LaunchedEffect(folders, resolvedSelectedId) {
-        if (folders.isNotEmpty() && vm.selectedFolderId != resolvedSelectedId) {
-            vm.selectFolder(resolvedSelectedId)
-        }
-    }
-
-    var refreshToken by remember { mutableIntStateOf(0) }
-
-    TingBiliScaffold(
-        topBar = {
-            TingBiliTopAppBar(
-                title = "B站收藏",
-                navigationIcon = { BackNavIcon(onBack = onBack) },
-                compactScrollAway = false,
-                actions = {
-                    IconButton(
-                        onClick = {
-                            refreshToken += 1
-                            vm.load()
-                            detailVm.load()
-                        },
-                        enabled = !loading,
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                loading && folders.isEmpty() -> Box(
-                    Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
-
-                error != null && folders.isEmpty() -> BiliErrorBox(
-                    message = error ?: "加载失败",
-                    onRetry = { vm.load() },
-                )
-
-                else -> BiliFavoritesWorkspace(
-                    window = window,
-                    favoritesVm = vm,
-                    detailVm = detailVm,
-                    selectedFolderId = resolvedSelectedId,
-                    refreshToken = refreshToken,
-                    fallbackTitle = "收藏夹",
-                    onSelectFolder = { vm.selectFolder(it.id) },
-                    onToviewClick = onToviewClick,
-                    onVideoClick = onVideoClick,
-                )
-            }
-        }
-    }
-}
-
-/** 窄窗单列（S/M 或 2x 回退）：收藏夹点击保持既有路由跳转。 */
+/** 单列清单：收藏夹点击保持既有路由跳转（嵌入态/全幅形态由内部分支决定）。 */
 @Composable
 private fun BiliFavoritesSingleScreen(
     onBack: () -> Unit,
