@@ -89,6 +89,21 @@ permissions:
     resource: "adb -s * shell getprop*"
     effect: allow
   - action: shell
+    resource: "adb -s * shell pm path*"
+    effect: allow
+  - action: shell
+    resource: "adb -s * shell dumpsys package*"
+    effect: allow
+  - action: shell
+    resource: "adb pull *"
+    effect: allow
+  - action: shell
+    resource: "adb -s * pull *"
+    effect: allow
+  - action: shell
+    resource: "*/apksigner verify*"
+    effect: allow
+  - action: shell
     resource: "avahi-browse*"
     effect: allow
   - action: shell
