@@ -4,15 +4,17 @@ import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 首页推荐词布局纯策略（签名 allowsTextSplit:Boolean，L1 门控；阈值 840/760 不变）。 */
+/** 首页推荐词布局纯策略（签名 allowsTextSplit:Boolean，L1 门控；常规门槛 720dp、H 矮窗门槛 760dp）。 */
 class HomeKeywordsLayoutPolicyTest {
 
     @Test
-    fun `regular heights split only at expanded width`() {
+    fun `regular heights split from 720dp`() {
         assertEquals(HomeKeywordsLayout.Single, resolveHomeKeywordsLayout(412.dp, true))
         assertEquals(HomeKeywordsLayout.Single, resolveHomeKeywordsLayout(640.dp, true))
-        assertEquals(HomeKeywordsLayout.Single, resolveHomeKeywordsLayout(720.dp, true))
-        assertEquals(HomeKeywordsLayout.Single, resolveHomeKeywordsLayout(839.dp, true))
+        assertEquals(HomeKeywordsLayout.Single, resolveHomeKeywordsLayout(719.dp, true))
+        assertEquals(HomeKeywordsLayout.TwoColumn, resolveHomeKeywordsLayout(720.dp, true))
+        // 平板复算场景：1280 窗 − 80 Rail − 360 左栏 − 1 分隔 = 839 容器 → 双卡
+        assertEquals(HomeKeywordsLayout.TwoColumn, resolveHomeKeywordsLayout(839.dp, true))
         assertEquals(HomeKeywordsLayout.TwoColumn, resolveHomeKeywordsLayout(840.dp, true))
         assertEquals(HomeKeywordsLayout.TwoColumn, resolveHomeKeywordsLayout(904.dp, true))
         assertEquals(HomeKeywordsLayout.TwoColumn, resolveHomeKeywordsLayout(1280.dp, true))
@@ -20,7 +22,7 @@ class HomeKeywordsLayoutPolicyTest {
 
     @Test
     fun `text split gate false always falls back to single column`() {
-        for (width in listOf(412.dp, 760.dp, 824.dp, 840.dp, 1280.dp)) {
+        for (width in listOf(412.dp, 719.dp, 720.dp, 760.dp, 824.dp, 839.dp, 840.dp, 1280.dp)) {
             assertEquals(
                 HomeKeywordsLayout.Single,
                 resolveHomeKeywordsLayout(width, allowsTextSplit = false),
