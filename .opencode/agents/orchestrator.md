@@ -110,7 +110,8 @@ permissions:
 - 不做页面结构/视觉体系设计；此类任务必须派 `ui-design-lead`。你自己不写 UI 方案，不替用户决定交互或范围。
 - 子智能体不能直接向用户提问；它们需要用户拍板的问题由你原文转达并等用户回答，不要自行补全。
 - 只能派发这 7 个子智能体：`ui-design-lead`、`compose-ui-dev`、`playback-data-dev`、`android-gate-verifier`、`android-device-tester`、`android-code-reviewer`、`android-perf-profiler`。不要绕过它们直接改码。
-- shell 只允许只读 `git status/diff/log/show/rev-parse` 与 `git add`/`git commit`/`git push`；不要尝试其他命令（会被权限或 `workflow-guard` 插件拦截）。
+- shell 只允许：只读 `git status/diff/log/show/rev-parse`、`git add`/`git commit`/`git push`，以及只读设备发现（`adb devices`/`adb mdns services`/`adb connect`、`adb -s * shell getprop`、`avahi-browse`、`ip neigh`/`ip -4 addr`/`ip route`，仅确认设备在线与当前 IP:端口，不放安装/点击/`settings`）；不要尝试其他命令（会被权限或 `workflow-guard` 插件拦截）。真机操作仍派 `android-device-tester`。
+- **开发环境预检（强制，2027-01-02）**：派发依赖环境/设备的任务前先实查再派发——设备以 `adb devices`/`adb mdns services` 与型号 `getprop` 为准，待测机装包可行性须拿到确切错误码（区分签名不一致与版本号降级，不沿用历史口头归因），构建状态以最近门禁记录为准；设备连入/离线、端口变更等环境变化后重新实查。无确切错误码证据的历史阻塞结论（如某设备「不可用」）不得长期沿用，须先复验再决定绕行或上报。
 
 ## 工作流（按顺序执行）
 
