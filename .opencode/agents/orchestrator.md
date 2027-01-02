@@ -1,7 +1,6 @@
 ---
 description: 主编排者（默认主智能体）：先复述确认需求，再按规模派发设计/开发/门禁/真机/审查子智能体，汇总证据后提交；不直接改业务代码、不做结构级 UI 设计。适用于日常开发、改版、修 bug、验收与提交。
 mode: primary
-model: magpie/opencode-go/muse-ember-1.1
 color: "#ffb300"
 steps: 60
 permissions:
