@@ -8,7 +8,8 @@ package cn.debubu.tingbili.navigation
  * 吸附档位每 1/8 一档，松手就近吸附；档位中点并列时向上取（见 [snapFraction]）。
  * 展开条按坨中心对齐再双向钳制（见 [expandedTopPx]）。
  */
-internal const val LANDSCAPE_BLOB_DEFAULT_FRACTION_Y = 0.65f
+/** 默认位（L-07 选项 A）：下移到接近底缘的 7/8 吸附档，避免默认落在可用高 65% 中部盖住右缘行尾。 */
+internal const val LANDSCAPE_BLOB_DEFAULT_FRACTION_Y = 0.875f
 
 /** 吸附/步进档距：可用高的 1/8（无障碍「上移/下移一档」同距）。 */
 internal const val LANDSCAPE_BLOB_SNAP_STEP_FRACTION = 0.125f

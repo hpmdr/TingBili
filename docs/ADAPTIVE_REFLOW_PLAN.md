@@ -2826,5 +2826,23 @@
 - **副作用与设备恢复**：收尾横屏历史 Tab 已暂停、坨收起，settings 恢复 `1/1/1.0`，推荐词无持久变更；临时输入 `L06TESTXYZ` 未保存未落库。
 - **遗留/风险/回滚**：①左栏切分类与轨签均已拦截并真机复验（悬浮 IME 下弹框可点、取消留页/确认落目标页），原「页外宿主未测」口径作废；②未覆盖：docked 键盘、竖屏、2x 字体、播放中、实际保存路径（按保护已保存词未真机保存，单测覆盖保存直退）；③`NavigationTest` 未驱动真实 `MainTabsScaffold`/`AppRootNavHost` 组合（门控复演级集成断言，残余 P2）；④进程死亡草稿不落盘（既有设计）；⑤首帧自动聚焦输入弹窗门控残余（首帧未聚焦即收一次键盘，未来首帧自动聚焦弹窗可能受影响）；`hasUnsavedHomeKeywordChanges()` 准确性依赖推荐词页已订阅 `homeKeywords` StateFlow（门控只在该路由生效）；⑥无视觉规范新增（复用既有确认弹层；通用层仅居中弹窗显示收键盘，Geetest 直达 `SheetOverlayHost(centered)` 且需要键盘不在覆盖面）。回滚 = revert 页内 dirty/BackHandler/确认弹层接线、`HomeKeywordsBackPolicy.kt`、`GeneralSettingsViewModel` 确认态/`HomeKeywordsDiscardTarget`、壳层三守卫与轨签拦截/无守卫执行器、`TingBiliCenteredDialog` 通用层门控及相关新增测试即恢复未保存直接退出旧行为（保存按钮与草稿 VM 未动，无需回滚）。
 
+### [2027-01-02] [L-07 横屏迷你坨默认位下移至 0.875（用户拍板选项 A）] compose-ui-dev（实现）/ gate-verifier（门禁）/ android-device-tester（真机，平板单机）/ UI Design Lead（汇总留痕）
+- **执行**：compose-ui-dev（实现，仅改默认位常量与对应单测）；android-gate-verifier（独立门禁全量复跑）；android-device-tester（平板 TB335FC 真机复验，红米离线未测）；本条由 UI Design Lead 按 §8/§9 汇总留痕，如实登记已验与未覆盖项，不夸大。
+- **文件**：`app/src/main/java/cn/debubu/tingbili/navigation/LandscapeMiniBlobPolicy.kt:11-12`（`LANDSCAPE_BLOB_DEFAULT_FRACTION_Y` 由 `0.65f` 改为 `0.875f`，并加 L-07 注释，仅此 1 处代码改动）；`LandscapeMiniBlobPolicyTest`（更新默认位/NaN 回退断言，新增展开条用例）；`docs/ADAPTIVE_REFLOW_PLAN.md`（本节 §9 追加）；`docs/LANDSCAPE_AUDIT_2026-12-31.md`（L-07 行状态改「已修」）。仅此 2 个代码/测试文件，无其他代码/测试文件改动。
+- **改造前**：横屏迷你坨默认停右缘中部（fraction 0.65），盖各页最右列边缘：播放设置字幕行值、睡眠/共用上限行尾、JPEG 卡右缘、详情分 P 第 5 行时长、字幕页顶部说明行右端（不挡控件）等，均可纵拖走（台账 L-07，B1/B2 两机多页记录；B3 平板详情分 P 第 5 行、手机第 3/8 行；B4 平板坨纵拖已证 `[2408,941]→[2408,543]`）。真机复验安装前旧存档 top=941（0.65）。
+- **方案权衡**：
+  - 方案 A（用户拍板选项 A，选）：默认位下移至 `0.875f`（现行 1/8 吸附档的 7/8 档）→ 默认位降低遮挡，且默认本身落在档位上、不被首拖/步进意外跳档；
+  - 方案 B（不选）：默认位取底部 `1.0` 档 → 贴死底缘，坨长期贴底边，不采用；
+  - 方案 C（不选）：保持 `0.65f` 现状 → 默认位仍居右缘中部盖行尾，L-07 不解。
+- **决策与理由**：`0.875` 正好是现行 1/8 吸附档位（`LANDSCAPE_BLOB_SNAP_STEP_FRACTION=0.125`）的 7/8 档，默认本身落在档位上、不被首拖/步进意外跳档；底部 `1.0` 档则贴死底缘，故不取。沿用既有 `0..1` 比例、吸附/步进、拖拽、展开条双向钳制、旋转重算、小窗退化机制不变；未改坨尺寸、右缘内缩、`MiniPlayerClearance` 或任何页面避让，不按设备/方向硬编码新分支，仅改默认位常量单点。竖屏零代码改动。
+- **改动摘要**：仅改 `LandscapeMiniBlobPolicy.kt:11-12` 默认常量 `0.65f→0.875f` 并加 L-07 注释；`LandscapeMiniBlobPolicyTest` 同步更新默认位/NaN 回退断言并新增展开条用例。存档影响（如实登记，不写自动迁移）：`MainTabsScaffold.kt:135` 的 `rememberSaveable` 仍引用该常量，已有旧 fraction（例如 `0.65`）不会被强行迁移，会话/旋转内仍按旧比例恢复；冷启动（无存档）才走新默认，NaN 损坏存档回退新默认——此为预期行为。
+- **完成效果**：平板冷启动（从最近任务移除任务→HOME→桌面启动，等价重置 `rememberSaveable`）后坨 bounds `[2408,1266][2560,1418]`，高 152px=76dp、`maxTop=1448`，`1266/1448=0.874≈0.875`，比旧档（top=941）低 325px；上拖吸附到 `[2408,904][2560,1056]`（0.625），HOME 后点回同一任务仍保留；点击/聚焦展开条 bounds `[1896,902][2536,1058]` 不越界；强制竖屏 1600×2560 坨 0.6245≈0.625，恢复横屏仍回 0.625 比例。视觉结论见 `/tmp/opencode/L07_02_cold_history_0875.png`、`L07_03_expanded.png`、`L07_04_final.png`。
+- **验证结果**：
+  - 门禁：`LandscapeMiniBlob` 相关定向测试 BUILD SUCCESSFUL（构建者称 Policy/Component/BackHandler 三组）；随后独立门禁全量 `:app:testDebugUnitTest` 通过（150 例，其中 `LandscapeMiniBlobPolicyTest` 23、`LandscapeMiniBlobTest` 17、`LandscapeMiniBlobBackHandlerTest` 7），`:app:lintDebug` 通过（新增 0，既有 4 条不在改动文件内），vc36。
+  - 真机（平板单机复验，红米离线未测，结论以平板为准；平板 TB335FC，192.168.66.63:42333，vc36，未清数据/未卸载）：冷启动坨 `[2408,1266][2560,1418]`（0.874≈0.875，比旧档低 325px）；上拖吸附至 0.625 且 HOME 回任务保留；展开条 `[1896,902][2536,1058]` 不越界；强制竖屏 0.6245≈0.625、恢复横屏仍回 0.625 比例。
+  - 迭代：据派发依据首轮复验通过，无后续修复轮。
+- **副作用与设备恢复**：真机未清数据、未卸载；收尾拖回 0.875、历史 Tab、已暂停、坨收起，settings=`1/1/1.0`。
+- **遗留/风险/回滚**：①非中央区真实点按展开未真机测（CLI 只能点节点中心，改用聚焦后 Enter 走同一 `onExpandedChange(true)`，`LandscapeMiniBlob.kt:468-470`）；②播放中态、2x 字体、深色/AMOLED、手机形态未测；③红米离线未测；④口径保留：L-07 只降低默认遮挡，不保证默认位完全不遮右缘行尾，坨仍可拖走。回滚 = revert `LandscapeMiniBlobPolicy.kt:11-12` 默认常量（`0.875f→0.65f`）与注释、`LandscapeMiniBlobPolicyTest` 对应断言即恢复旧默认位（已存 fraction 仍按 `rememberSaveable` 既有口径恢复，不强制迁移）。
+
 
 

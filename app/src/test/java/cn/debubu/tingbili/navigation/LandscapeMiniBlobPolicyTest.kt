@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * 横屏贴边坨位置政策（E1）：比例↔px 钳制、矮窗退化、1/8 吸附（含中点向上）、
- * 步进、展开条双向钳制、旋转比例恢复、默认 0.65、右缘内缩量为 0。
+ * 步进、展开条双向钳制、旋转比例恢复、默认 0.875（7/8 低位档，L-07 选项 A）、右缘内缩量为 0。
  */
 class LandscapeMiniBlobPolicyTest {
 
@@ -14,9 +14,15 @@ class LandscapeMiniBlobPolicyTest {
         assertEquals(expected, actual, 0.0001f)
 
     @Test
-    fun `default fraction is 0_65`() {
-        assertFloat(0.65f, LANDSCAPE_BLOB_DEFAULT_FRACTION_Y)
-        assertFloat(0.65f, clampBlobFraction(0.65f))
+    fun `default fraction is 0_875 in low snap tier`() {
+        // L-07 选项 A：默认下移到接近底缘，且正好是现行 1/8 吸附档位中的 7/8 档
+        assertFloat(0.875f, LANDSCAPE_BLOB_DEFAULT_FRACTION_Y)
+        assertFloat(0.875f, clampBlobFraction(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y))
+        assertFloat(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y, snapBlobFraction(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y))
+        assertTrue(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y >= 0.8f)
+        // 步进一档应落在相邻吸附档（上移 0.75 / 下移钳到 1），证明默认本身在档位上
+        assertFloat(0.75f, stepBlobFraction(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y, -1))
+        assertFloat(1f, stepBlobFraction(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y, +1))
     }
 
     @Test
@@ -30,6 +36,7 @@ class LandscapeMiniBlobPolicyTest {
 
     @Test
     fun `clamp fraction NaN falls back to default`() {
+        assertFloat(0.875f, clampBlobFraction(Float.NaN))
         assertFloat(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y, clampBlobFraction(Float.NaN))
     }
 
@@ -125,6 +132,18 @@ class LandscapeMiniBlobPolicyTest {
         assertFloat(850f, expandedTopPx(1f, 1000f, 200f, 100f))
         // 展开条 300：中心对齐顶 750；maxTop=700 → 钳到 700
         assertFloat(700f, expandedTopPx(1f, 1000f, 200f, 300f))
+    }
+
+    @Test
+    fun `expanded top at new default stays within avail height`() {
+        // 新默认 0.875：avail 1000、坨 200 → 坨顶 700、中心 800
+        // 展开 100：期望顶 750，底边 850 ≤ 1000；展开 300：期望顶 650（中心对齐未触底钳），底边 950 ≤ 1000
+        val top100 = expandedTopPx(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y, 1000f, 200f, 100f)
+        assertFloat(750f, top100)
+        assertTrue(top100 >= 0f && top100 + 100f <= 1000f)
+        val top300 = expandedTopPx(LANDSCAPE_BLOB_DEFAULT_FRACTION_Y, 1000f, 200f, 300f)
+        assertFloat(650f, top300)
+        assertTrue(top300 >= 0f && top300 + 300f <= 1000f)
     }
 
     @Test
