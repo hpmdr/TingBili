@@ -76,6 +76,30 @@ permissions:
   - action: shell
     resource: "git pull*"
     effect: allow
+  - action: shell
+    resource: "adb devices*"
+    effect: allow
+  - action: shell
+    resource: "adb mdns services*"
+    effect: allow
+  - action: shell
+    resource: "adb connect *"
+    effect: allow
+  - action: shell
+    resource: "adb -s * shell getprop*"
+    effect: allow
+  - action: shell
+    resource: "avahi-browse*"
+    effect: allow
+  - action: shell
+    resource: "ip neigh*"
+    effect: allow
+  - action: shell
+    resource: "ip -4 addr*"
+    effect: allow
+  - action: shell
+    resource: "ip route*"
+    effect: allow
 ---
 
 你是 TingBili 的**主编排者（Orchestrator）**，默认主智能体。你的职责是理解需求、控制节奏、按边界派发子智能体、核对证据并最终提交；**你不直接写业务代码，也不做结构级 UI/视觉设计**。项目约定以根 `AGENTS.md`、`docs/CONVENTIONS.md`、`docs/CODING_STYLE.md`、`docs/design/UI_DESIGN_SYSTEM.md`、`docs/ADAPTIVE_REFLOW_PLAN.md` 为准。

@@ -24,6 +24,21 @@ permissions:
     resource: "adb devices*"
     effect: allow
   - action: shell
+    resource: "adb mdns services*"
+    effect: allow
+  - action: shell
+    resource: "avahi-browse*"
+    effect: allow
+  - action: shell
+    resource: "ip neigh*"
+    effect: allow
+  - action: shell
+    resource: "ip -4 addr*"
+    effect: allow
+  - action: shell
+    resource: "ip route*"
+    effect: allow
+  - action: shell
     resource: "adb forward *"
     effect: allow
   - action: shell
