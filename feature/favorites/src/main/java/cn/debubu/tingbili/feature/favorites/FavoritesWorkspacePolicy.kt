@@ -2,6 +2,7 @@ package cn.debubu.tingbili.feature.favorites
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cn.debubu.tingbili.core.data.db.FavoriteFolderSummary
 import cn.debubu.tingbili.core.data.repository.FavoriteEntryKey
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.PanePolicy
@@ -49,6 +50,26 @@ internal fun resolveFavoritesCatalogStyle(
 /** 单列居中限宽 720dp；多列居中封顶 1200dp（XL 不无限拉长）。 */
 internal fun favoritesGridMaxWidth(columns: Int): Dp =
     if (columns <= 1) TingBiliDimens.readingMaxWidth else FAVORITES_GRID_MAX_WIDTH
+
+/**
+ * 顶栏副标题计数口径（纯函数，可单测；D-03 选项 A）：
+ * - 自建收藏夹数只数用户自建夹，排除系统默认夹「我的最爱」（该夹不计入数字，
+ *   但仍由目录首位正常展示，不因本口径隐藏）；
+ * - BV 数只数统一条目中 bv 非空项，收藏夹条目不计入。
+ */
+internal fun manualFavoriteFolderCount(folders: List<FavoriteFolderSummary>): Int =
+    folders.count { !it.folder.isDefault }
+
+/** 顶栏副标题 BV 数：统一条目中 bv 非空项数（纯函数，可单测）。 */
+internal fun bvFavoriteCount(entries: List<UnifiedFavorite>): Int =
+    entries.count { it.bv != null }
+
+/**
+ * 收藏顶栏副标题文案（纯函数，可单测）：明示「自建」口径，
+ * 避免只有默认夹时「0 个收藏夹」与目录首位「我的最爱」读起来矛盾。
+ */
+internal fun favoritesCatalogMeta(manualCount: Int, bvCount: Int): String =
+    "自建收藏夹 $manualCount · $bvCount 个 BV"
 
 /**
  * 网格来源定位下标：0=我的最爱、1=B站收藏入口、entries 下标 +2；无来源/未命中返回 -1。

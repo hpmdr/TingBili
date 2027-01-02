@@ -102,7 +102,7 @@ internal fun FavoriteFolderDialogs(
 
 /**
  * 收藏目录页级顶栏（收藏 Tab 全档共用）：
- * 标题 + 计数 meta（紧凑高度合一行）+ 排序模式「完成」/ 普通模式「更多（新建收藏夹/排序收藏）」。
+ * 标题 + 计数 meta（紧凑高度合一行，口径见 [favoritesCatalogMeta]）+ 排序模式「完成」/ 普通模式「更多（新建收藏夹/排序收藏）」。
  */
 @Composable
 internal fun FavoritesCatalogTopBar(
@@ -119,7 +119,7 @@ internal fun FavoritesCatalogTopBar(
     canSort: Boolean,
     navigationIcon: (@Composable () -> Unit)? = null,
 ) {
-    val meta = if (loaded) "$manualCount 个收藏夹 · $bvCount 个 BV" else null
+    val meta = if (loaded) favoritesCatalogMeta(manualCount, bvCount) else null
     TingBiliTopAppBar(
         title = title,
         subtitle = meta,

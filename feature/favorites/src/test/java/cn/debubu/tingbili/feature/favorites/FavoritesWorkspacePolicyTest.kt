@@ -281,6 +281,33 @@ class FavoritesWorkspacePolicyTest {
     }
 
     @Test
+    fun `favorites catalog meta is manual only and still keeps default folder present`() {
+        // 只有默认夹时：自建数为 0，但默认夹仍在目录数据中（目录首卡「我的最爱」照常展示）
+        val folders = listOf(summary(1, isDefault = true))
+        val entries = listOf(entryBv("BV1"), entryBv("BV2"))
+        assertEquals(0, manualFavoriteFolderCount(folders))
+        assertEquals(1L, folders.firstOrNull { it.folder.isDefault }?.folder?.id)
+        assertEquals(2, bvFavoriteCount(entries))
+        assertEquals(
+            "自建收藏夹 0 · 2 个 BV",
+            favoritesCatalogMeta(manualFavoriteFolderCount(folders), bvFavoriteCount(entries)),
+        )
+    }
+
+    @Test
+    fun `favorites catalog meta counts manual folders and bv entries only`() {
+        // 默认夹不计入自建数；条目中的收藏夹项不计入 BV 数
+        val folders = listOf(summary(1, isDefault = true), summary(2), summary(3))
+        val entries = listOf(entryFolder(2), entryBv("BV1"), entryFolder(3))
+        assertEquals(2, manualFavoriteFolderCount(folders))
+        assertEquals(1, bvFavoriteCount(entries))
+        assertEquals(
+            "自建收藏夹 2 · 1 个 BV",
+            favoritesCatalogMeta(manualFavoriteFolderCount(folders), bvFavoriteCount(entries)),
+        )
+    }
+
+    @Test
     fun `favorites catalog source index maps fixed cards and entries`() {
         val entries = listOf(entryFolder(2), entryBv("BV1"))
         assertEquals(0, favoriteCatalogSourceIndex(1L, null, 1L, entries))

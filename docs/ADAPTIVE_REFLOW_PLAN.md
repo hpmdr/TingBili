@@ -2844,5 +2844,23 @@
 - **副作用与设备恢复**：真机未清数据、未卸载；收尾拖回 0.875、历史 Tab、已暂停、坨收起，settings=`1/1/1.0`。
 - **遗留/风险/回滚**：①非中央区真实点按展开未真机测（CLI 只能点节点中心，改用聚焦后 Enter 走同一 `onExpandedChange(true)`，`LandscapeMiniBlob.kt:468-470`）；②播放中态、2x 字体、深色/AMOLED、手机形态未测；③红米离线未测；④口径保留：L-07 只降低默认遮挡，不保证默认位完全不遮右缘行尾，坨仍可拖走。回滚 = revert `LandscapeMiniBlobPolicy.kt:11-12` 默认常量（`0.875f→0.65f`）与注释、`LandscapeMiniBlobPolicyTest` 对应断言即恢复旧默认位（已存 fraction 仍按 `rememberSaveable` 既有口径恢复，不强制迁移）。
 
+### [2027-01-02] [D-03 收藏副标题计数口径与目录显示矛盾：改文案明确自建口径（用户拍板选项 A）] compose-ui-dev（实现）/ gate-verifier（门禁）/ android-device-tester（真机，平板单机）/ UI Design Lead（汇总留痕）
+- **执行**：compose-ui-dev（实现，仅 `feature/favorites` 4 文件）；门禁实测（见验证结果）；android-device-tester（平板 TB335FC 单机复验，红米离线未测）；本条由 UI Design Lead 按 §8/§9 汇总留痕，如实登记已验与未覆盖项，不夸大。本条仅追加本文档 §9 并同步台账 `docs/LANDSCAPE_AUDIT_2026-12-31.md` 中 D-03 状态。
+- **文件**：`feature/favorites` 内 4 文件——`FavoritesWorkspacePolicy.kt:60-72`（新增纯函数 `manualFavoriteFolderCount`/`bvFavoriteCount`/`favoritesCatalogMeta`，表达式逐字搬移，计数来源不变：自建数排除 `isDefault`，BV 数只数 `bv` 非空）；`FavoritesScreen.kt:77-78`（改调计数函数）；`FavoritesWorkspace.kt:105,122`（改调文案函数并注口径）；`FavoritesWorkspacePolicyTest.kt:283-309`（新增 2 例）。最终文案「自建收藏夹 N · M 个 BV」；全仓仅此一处拼接，同一 meta 同喂 subtitle+compactMeta（`FavoritesWorkspace.kt:125-126`），无第二处旧文案；窄/宽/竖屏共用顶栏。
+- **改造前**：台账 D-03 待裁决——平板收藏副标题原为「0 个收藏夹 · 2 个 BV」，但计数排除系统默认夹「我的最爱」，左栏/目录又显示该默认夹，视觉自相矛盾（证据列「既有文案」保留，以台账原文为准）。
+- **方案权衡**：
+  - 方案 A（用户拍板选项 A，选）：改文案明确自建口径，最终文案「自建收藏夹 N · M 个 BV」，不改计数来源 → 副标题口径与「排除默认夹」的既有计数对齐，消除与目录显示首卡「我的最爱」的视觉矛盾；
+  - 方案 B（不选）：把系统默认夹「我的最爱」计入副标题收藏夹数字 → 会改变既有计数语义（自建数原即排除 `isDefault`），且与本项拍板方向相反；
+  - 方案 C（不选）：保持原「0 个收藏夹 · 2 个 BV」文案 → 计数排除默认夹而目录仍显示默认夹的矛盾保留，D-03 不解。
+- **决策与理由**：用户已拍板选项 A：改文案明确自建口径，不改计数。实现方式为把既有计数/拼接表达式逐字搬入纯函数（计数来源不变：自建数排除 `isDefault`，BV 数只数 `bv` 非空），页面改调纯函数，同一 meta 同喂 subtitle 与 compactMeta；全仓仅此一处拼接、无第二处旧文案，窄/宽/竖屏共用顶栏，故一处改口径三处一致。
+- **改动摘要**：`FavoritesWorkspacePolicy.kt:60-72` 新增 `manualFavoriteFolderCount`/`bvFavoriteCount`/`favoritesCatalogMeta` 纯函数；`FavoritesScreen.kt:77-78` 改调计数函数；`FavoritesWorkspace.kt:105,122` 改调文案函数并注口径，最终文案「自建收藏夹 N · M 个 BV」。明确未改：不把默认夹计入数字；不改左栏「我的最爱」显示、分组/排序、创建/删除/同步；无硬编码颜色/字号、无布局尺寸改动。仅 `feature/favorites` 4 文件（含测试文件），无其他代码/测试文件改动。
+- **完成效果**：平板横屏 2560×1600 收藏页副标题显示「自建收藏夹 0 · 2 个 BV」，目录首卡仍显示「我的最爱」，自建数 `1−1=0`、BV 卡数 2 与文案 M=2 一致；临时竖屏 1600×2560 同文案。截图 `/tmp/opencode/d03_favorites_landscape.png`、`d03_favorites_portrait.png`，目视无裁切、无半屏空白故障（网格留白为自然空位）。
+- **验证结果**：
+  - 门禁（实测）：`:feature:favorites:testDebugUnitTest` 35/35（`FavoritesWorkspacePolicyTest` 17 例含新增 2 例：`FavoritesWorkspacePolicyTest.kt:283-309`，仅默认夹时自建=0、默认夹仍在、文案「自建收藏夹 0 · 2 个 BV」；有自建夹时自建=2、BV 只数 `bv` 非空=1）、`:app:testDebugUnitTest` 150/150、`assembleDebug` vc36、`:feature:favorites:lintDebug` 新增 0/既有 1（`ModifierFactoryExtensionFunction`，`FavoriteDirectoryPane.kt:125`，未触碰）。
+  - 真机（平板单机复验，红米离线未测，结论以平板为准；TB335FC 192.168.66.63:42333，vc36 覆盖安装，数据保留）：横屏 2560×1600 副标题「自建收藏夹 0 · 2 个 BV」、目录首卡「我的最爱」、自建 `1−1=0`、BV 卡 2 与 M=2 一致；临时竖屏 1600×2560 同文案；截图 `d03_favorites_landscape.png`/`d03_favorites_portrait.png` 目视无裁切、无半屏空白故障（网格留白为自然空位）。未新建/删除收藏夹。
+  - 迭代：据派发依据本轮复验通过，无后续修复轮登记。
+- **副作用与设备恢复**：vc36 覆盖安装、数据保留；未新建/删除收藏夹，未改分组/排序/同步类数据；临时竖屏为验证文案所用。除上述覆盖安装外无其他设备/数据副作用登记。
+- **遗留/风险/回滚**：未覆盖（如实保留）：紧凑高（<480dp compactMeta 单行分支）未真机、2x 字体、播放中、未登录、窄屏手机、深色主题、红米离线未测。回滚 = revert `FavoritesWorkspacePolicy.kt:60-72` 新增纯函数、`FavoritesScreen.kt:77-78` 与 `FavoritesWorkspace.kt:105,122` 的调用改动、`FavoritesWorkspacePolicyTest.kt:283-309` 新增 2 例即恢复旧文案「N 个收藏夹 · M 个 BV」与原计数拼接（计数来源未改，无数据/导航回滚）。
+
 
 

@@ -74,8 +74,8 @@ fun FavoritesScreen(
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
 
     val defaultFolder = folders.firstOrNull { it.folder.isDefault }
-    val manualCount = folders.count { !it.folder.isDefault }
-    val bvCount = entries.count { it.bv != null }
+    val manualCount = manualFavoriteFolderCount(folders)
+    val bvCount = bvFavoriteCount(entries)
 
     var menuOpen by remember { mutableStateOf(false) }
 
