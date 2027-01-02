@@ -105,5 +105,54 @@ class GeneralSettingsViewModel @Inject constructor(
         keywordDraft = null
         keywordInput = ""
         keywordDraftDirty = false
+        clearDiscardKeywordsConfirm()
+    }
+
+    /**
+     * 当前是否有未保存修改（壳层拦截单点读数）：草稿（null 按已保存回退，与页内
+     * `draft = vm.keywordDraft ?: saved` 同口径）≠已保存或输入框有未添加词。
+     * 纯内存读数，不订阅流——调用方在点击回调里同步读取，不产生组合期重组订阅。
+     */
+    fun hasUnsavedHomeKeywordChanges(): Boolean {
+        val savedState = homeKeywords.value
+        val draft = keywordDraft ?: savedState
+        return isHomeKeywordsDirty(draft = draft, saved = savedState, keywordInput = keywordInput)
+    }
+
+    // 未保存修改的丢弃确认状态与草稿同放 VM：跨壳分支切换（600dp）/旋转重组不丢弹层。
+    var showDiscardKeywordsConfirm by mutableStateOf(false)
+        private set
+
+    /** 确认后要执行的首次离开目标（普通返回 / 左栏主级目的地，见 [HomeKeywordsDiscardTarget]）。 */
+    var pendingDiscardTarget by mutableStateOf<HomeKeywordsDiscardTarget?>(null)
+        private set
+
+    /**
+     * 请求显示丢弃确认（dirty 时离开前调用，页内回调与 app 壳层左栏共用）。
+     * 已在确认中时不覆盖待执行目标：确认框打开期间系统返回/左栏连按只应等用户选择，
+     * 不能改掉首次离开的目标（取消留页、确认执行首次目标的语义不变）。
+     */
+    fun requestDiscardKeywordsConfirm(target: HomeKeywordsDiscardTarget) {
+        if (showDiscardKeywordsConfirm) return
+        pendingDiscardTarget = target
+        showDiscardKeywordsConfirm = true
+    }
+
+    /** 关闭确认框并清空待执行目标：取消仅清状态不改草稿；确认执行退出前、保存提交后同样调用。 */
+    fun clearDiscardKeywordsConfirm() {
+        showDiscardKeywordsConfirm = false
+        pendingDiscardTarget = null
+    }
+
+    /**
+     * 确认丢弃：显式重置草稿与输入并清确认态（不落盘）。随后页面以已保存列表回退显示、
+     * 同步回调亦随即放行——正确性不依赖条目 VM 必然被导航销毁这一隐式约定
+     * （与 [commitHomeKeywordDraft] 同形，仅不写存储）。
+     */
+    fun discardHomeKeywordDraft() {
+        keywordDraft = null
+        keywordInput = ""
+        keywordDraftDirty = false
+        clearDiscardKeywordsConfirm()
     }
 }

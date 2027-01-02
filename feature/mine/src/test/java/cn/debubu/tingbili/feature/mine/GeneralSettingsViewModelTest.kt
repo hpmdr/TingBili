@@ -117,4 +117,121 @@ class GeneralSettingsViewModelTest {
         vm.removeKeywordFromDraft("悬疑")
         assertEquals(listOf("悬疑"), vm.keywordDraft)
     }
+
+    @Test fun `discard confirm cancel keeps draft and input untouched`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        vm.syncHomeKeywordDraft(listOf("有声书", "悬疑"))
+        vm.removeKeywordFromDraft("悬疑")
+        vm.updateKeywordInput("未添加")
+        assertTrue(!vm.showDiscardKeywordsConfirm)
+
+        val generalTarget = HomeKeywordsDiscardTarget.LeftDestination(
+            MineLeftDestination.Section(SettingsSection.GENERAL),
+        )
+        vm.requestDiscardKeywordsConfirm(generalTarget)
+        assertTrue(vm.showDiscardKeywordsConfirm)
+        assertEquals(generalTarget, vm.pendingDiscardTarget)
+
+        // 确认框打开期间再次请求（如系统返回连按/左栏连点）不覆盖首次待执行目标
+        vm.requestDiscardKeywordsConfirm(
+            HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.Login),
+        )
+        assertEquals(generalTarget, vm.pendingDiscardTarget)
+
+        // 取消：仅关弹层并清目标，草稿与输入不变
+        vm.clearDiscardKeywordsConfirm()
+        assertTrue(!vm.showDiscardKeywordsConfirm)
+        assertEquals(null, vm.pendingDiscardTarget)
+        assertEquals(listOf("有声书"), vm.keywordDraft)
+        assertEquals("未添加", vm.keywordInput)
+    }
+
+    @Test fun `discard confirm plain back requests Back target`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        vm.syncHomeKeywordDraft(listOf("有声书"))
+        vm.updateKeywordInput("未添加")
+        vm.requestDiscardKeywordsConfirm(HomeKeywordsDiscardTarget.Back)
+        assertTrue(vm.showDiscardKeywordsConfirm)
+        assertEquals(HomeKeywordsDiscardTarget.Back, vm.pendingDiscardTarget)
+    }
+
+    @Test fun `discard confirm rail tab requests Tab target and discard resets`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        vm.syncHomeKeywordDraft(listOf("有声书", "悬疑"))
+        vm.removeKeywordFromDraft("悬疑")
+        vm.updateKeywordInput("未添加")
+
+        // 轨签守卫置 Tab(page) 待确认目标：与 Back/LeftDestination 同一确认框、同序执行
+        vm.requestDiscardKeywordsConfirm(HomeKeywordsDiscardTarget.Tab(1))
+        assertTrue(vm.showDiscardKeywordsConfirm)
+        assertEquals(HomeKeywordsDiscardTarget.Tab(1), vm.pendingDiscardTarget)
+
+        // 确认框打开期间左栏/返回连按不覆盖首次 Tab 目标
+        vm.requestDiscardKeywordsConfirm(HomeKeywordsDiscardTarget.Back)
+        assertEquals(HomeKeywordsDiscardTarget.Tab(1), vm.pendingDiscardTarget)
+
+        // 确认丢弃（页内顺序：先 discard 再分发 Tab 执行体）：草稿显式重置、确认态清空
+        vm.discardHomeKeywordDraft()
+        assertEquals(null, vm.pendingDiscardTarget)
+        assertTrue(!vm.showDiscardKeywordsConfirm)
+        assertEquals(null, vm.keywordDraft)
+        assertEquals("", vm.keywordInput)
+        assertTrue(!vm.hasUnsavedHomeKeywordChanges())
+    }
+
+    @Test fun `discard resets draft and input and clears confirm without persisting`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        vm.syncHomeKeywordDraft(listOf("有声书", "悬疑"))
+        vm.removeKeywordFromDraft("悬疑")
+        vm.updateKeywordInput("未添加")
+        vm.requestDiscardKeywordsConfirm(
+            HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.Login),
+        )
+        assertTrue(vm.hasUnsavedHomeKeywordChanges())
+
+        // 确认丢弃：显式重置草稿/输入并清确认态，后续拦截读数即 clean，不依赖 VM 被销毁
+        vm.discardHomeKeywordDraft()
+        advanceUntilIdle()
+        assertEquals(null, vm.keywordDraft)
+        assertEquals("", vm.keywordInput)
+        assertTrue(!vm.showDiscardKeywordsConfirm)
+        assertEquals(null, vm.pendingDiscardTarget)
+        assertTrue(!vm.hasUnsavedHomeKeywordChanges())
+        // 未落盘：偏好仍为默认词
+        assertEquals(PreferencesRepository.DEFAULT_HOME_KEYWORDS, prefs.homeKeywords.first())
+    }
+
+    @Test fun `unsaved changes follow draft and input against saved flow`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        // 草稿同步为当前保存值且输入空白：clean
+        vm.syncHomeKeywordDraft(PreferencesRepository.DEFAULT_HOME_KEYWORDS)
+        assertTrue(!vm.hasUnsavedHomeKeywordChanges())
+        // 仅输入框未添加词：dirty
+        vm.updateKeywordInput("未添加")
+        assertTrue(vm.hasUnsavedHomeKeywordChanges())
+        vm.updateKeywordInput("")
+        assertTrue(!vm.hasUnsavedHomeKeywordChanges())
+        // 草稿变更：dirty；提交后草稿清空、随保存值回退即 clean
+        vm.removeKeywordFromDraft(PreferencesRepository.DEFAULT_HOME_KEYWORDS.last())
+        assertTrue(vm.hasUnsavedHomeKeywordChanges())
+        vm.commitHomeKeywordDraft()
+        advanceUntilIdle()
+        assertTrue(!vm.hasUnsavedHomeKeywordChanges())
+    }
+
+    @Test fun `commit clears discard confirm state`() = runTest(dispatcher) {
+        val vm = GeneralSettingsViewModel(prefs)
+        vm.syncHomeKeywordDraft(listOf("有声书", "悬疑"))
+        vm.removeKeywordFromDraft("悬疑")
+        vm.requestDiscardKeywordsConfirm(
+            HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.Section(SettingsSection.GENERAL)),
+        )
+        assertTrue(vm.showDiscardKeywordsConfirm)
+
+        vm.commitHomeKeywordDraft()
+        advanceUntilIdle()
+        assertTrue(!vm.showDiscardKeywordsConfirm)
+        assertEquals(null, vm.pendingDiscardTarget)
+        assertEquals(listOf("有声书"), prefs.homeKeywords.first())
+    }
 }

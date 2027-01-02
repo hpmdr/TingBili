@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
 /**
  * 统一确认框：危险操作使用 Error 色，普通确认沿用主题主色。
  * 走 [TingBiliCenteredDialog]：同窗口居中、长正文自动滚动、按钮 FlowRow 换行，矮窗/大字体可达。
+ * 本身无输入：底层页面 IME 弹起时由居中底座在显示时先收起键盘并清焦点（见 [TingBiliCenteredDialog]），
+ * 取消/确认按钮不被悬浮键盘盖住；无键盘时该处理为 no-op，外观不变。
  */
 @Composable
 fun TingBiliConfirmDialog(

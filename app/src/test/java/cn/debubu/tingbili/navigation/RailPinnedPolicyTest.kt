@@ -100,4 +100,25 @@ class RailPinnedPolicyTest {
         assertEquals(RailTabAction.PopToTabs, resolveRailTabAction(2, mineDomainRail = true, inTabs = false, mainTabsInBackStack = true))
         assertEquals(RailTabAction.NavigateTabs, resolveRailTabAction(1, mineDomainRail = false, inTabs = false, mainTabsInBackStack = false))
     }
+
+    @Test
+    fun `home keywords intercept gate covers only destination leaving rail actions`() {
+        // L-06 剩余绕过：只有 Pop/Navigate 会 pop 掉推荐词条目，须先经丢弃确认；
+        // Ignore（我的域点「我的」自指 no-op）与 SwitchPage（MainTabs 内切页）不离开、不拦截。
+        assertTrue(shouldInterceptRailTabForHomeKeywords(RailTabAction.PopToTabs))
+        assertTrue(shouldInterceptRailTabForHomeKeywords(RailTabAction.NavigateTabs))
+        assertFalse(shouldInterceptRailTabForHomeKeywords(RailTabAction.Ignore))
+        assertFalse(shouldInterceptRailTabForHomeKeywords(RailTabAction.SwitchPage))
+        // 与动作裁决组合：我的域轨点其他页签为 Pop（拦截），点「我的」为 Ignore（放行 no-op）
+        assertTrue(
+            shouldInterceptRailTabForHomeKeywords(
+                resolveRailTabAction(1, mineDomainRail = true, inTabs = false, mainTabsInBackStack = true),
+            ),
+        )
+        assertFalse(
+            shouldInterceptRailTabForHomeKeywords(
+                resolveRailTabAction(3, mineDomainRail = true, inTabs = false, mainTabsInBackStack = true),
+            ),
+        )
+    }
 }

@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
+import cn.debubu.tingbili.feature.mine.GeneralSettingsViewModel
+import cn.debubu.tingbili.feature.mine.HomeKeywordsDiscardTarget
 import cn.debubu.tingbili.feature.mine.MeViewModel
 import cn.debubu.tingbili.feature.mine.MineLeftDestination
 import cn.debubu.tingbili.feature.mine.MineLeftSelection
@@ -66,6 +68,12 @@ fun AppRootNavHost(
     pagerState: PagerState,
     modifier: Modifier = Modifier,
     mainViewModel: MainViewModel = hiltViewModel(),
+    /**
+     * 首页推荐词页确认丢弃后的轨签执行体（由 MainTabsScaffold 下发其无守卫半段：先 pop 回
+     * MainTabs 再切 pager，含首页双击回顶实例）：页内确认 Tab 目标时直达本回调执行完整两步，
+     * 不再过轨签守卫，无二次拦截/递归。默认空实现仅供无壳调用方兜底。
+     */
+    onRailTabSwitchConfirmed: (Int) -> Unit = {},
 ) {
     // 设置域常驻分栏壳判定（纯函数单点，见 SettingsSplitPolicy）：仅我的域子路由（设置/登录/B站三列表/
     // 收藏夹详情）时 NavHost 整体嵌进壳右 pane、左栏只组合一次；MainTabsRoute 恒 Hidden——四 Tab pager
@@ -95,12 +103,51 @@ fun AppRootNavHost(
     // 时嵌套保存丢失 → 页 1 收藏网格等回顶；上提后页 1..3 的 rememberSaveable（含 LazyGridState）
     // 在进出子路由/切页签后均保持（见 MainTabsPager 页包装与 ADAPTIVE_REFLOW_PLAN §9 2026-12-31 条目）。
     val tabsPageStateHolder = rememberSaveableStateHolder()
+    // 首页推荐词页条目作用域 VM（仅当栈顶为 HomeKeywordsRoute 时取同一实例）：供下方壳层
+    // 左栏/分类拦截在点击回调里同步读 dirty 并置同一确认框（L-06 P1）。取法同 meViewModel
+    // 的 MainTabs 条目作用域先例（当前条目即页面条目，与页内 hiltViewModel() 同一实例）；
+    // 非推荐词页为 null、拦截不触发。这里只取实例引用、不读其状态，壳顶层不订阅草稿流。
+    val currentEntry = backStackEntry
+    val homeKeywordsViewModel: GeneralSettingsViewModel? =
+        if (currentEntry != null && currentEntry.destination.hasRoute<HomeKeywordsRoute>()) {
+            hiltViewModel<GeneralSettingsViewModel>(currentEntry)
+        } else {
+            null
+        }
+    // 壳层统一拦截（L-06 P1）：常驻左栏与分类入口离开推荐词页前，dirty 先经条目 VM 置
+    // 待确认目标（复用页内同一确认框），取消留页不导航、确认（页内先显式丢弃草稿）后
+    // 回到同一有守卫入口执行首次目标；clean/保存后直达。栈操作本身（下面两函数）不变。
+    val onOpenLeftDestinationGuarded: (MineLeftDestination) -> Unit = { dest ->
+        if (!requestDiscardConfirmIfHomeKeywordsDirty(
+                homeKeywordsViewModel,
+                HomeKeywordsDiscardTarget.LeftDestination(dest),
+            )
+        ) {
+            openLeftDestinationEmbedded(navController, dest)
+        }
+    }
     // 双栏嵌入态切分类走原地替换（见 openSettingsSectionEmbedded）；单栏保持现压栈语义。
     val onOpenSectionDynamic: (SettingsSection) -> Unit = { section ->
-        if (embeddedSplit) {
-            openSettingsSectionEmbedded(navController, section)
-        } else {
-            openSettingsSection(navController, section)
+        if (!requestDiscardConfirmIfHomeKeywordsDirty(
+                homeKeywordsViewModel,
+                HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.Section(section)),
+            )
+        ) {
+            if (embeddedSplit) {
+                openSettingsSectionEmbedded(navController, section)
+            } else {
+                openSettingsSection(navController, section)
+            }
+        }
+    }
+    // 登录入口与左栏目的地同守卫（B 站页内未登录登录跳转经此；推荐词页在栈顶时其 VM 才非 null）。
+    val onLoginGuarded: () -> Unit = {
+        if (!requestDiscardConfirmIfHomeKeywordsDirty(
+                homeKeywordsViewModel,
+                HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.Login),
+            )
+        ) {
+            openLoginDynamic(navController, embeddedSplit)
         }
     }
 
@@ -141,7 +188,7 @@ fun AppRootNavHost(
                 leftScrollState = mineLeftScrollState,
                 singleColumnScrollState = mineSingleColumnScrollState,
                 singleColumnScrollOffset = mineSingleColumnScrollOffset,
-                onOpenLeftDestination = { dest -> openLeftDestinationEmbedded(navController, dest) },
+                onOpenLeftDestination = onOpenLeftDestinationGuarded,
             )
         }
         // 登录：单栏独立全屏页；宽屏入三区右面板（D1，Q5/T4，嵌入分支在 LoginScreen 内）。
@@ -273,6 +320,8 @@ fun AppRootNavHost(
             HomeKeywordsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenSection = onOpenSectionDynamic,
+                onOpenLeftDestination = onOpenLeftDestinationGuarded,
+                onOpenTab = onRailTabSwitchConfirmed,
             )
         }
         composable<AboutRoute>(
@@ -321,12 +370,12 @@ fun AppRootNavHost(
                     // 宽屏嵌入：稍后再看/登录走左面板主级替换（栈不增长，#3/#13）；单栏普通压栈。
                     onToviewClick = {
                         if (embeddedSplit) {
-                            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.BiliToview)
+                            onOpenLeftDestinationGuarded(MineLeftDestination.BiliToview)
                         } else {
                             navController.navigate(BiliToviewRoute)
                         }
                     },
-                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
+                    onLogin = onLoginGuarded,
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
                 )
             }
@@ -344,10 +393,10 @@ fun AppRootNavHost(
                     title = args.title,
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
-                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
+                    onLogin = onLoginGuarded,
                     onToviewClick = {
                         if (embeddedSplit) {
-                            openLeftDestinationEmbedded(navController, cn.debubu.tingbili.feature.mine.MineLeftDestination.BiliToview)
+                            onOpenLeftDestinationGuarded(MineLeftDestination.BiliToview)
                         } else {
                             navController.navigate(BiliToviewRoute)
                         }
@@ -365,7 +414,7 @@ fun AppRootNavHost(
                 BiliHistoryScreen(
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
-                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
+                    onLogin = onLoginGuarded,
                 )
             }
         }
@@ -379,7 +428,7 @@ fun AppRootNavHost(
                 BiliToviewScreen(
                     onBack = { navController.popBackStack() },
                     onVideoClick = { bvid -> navController.navigate(VideoDetailRoute(bvid)) },
-                    onLogin = { openLoginDynamic(navController, embeddedSplit) },
+                    onLogin = onLoginGuarded,
                 )
             }
         }
@@ -496,7 +545,7 @@ fun AppRootNavHost(
         } else {
             MineLeftSelection.None
         },
-        onOpenLeftDestination = { dest -> openLeftDestinationEmbedded(navController, dest) },
+        onOpenLeftDestination = onOpenLeftDestinationGuarded,
         leftScrollState = mineLeftScrollState,
         showShell = showShell,
         modifier = modifier,
@@ -548,6 +597,22 @@ internal fun openSettingsSection(navController: NavHostController, section: Sett
  */
 internal fun openSettingsSectionEmbedded(navController: NavHostController, section: SettingsSection) {
     openLeftDestinationEmbedded(navController, MineLeftDestination.Section(section))
+}
+
+/**
+ * 壳层离开推荐词页的统一拦截判定（L-06 P1）：[viewModel] 非 null 当且仅当栈顶为
+ * HomeKeywordsRoute（门控只看当前路由 + 条目 VM 的 dirty 状态，不按设备/方向硬编码）；
+ * dirty 时经同一 VM 置待确认目标（页内同一确认框据此弹出）并返回 true，调用方不得继续
+ * 导航；clean（含保存后、确认丢弃后）或非推荐词页返回 false 直放行原栈操作。
+ * 已在确认中时 VM 内部不覆盖首次目标，连按左栏/系统返回只等用户选择。
+ */
+internal fun requestDiscardConfirmIfHomeKeywordsDirty(
+    viewModel: GeneralSettingsViewModel?,
+    target: HomeKeywordsDiscardTarget,
+): Boolean {
+    if (viewModel == null || !viewModel.hasUnsavedHomeKeywordChanges()) return false
+    viewModel.requestDiscardKeywordsConfirm(target)
+    return true
 }
 
 /** 登录入口分流：宽屏嵌入走左面板主级替换（#13 栈不增长）；单栏普通压栈（launchSingleTop）。 */

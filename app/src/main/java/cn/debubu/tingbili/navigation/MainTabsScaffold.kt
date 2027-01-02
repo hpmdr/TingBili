@@ -62,6 +62,8 @@ import cn.debubu.tingbili.core.ui.component.UpdateAvailableDialog
 import cn.debubu.tingbili.core.ui.adaptive.LocalWindowLayout
 import cn.debubu.tingbili.core.ui.theme.LocalDarkTheme
 import cn.debubu.tingbili.core.ui.util.openUrlInBrowser
+import cn.debubu.tingbili.feature.mine.GeneralSettingsViewModel
+import cn.debubu.tingbili.feature.mine.HomeKeywordsDiscardTarget
 import cn.debubu.tingbili.feature.mine.resolveSettingsWorkspaceSplit
 import kotlinx.coroutines.launch
 
@@ -115,22 +117,8 @@ fun MainTabsScaffold(
     // #16 我的域点其他页签：先退栈到 MainTabs 再切 pager（sibling 栈顶时滚 pager 无效），
     // 我的域条目随之销毁（Q7）；#15/Q8 轨上点「我的」在我的域内自指无反应。
     // Expanded 档二级/详情页（非 tabs）点页签：先 pop 回 MainTabs 再切页，栈底无 MainTabs 时 navigate 兜底。
-    val onTabClick: (Int) -> Unit = { page ->
-        val action = resolveRailTabAction(
-            page = page,
-            mineDomainRail = mineDomainRail,
-            inTabs = inTabs,
-            mainTabsInBackStack = navController.hasMainTabsInBackStack(),
-        )
-        if (action != RailTabAction.Ignore) {
-            navController.prepareMainTabsDestination(action)
-            if (page == 0) {
-                homeTabClick()
-            } else {
-                scope.launch { pagerState.scrollToPage(page) }
-            }
-        }
-    }
+    // onTabClick 与其无守卫执行体 executeRailTabSwitch 一并下移至本组合末尾的 rememberSaveable
+    // 之后定义（见下方）：推荐词条目 VM 的条件取实例须避开上方 saveable 槽位序列。
     // 除全屏播放页/登录页外，二级页也常驻 mini；
     // 有播放页垫底的二级页不显示（掐掉“播放页→二级页→迷你条→播放页”的成环入口）。
     val onPlayerOrLogin = destination?.hierarchy?.any {
@@ -160,6 +148,60 @@ fun MainTabsScaffold(
     val miniPlayerClearance =
         if (layoutType == NavigationSuiteType.NavigationBar) maxOf(baseClearance, measuredClearance) else 0.dp
     val onMiniBarHeightChanged: (Int) -> Unit = { miniBarHeightPx = it }
+
+    // 首页推荐词页条目作用域 VM（仅当栈顶为 HomeKeywordsRoute 时取同一实例，同 AppRootNavHost
+    // 的 currentEntry + hiltViewModel 先例）：供轨签守卫在点击回调里同步读 dirty 并置页内
+    // 同一确认框（L-06 剩余绕过）。只取实例引用、不读其状态，壳顶层不订阅草稿流；
+    // 条件取实例放在上方全部 rememberSaveable 之后，避免插入 saveable 槽位序列中间。
+    val currentScaffoldEntry = navBackStackEntry
+    val homeKeywordsViewModel: GeneralSettingsViewModel? =
+        if (currentScaffoldEntry != null && currentScaffoldEntry.destination.hasRoute<HomeKeywordsRoute>()) {
+            hiltViewModel<GeneralSettingsViewModel>(currentScaffoldEntry)
+        } else {
+            null
+        }
+
+    // 无守卫执行体（确认丢弃后经 AppRootNavHost.onRailTabSwitchConfirmed 回到这里，完整重演
+    // 「先 pop 回 MainTabs 再切 pager」两步）：内部重算动作（mineDomainRail/inTabs 取本组合
+    // 的最新值），随后委托 executeRailTabDestination 单点执行。不经守卫，故确认路径无
+    // 二次拦截、无递归（discard 后 dirty=false 也不依赖其放行）。首页双击回顶的计时实例
+    // 仍是上方 rememberHomeTabClick 那一份，不另起实例拆分双击窗口状态。
+    val executeRailTabSwitch: (Int) -> Unit = { page ->
+        executeRailTabDestination(
+            navController = navController,
+            action = resolveRailTabAction(
+                page = page,
+                mineDomainRail = mineDomainRail,
+                inTabs = inTabs,
+                mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+            ),
+            page = page,
+            onHomeTabClick = homeTabClick,
+            scrollToPage = { targetPage -> scope.launch { pagerState.scrollToPage(targetPage) } },
+        )
+    }
+
+    // 轨/底栏页签点击守卫（L-06 剩余绕过）：动作会离开并销毁推荐词条目（PopToTabs/
+    // NavigateTabs，见 shouldInterceptRailTabForHomeKeywords）且条目 VM dirty 时，先置
+    // Tab(page) 待确认目标并返回（不 pop、不切页）；取消留页、确认后页内先 discard 再经
+    // 上方执行体完整重演。Ignore（我的域点「我的」自指 no-op）与 SwitchPage（已在 MainTabs
+    // 内、推荐词页不可能同栈顶）不拦截、原样放行；clean 同样直达执行体。
+    val onTabClick: (Int) -> Unit = { page ->
+        val action = resolveRailTabAction(
+            page = page,
+            mineDomainRail = mineDomainRail,
+            inTabs = inTabs,
+            mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+        )
+        val intercepted = shouldInterceptRailTabForHomeKeywords(action) &&
+            requestDiscardConfirmIfHomeKeywordsDirty(
+                homeKeywordsViewModel,
+                HomeKeywordsDiscardTarget.Tab(page),
+            )
+        if (!intercepted) {
+            executeRailTabSwitch(page)
+        }
+    }
 
     // 宽屏导航轨会自己避让起始侧挖孔/系统栏；内容区只需补上结束侧与底部安全区。
     // NavigationSuiteScaffold 会把导航条/轨自身占用的 insets 从 content 的查询里消费掉，
@@ -241,6 +283,7 @@ fun MainTabsScaffold(
                 navController = navController,
                 pagerState = pagerState,
                 mainViewModel = viewModel,
+                onRailTabSwitchConfirmed = executeRailTabSwitch,
                 modifier = Modifier.fillMaxSize(),
             )
             // 悬浮 mini：盖在列表上、不占位，列表从它后面（坨足迹外直达）滚过。

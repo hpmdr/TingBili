@@ -1,5 +1,6 @@
 package cn.debubu.tingbili.navigation
 
+import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -22,15 +23,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.test.core.app.ApplicationProvider
+import cn.debubu.tingbili.core.data.datastore.PreferencesRepository
 import cn.debubu.tingbili.core.data.model.Track
 import cn.debubu.tingbili.core.ui.adaptive.AppWindowLayout
 import cn.debubu.tingbili.core.ui.adaptive.WindowWidthClass
 import cn.debubu.tingbili.core.ui.adaptive.resolvePanePolicy
+import cn.debubu.tingbili.feature.mine.GeneralSettingsViewModel
+import cn.debubu.tingbili.feature.mine.HomeKeywordsDiscardTarget
 import cn.debubu.tingbili.feature.mine.MineLeftDestination
 import cn.debubu.tingbili.feature.mine.SettingsSection
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
@@ -748,6 +760,250 @@ class NavigationTest {
         }
         composeTestRule.onNodeWithText("appearance").assertIsDisplayed()
         assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+    }
+
+    /** 测试用推荐词 VM（真实构造，临时 DataStore 文件，与 feature/mine 测试同一口径）。 */
+    private fun createHomeKeywordsViewModel(): Pair<GeneralSettingsViewModel, File> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.preferencesDataStoreFile("test_nav_home_keywords_${System.nanoTime()}")
+        if (file.exists()) file.delete()
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            produceFile = { file },
+        )
+        return GeneralSettingsViewModel(PreferencesRepository(dataStore)) to file
+    }
+
+    @Test
+    fun `guarded shell destinations from dirty home keywords confirm before navigating`() {
+        // L-06 P1：常驻左栏/登录目的地经壳层拦截器（requestDiscardConfirmIfHomeKeywordsDirty，
+        // AppRootNavHost 以「栈顶为 HomeKeywordsRoute 才传入条目 VM」同口径门控）——
+        // dirty 时不导航且置页内同一确认框的待确认目标，取消留页、确认（页内顺序：先
+        // discardHomeKeywordDraft 再执行首次目标，此处按同一顺序模拟）才替换至首次目标；
+        // clean 时拦截放行直达。栈收敛语义仍由 openLeftDestinationEmbedded 保证。
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<AppearanceRoute> { Text("appearance") }
+                composable<LoginRoute> { Text("login") }
+                composable<BiliFavoritesRoute> { Text("bili favs") }
+                composable<HomeKeywordsRoute> { Text("keywords") }
+            }
+        }
+        val (vm, prefsFile) = createHomeKeywordsViewModel()
+        try {
+            // 与生产门控同口径：仅栈顶为 HomeKeywordsRoute 时传入条目 VM
+            fun homeKeywordsVmOnTop(): GeneralSettingsViewModel? =
+                vm.takeIf { navController.currentDestination?.hasRoute<HomeKeywordsRoute>() == true }
+
+            composeTestRule.runOnIdle { navController.navigate(HomeKeywordsRoute) }
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            vm.syncHomeKeywordDraft(PreferencesRepository.DEFAULT_HOME_KEYWORDS)
+            vm.updateKeywordInput("未添加的词")
+            composeTestRule.waitForIdle()
+            assertTrue(vm.hasUnsavedHomeKeywordChanges())
+
+            // 左栏切分类（外观）：dirty → 拦截、不导航、置待确认目标（确认框由页内据 VM 渲染）
+            val sectionTarget = HomeKeywordsDiscardTarget.LeftDestination(
+                MineLeftDestination.Section(SettingsSection.APPEARANCE),
+            )
+            val interceptedSection = requestDiscardConfirmIfHomeKeywordsDirty(
+                viewModel = homeKeywordsVmOnTop(),
+                target = sectionTarget,
+            )
+            assertTrue(interceptedSection)
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            assertTrue(vm.showDiscardKeywordsConfirm)
+            assertEquals(sectionTarget, vm.pendingDiscardTarget)
+
+            // 确认中再点登录目的地：仍拦截但不覆盖首次目标
+            val interceptedLoginWhileShowing = requestDiscardConfirmIfHomeKeywordsDirty(
+                viewModel = homeKeywordsVmOnTop(),
+                target = HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.Login),
+            )
+            assertTrue(interceptedLoginWhileShowing)
+            assertEquals(sectionTarget, vm.pendingDiscardTarget)
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+
+            // 取消（页内 onDismiss 同路径）：留页不导航，输入保留
+            vm.clearDiscardKeywordsConfirm()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            assertFalse(vm.showDiscardKeywordsConfirm)
+            assertEquals(null, vm.pendingDiscardTarget)
+            assertEquals("未添加的词", vm.keywordInput)
+
+            // 再次以登录为首次目标并确认：页内顺序先 discard 再执行目标 → clean 放行替换
+            val loginTarget = HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.Login)
+            assertTrue(
+                requestDiscardConfirmIfHomeKeywordsDirty(homeKeywordsVmOnTop(), loginTarget),
+            )
+            val pending = vm.pendingDiscardTarget
+            vm.discardHomeKeywordDraft()
+            assertEquals(loginTarget, pending)
+            assertFalse(vm.hasUnsavedHomeKeywordChanges())
+            assertEquals("", vm.keywordInput)
+            composeTestRule.runOnIdle {
+                openLeftDestinationEmbedded(
+                    navController,
+                    (pending as HomeKeywordsDiscardTarget.LeftDestination).destination,
+                )
+            }
+            composeTestRule.onNodeWithText("login").assertIsDisplayed()
+            assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+
+            // 离开推荐词页后门控关闭：同 VM 不再被当作推荐词 VM 传入（route 门控）
+            assertNull(homeKeywordsVmOnTop())
+            assertFalse(
+                requestDiscardConfirmIfHomeKeywordsDirty(homeKeywordsVmOnTop(), loginTarget),
+            )
+
+            // clean 直达：回到推荐词页（草稿已丢弃重置），拦截放行、直接替换至 B 站收藏
+            composeTestRule.runOnIdle { navController.navigate(HomeKeywordsRoute) }
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            assertFalse(vm.hasUnsavedHomeKeywordChanges())
+            val cleanIntercepted = requestDiscardConfirmIfHomeKeywordsDirty(
+                homeKeywordsVmOnTop(),
+                HomeKeywordsDiscardTarget.LeftDestination(MineLeftDestination.BiliFavorites),
+            )
+            assertFalse(cleanIntercepted)
+            assertFalse(vm.showDiscardKeywordsConfirm)
+            composeTestRule.runOnIdle {
+                openLeftDestinationEmbedded(navController, MineLeftDestination.BiliFavorites)
+            }
+            composeTestRule.onNodeWithText("bili favs").assertIsDisplayed()
+            assertTrue(navController.previousBackStackEntry?.destination?.hasRoute<MainTabsRoute>() == true)
+        } finally {
+            if (prefsFile.exists()) prefsFile.delete()
+        }
+    }
+
+    @Test
+    fun `guarded rail tab from dirty home keywords confirms then pops to tabs and switches page`() {
+        // L-06 剩余绕过：轨签 PopToTabs/NavigateTabs 会 pop 推荐词条目。守卫与执行体同
+        // MainTabsScaffold 生产口径（shouldInterceptRailTabForHomeKeywords +
+        // requestDiscardConfirmIfHomeKeywordsDirty(Tab(page)) 不拦截时才
+        // executeRailTabDestination 两步执行）；pager 切页在测试中以记录器替代、
+        // 首页分支以 onHomeTabClick 记录器替代，实际 homeTabClick/scrollToPage 接线在壳组合内。
+        lateinit var navController: TestNavHostController
+        composeTestRule.setContent {
+            navController = TestNavHostController(LocalContext.current)
+            navController.navigatorProvider.addNavigator(ComposeNavigator())
+            NavHost(navController = navController, startDestination = MainTabsRoute) {
+                composable<MainTabsRoute> { Text("tabs") }
+                composable<HomeKeywordsRoute> { Text("keywords") }
+            }
+        }
+        val (vm, prefsFile) = createHomeKeywordsViewModel()
+        val scrolledPages = mutableListOf<Int>()
+        var homeTabClicks = 0
+        try {
+            fun homeKeywordsVmOnTop(): GeneralSettingsViewModel? =
+                vm.takeIf { navController.currentDestination?.hasRoute<HomeKeywordsRoute>() == true }
+
+            // 与 MainTabsScaffold.onTabClick 同口径的守卫+执行组合（测试内复演两步分发）
+            fun guardedRailTabClick(page: Int, mineDomainRail: Boolean) {
+                val action = resolveRailTabAction(
+                    page = page,
+                    mineDomainRail = mineDomainRail,
+                    inTabs = false,
+                    mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+                )
+                val intercepted = shouldInterceptRailTabForHomeKeywords(action) &&
+                    requestDiscardConfirmIfHomeKeywordsDirty(
+                        homeKeywordsVmOnTop(),
+                        HomeKeywordsDiscardTarget.Tab(page),
+                    )
+                if (!intercepted) {
+                    composeTestRule.runOnIdle {
+                        executeRailTabDestination(
+                            navController = navController,
+                            action = action,
+                            page = page,
+                            onHomeTabClick = { homeTabClicks++ },
+                            scrollToPage = { scrolledPages += it },
+                        )
+                    }
+                }
+            }
+
+            composeTestRule.runOnIdle { navController.navigate(HomeKeywordsRoute) }
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            vm.syncHomeKeywordDraft(PreferencesRepository.DEFAULT_HOME_KEYWORDS)
+            vm.updateKeywordInput("未添加的词")
+            composeTestRule.waitForIdle()
+            assertTrue(vm.hasUnsavedHomeKeywordChanges())
+
+            // 轨点「收藏」(1)：我的域轨 → PopToTabs，dirty → 拦截：不 pop、不切页、置 Tab(1)
+            guardedRailTabClick(page = 1, mineDomainRail = true)
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            assertTrue(vm.showDiscardKeywordsConfirm)
+            assertEquals(HomeKeywordsDiscardTarget.Tab(1), vm.pendingDiscardTarget)
+            assertEquals(emptyList<Int>(), scrolledPages)
+            assertEquals(0, homeTabClicks)
+
+            // 取消：留页不导航，输入保留
+            vm.clearDiscardKeywordsConfirm()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            assertEquals("未添加的词", vm.keywordInput)
+            assertEquals(emptyList<Int>(), scrolledPages)
+
+            // 确认：页内顺序先 discard 再经无守卫执行体完整重演 PopToTabs + scrollToPage(1)
+            guardedRailTabClick(page = 1, mineDomainRail = true)
+            assertEquals(HomeKeywordsDiscardTarget.Tab(1), vm.pendingDiscardTarget)
+            val pending = vm.pendingDiscardTarget
+            vm.discardHomeKeywordDraft()
+            assertEquals(HomeKeywordsDiscardTarget.Tab(1), pending)
+            assertFalse(vm.hasUnsavedHomeKeywordChanges())
+            composeTestRule.runOnIdle {
+                executeRailTabDestination(
+                    navController = navController,
+                    action = resolveRailTabAction(
+                        page = 1,
+                        mineDomainRail = true,
+                        inTabs = false,
+                        mainTabsInBackStack = navController.hasMainTabsInBackStack(),
+                    ),
+                    page = 1,
+                    onHomeTabClick = { homeTabClicks++ },
+                    scrollToPage = { scrolledPages += it },
+                )
+            }
+            composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+            assertEquals(listOf(1), scrolledPages)
+            assertEquals(0, homeTabClicks)
+            assertNull(navController.previousBackStackEntry)
+
+            // clean 直达（首页分支）：回推荐词页（草稿已重置），拦截放行 → PopToTabs + homeTabClick
+            composeTestRule.runOnIdle { navController.navigate(HomeKeywordsRoute) }
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            assertFalse(vm.hasUnsavedHomeKeywordChanges())
+            guardedRailTabClick(page = 0, mineDomainRail = true)
+            composeTestRule.onNodeWithText("tabs").assertIsDisplayed()
+            assertEquals(1, homeTabClicks)
+            assertEquals(listOf(1), scrolledPages)
+            assertFalse(vm.showDiscardKeywordsConfirm)
+
+            // Ignore 不受影响：我的域点「我的」(3) 为 no-op，即使 dirty 也不拦截、不弹确认、不动栈
+            composeTestRule.runOnIdle { navController.navigate(HomeKeywordsRoute) }
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            vm.updateKeywordInput("未添加的词")
+            composeTestRule.waitForIdle()
+            assertTrue(vm.hasUnsavedHomeKeywordChanges())
+            guardedRailTabClick(page = 3, mineDomainRail = true)
+            composeTestRule.onNodeWithText("keywords").assertIsDisplayed()
+            assertFalse(vm.showDiscardKeywordsConfirm)
+            assertEquals(null, vm.pendingDiscardTarget)
+            assertEquals(listOf(1), scrolledPages)
+            assertEquals(1, homeTabClicks)
+            vm.discardHomeKeywordDraft()
+        } finally {
+            if (prefsFile.exists()) prefsFile.delete()
+        }
     }
 
     @Test

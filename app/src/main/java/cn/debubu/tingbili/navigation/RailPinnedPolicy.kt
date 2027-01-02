@@ -59,3 +59,29 @@ internal fun NavHostController.prepareMainTabsDestination(action: RailTabAction)
         RailTabAction.SwitchPage, RailTabAction.Ignore -> Unit
     }
 }
+
+/**
+ * 轨签点击是否会离开并销毁当前栈顶条目（L-06 剩余绕过门控）：仅 PopToTabs/NavigateTabs
+ * 弹出栈顶（含推荐词页）；Ignore（我的域点「我的」自指）不导航、SwitchPage（已在 MainTabs
+ * 内切页）不离开当前目的地，二者均不拦截——Ignore 若拦截会为纯 no-op 点击弹丢弃确认。
+ */
+internal fun shouldInterceptRailTabForHomeKeywords(action: RailTabAction): Boolean =
+    action == RailTabAction.PopToTabs || action == RailTabAction.NavigateTabs
+
+/**
+ * 轨签切换的无守卫执行体（两步语义单点）：先 [prepareMainTabsDestination] 栈操作
+ * （Pop/Navigate/Switch 的 no-op 区分在内层），再切 pager——首页走调用方传入的
+ * homeTabClick（双击回顶计时归其实例），其余页走 scrollToPage。确认丢弃后由本函数
+ * 完整重演「先 pop 再切页」，不得只 pop 不切页；Ignore 直接返回不触碰栈与 pager。
+ */
+internal fun executeRailTabDestination(
+    navController: NavHostController,
+    action: RailTabAction,
+    page: Int,
+    onHomeTabClick: () -> Unit,
+    scrollToPage: (Int) -> Unit,
+) {
+    if (action == RailTabAction.Ignore) return
+    navController.prepareMainTabsDestination(action)
+    if (page == 0) onHomeTabClick() else scrollToPage(page)
+}
